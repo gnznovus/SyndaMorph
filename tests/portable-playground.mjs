@@ -78,7 +78,7 @@ const runtimeProvider = site => php(site, `
     echo wp_json_encode([
         'file'=>plugin_basename((new ReflectionFunction($provider))->getFileName()),
         'block'=>WP_Block_Type_Registry::get_instance()->is_registered('syndamorph/recorded-header'),
-        'active'=>get_option('active_plugins'), 'installed'=>array_keys($plugins),
+        'active'=>array_values(get_option('active_plugins')), 'installed'=>array_keys($plugins),
     ]);
 `);
 const bundledProvider = { file: 'syndamorph-unpacker-poc/runtime/syndamorph.php', block: true,
@@ -703,7 +703,7 @@ try {
         echo wp_json_encode(['status'=>$post->post_status,
             'edit'=>str_contains($post->post_content,'[Portable edit verification]'),
             'httpBlocked'=>defined('WP_HTTP_BLOCK_EXTERNAL')&&WP_HTTP_BLOCK_EXTERNAL,
-            'active'=>get_option('active_plugins')]);
+            'active'=>array_values(get_option('active_plugins'))]);
     `);
     assert.deepEqual(reopened, { status: 'draft', edit: true, httpBlocked: true, active: [unpackerPlugin] });
     const offline = await browser.newContext();
