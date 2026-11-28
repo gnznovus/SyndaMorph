@@ -14,6 +14,7 @@ const validName = value => typeof value === 'string' && value.trim().length > 0 
 const validId = value => typeof value === 'string' && /^[a-z]+_[0-9a-f]{24}$/.test(value);
 const validVersion = value => typeof value === 'string' && /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value);
 const validDate = value => value === null || (typeof value === 'string' && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value);
+const recentActivityMs = 15 * 60 * 1000;
 const digest = (pepper, value) => crypto.createHmac('sha256', pepper).update(value).digest('hex');
 const eq = (a, b) => {
     const left = Buffer.from(a, 'hex'), right = Buffer.from(b, 'hex');
@@ -32,8 +33,14 @@ function createGateway({ repository, pepper, now = () => new Date(), grants = ne
     function adminOverview() {
         const db = load();
         return {
-            customers: db.customers.map(({ id, name, status, createdAt }) => ({ id, name, status, createdAt })),
-            credentials: db.credentials.map(({ id, customerId, prefix, status, createdAt }) => ({ id, customerId, prefix, status, createdAt })),
+            customers: db.customers.map(({ id, name, status, createdAt, lastSeenAt = null, lastActivity = null }) => ({
+                id, name, status, createdAt, lastSeenAt, lastActivity,
+                activityStatus: lastSeenAt === null ? 'never_connected' :
+                    now().getTime() - Date.parse(lastSeenAt) < recentActivityMs ? 'recently_active' : 'inactive',
+            })),
+            credentials: db.credentials.map(({ id, customerId, prefix, status, createdAt, lastUsedAt = null }) => ({
+                id, customerId, prefix, status, createdAt, lastUsedAt,
+            })),
             packages: db.packages.map(({ id, customerId, name, versions, createdAt }) => ({
                 id, customerId, name, createdAt,
                 versions: versions.map(({ version, sha256, size, status, publishedAt }) => ({ version, sha256, size, status, publishedAt })),
@@ -94,6 +101,17 @@ function createGateway({ repository, pepper, now = () => new Date(), grants = ne
         if (!owner) fail(401, 'unauthorized');
         return { ...owner, credentialId: credential.id };
     }
+    function recordActivity({ customerId, credentialId }, event) {
+        change(db => {
+            const owner = db.customers.find(c => c.id === customerId && active(c));
+            const credential = db.credentials.find(k => k.id === credentialId && k.customerId === customerId && active(k));
+            if (!owner || !credential) fail(403, 'access_revoked');
+            const at = current();
+            owner.lastSeenAt = at;
+            owner.lastActivity = event;
+            credential.lastUsedAt = at;
+        });
+    }
     function registerPackage(customerId, input) {
         if (!validName(input?.name)) fail(400, 'invalid_package');
         return change(db => {
@@ -103,14 +121,22 @@ function createGateway({ repository, pepper, now = () => new Date(), grants = ne
             return row;
         });
     }
+    const unpublishedPackage = (db, customerId, packageId, version) => {
+        const pkg = db.packages.find(p => p.id === packageId && p.customerId === customerId);
+        if (!pkg) fail(404, 'package_not_found');
+        if (pkg.versions.some(v => v.version === version)) fail(409, 'version_exists');
+        return pkg;
+    };
+    function checkPublication(customerId, packageId, version) {
+        if (!validVersion(version)) fail(400, 'invalid_artifact');
+        unpublishedPackage(load(), customerId, packageId, version);
+    }
     function publishVersion(customerId, packageId, input) {
         if (!validVersion(input?.version) || typeof input?.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(input.sha256) ||
             !Number.isSafeInteger(input.size) || input.size <= 0 || typeof input.storageKey !== 'string' ||
             !/^[a-zA-Z0-9_-]{1,128}\.zip$/.test(input.storageKey)) fail(400, 'invalid_artifact');
         return change(db => {
-            const pkg = db.packages.find(p => p.id === packageId && p.customerId === customerId);
-            if (!pkg) fail(404, 'package_not_found');
-            if (pkg.versions.some(v => v.version === input.version)) fail(409, 'version_exists');
+            const pkg = unpublishedPackage(db, customerId, packageId, input.version);
             const row = { version: input.version, sha256: input.sha256, size: input.size, storageKey: input.storageKey, status: 'published', publishedAt: current() };
             pkg.versions.push(row);
             return row;
@@ -180,6 +206,6 @@ function createGateway({ repository, pepper, now = () => new Date(), grants = ne
         if (!pkg.versions.some(v => v.version === grant.version && v.status === 'published' && v.sha256 === grant.sha256)) fail(403, 'access_revoked');
         return grant;
     }
-    return { adminOverview, customer, setCustomerStatus, issueKey, revokeKey, authenticate, registerPackage, publishVersion, lease, updateLease, packagesFor, versionsFor, authorizeDownload, consumeDownload };
+    return { adminOverview, customer, setCustomerStatus, issueKey, revokeKey, authenticate, recordActivity, registerPackage, checkPublication, publishVersion, lease, updateLease, packagesFor, versionsFor, authorizeDownload, consumeDownload };
 }
 module.exports = { createGateway, AccessError };

@@ -8,11 +8,12 @@ const crypto = require('node:crypto');
 const { createGateway } = require('./core');
 const { createFileRepository } = require('./store');
 const { makeServer } = require('./server');
+const { portableFixture, hash } = require('../../tests/fixtures/gateway-portable-zip.cjs');
 
-function fixture() {
+function fixture(now) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-gateway-'));
     const repo = createFileRepository(path.join(dir, 'state.json'));
-    const gateway = createGateway({ repository: repo, pepper: 'this-is-a-local-test-pepper-of-more-than-32-bytes' });
+    const gateway = createGateway({ repository: repo, now, pepper: 'this-is-a-local-test-pepper-of-more-than-32-bytes' });
     const artifacts = path.join(dir, 'artifacts');
     fs.mkdirSync(artifacts);
     return { dir, repo, gateway, artifacts, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
@@ -119,7 +120,14 @@ test('HTTP admin separation, bearer auth, version publication, and authorized ZI
         res = await request('/admin/v1/overview', 'GET', admin);
         assert.equal(res.status, 200);
         assert.equal((await res.json()).customers[0].id, a.id);
-        res = await request('/admin/v1/customers/' + a.id + '/keys', 'POST', admin, {});
+        const customerKeys = '/admin/v1/customers/' + a.id + '/keys';
+        for (const invalidBody of [undefined, []]) {
+            const invalid = await request(customerKeys, 'POST', admin, invalidBody);
+            assert.equal(invalid.status, 400);
+            assert.deepEqual(await invalid.json(), { error: 'invalid_json' });
+        }
+        res = await request(customerKeys, 'POST', admin, {});
+        assert.equal(res.status, 201);
         const key = (await res.json()).token;
         res = await request('/v1/client/me', 'GET', { authorization: 'Bearer ' + key });
         assert.equal((await res.json()).id, a.id);
@@ -141,6 +149,96 @@ test('HTTP admin separation, bearer auth, version publication, and authorized ZI
         assert.equal(res.status, 200);
         assert.equal(Buffer.compare(Buffer.from(await res.arrayBuffer()), bytes), 0);
         assert.equal((await request('/v1/downloads/' + grant)).status, 404);
+    } finally {
+        await new Promise(resolve => server.close(resolve));
+        f.cleanup();
+    }
+});
+
+test('private ZIP upload publishes one immutable version and records only successful customer activity', async () => {
+    let now = Date.parse('2026-11-28T12:00:00.000Z');
+    const f = fixture(() => new Date(now));
+    const adminToken = 'test-admin-token-32-bytes-long-for-tests';
+    const server = makeServer({ gateway: f.gateway, adminToken, artifactDir: f.artifacts });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const root = 'http://127.0.0.1:' + server.address().port;
+    const owner = f.gateway.customer({ name: 'Test-01' });
+    const other = f.gateway.customer({ name: 'Different client' });
+    const key = f.gateway.issueKey(owner.id);
+    const spare = f.gateway.issueKey(owner.id);
+    const pkg = f.gateway.registerPackage(owner.id, { name: 'BKKGO Portable Test' });
+    const route = '/admin/v1/customers/' + owner.id + '/packages/' + pkg.id + '/versions/1.0.0/artifact';
+    const fixtureZip = portableFixture();
+    const publish = (bytes, options = {}) => fetch(root + (options.route || route), {
+        method: 'POST', body: bytes,
+        headers: {
+            'Content-Type': 'application/zip', 'X-SyndaMorph-Artifact-SHA256': options.digest || hash(bytes),
+            ...(options.authorized === false ? { Authorization: 'Bearer ' + key.token } : { 'X-SyndaMorph-Admin-Token': adminToken }),
+        },
+    });
+    const client = (url, options = {}) => fetch(root + url, {
+        ...options, headers: { Authorization: 'Bearer ' + key.token, ...options.headers },
+    });
+    const issue = () => client('/v1/packages/' + pkg.id + '/downloads', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"version":"1.0.0"}',
+    });
+    const activity = () => f.gateway.adminOverview().customers.find(row => row.id === owner.id);
+    try {
+        assert.equal(activity().activityStatus, 'never_connected');
+        for (const [bytes, options, status] of [
+            [fixtureZip, { authorized: false }, 401],
+            [fixtureZip, { route: route.replace(owner.id, other.id) }, 404],
+            [fixtureZip, { digest: '0'.repeat(64) }, 400],
+            [Buffer.from('not a zip'), {}, 422],
+            [portableFixture({ badHash: true }), {}, 422],
+            [portableFixture({ extra: [['file.php', '<?php']] }), {}, 422],
+            [portableFixture({ extra: [['items/pattern-smoke.blocks.html', 'duplicate']] }), {}, 422],
+        ]) {
+            const rejected = await publish(bytes, options);
+            assert.equal(rejected.status, status);
+            await rejected.arrayBuffer();
+            assert.deepEqual(fs.readdirSync(f.artifacts), []);
+        }
+        const response = await publish(fixtureZip);
+        assert.equal(response.status, 201);
+        const receipt = await response.json();
+        assert.equal(receipt.sha256, hash(fixtureZip));
+        assert.equal(receipt.size, fixtureZip.length);
+        assert.ok(!Object.hasOwn(receipt, 'storageKey'));
+        const [acceptedFile] = fs.readdirSync(f.artifacts);
+        const duplicate = await publish(fixtureZip);
+        assert.equal(duplicate.status, 409);
+        assert.deepEqual(await duplicate.json(), { error: 'version_exists' });
+        assert.deepEqual(fs.readdirSync(f.artifacts), [acceptedFile]);
+        assert.deepEqual(await (await client('/v1/client/me')).json(), { id: owner.id, name: owner.name });
+        assert.equal(activity().activityStatus, 'recently_active');
+        assert.equal(activity().lastActivity, 'authenticated');
+        assert.equal((await issue()).status, 403);
+        assert.equal(activity().lastActivity, 'authenticated');
+        const lease = f.gateway.lease(owner.id, pkg.id, { expiresAt: new Date(now + 20 * 60 * 1000).toISOString() });
+        now += 1000;
+        const packages = await (await client('/v1/packages')).json();
+        assert.equal(packages.packages[0].versions[0].version, '1.0.0');
+        assert.equal(activity().lastActivity, 'packages_listed');
+        const grant = await (await issue()).json();
+        assert.equal(activity().lastActivity, 'download_authorized');
+        now += 1000;
+        const download = await fetch(root + '/v1/downloads/' + grant.grant);
+        assert.equal(download.status, 200);
+        assert.deepEqual(Buffer.from(await download.arrayBuffer()), fixtureZip);
+        assert.equal(activity().lastActivity, 'downloaded');
+        const overview = f.gateway.adminOverview();
+        assert.equal(overview.credentials.find(row => row.id === key.id).lastUsedAt, new Date(now).toISOString());
+        assert.equal(overview.credentials.find(row => row.id === spare.id).lastUsedAt, null);
+        assert.ok(!JSON.stringify(overview).includes(key.token));
+        assert.ok(!JSON.stringify(overview).includes(acceptedFile));
+        const pending = await (await issue()).json();
+        f.gateway.updateLease(owner.id, lease.id, { status: 'revoked' });
+        assert.equal((await fetch(root + '/v1/downloads/' + pending.grant)).status, 403);
+        assert.equal((await issue()).status, 403);
+        assert.equal(activity().lastActivity, 'download_authorized');
+        now += 15 * 60 * 1000;
+        assert.equal(activity().activityStatus, 'inactive');
     } finally {
         await new Promise(resolve => server.close(resolve));
         f.cleanup();

@@ -70,7 +70,7 @@ function syndamorph_internal_route_allowed( string $service, string $method, str
     if ( 'gateway' !== $service ) { return false; }
     $customer = '/admin/v1/customers/cus_[a-f0-9]{24}';
     if ( 'POST' === $method ) {
-        return (bool) preg_match( '~^' . $customer . '/(?:keys(?:/key_[a-f0-9]{24}/revoke)?|packages(?:/pkg_[a-f0-9]{24}/leases)?)$~D', $path );
+        return (bool) preg_match( '~^' . $customer . '/(?:keys(?:/key_[a-f0-9]{24}/revoke)?|packages(?:/pkg_[a-f0-9]{24}/(?:leases|versions/[0-9.]{5,32}/artifact))?)$~D', $path );
     }
     return 'PATCH' === $method && (bool) preg_match( '~^' . $customer . '/(?:status|leases/lease_[a-f0-9]{24})$~D', $path );
 }

@@ -53,20 +53,51 @@
     const notice = (message, error = false) => {
         status.replaceChildren(element('p', message, { className: 'sm-gateway-message ' + (error ? 'is-error' : 'is-success') }));
     };
-    async function call(operation, payload = {}) {
-        const form = new URLSearchParams({
+    const errors = {
+        invalid_version: 'Enter a version in major.minor.patch format.',
+        version_exists: 'This version already exists. Choose a new version number.',
+        missing_artifact: 'Choose a portable ZIP and check the WordPress upload limit.',
+        artifact_too_large: 'The archive exceeds the upload limit.',
+        invalid_portable_zip: 'This ZIP failed portable package validation. Export the selection again and check the ZIP.',
+        artifact_integrity_mismatch: 'The received archive does not match its checksum or size. Retry the upload.',
+        artifact_receipt_mismatch: 'The publication response could not be verified. Refresh the package before retrying.',
+        upload_busy: 'A publication is already running. Try again shortly.',
+        gateway_unreachable: 'The private Gateway could not be reached. Check its status before retrying.',
+    };
+    const activityLabels = {
+        authenticated: 'Authenticated',
+        packages_listed: 'Listed packages',
+        versions_listed: 'Listed versions',
+        download_authorized: 'Authorized a download',
+        downloaded: 'Served a package download',
+    };
+    const activityStatuses = {
+        never_connected: 'Never connected',
+        recently_active: 'Recently active',
+        inactive: 'Inactive',
+    };
+    const timestamp = value => value ? new Date(value).toLocaleString() : 'Never';
+    async function call(operation, payload = {}, artifact = null) {
+        const fields = {
             action: 'syndamorph_gateway_admin',
             nonce: cfg.nonce,
             operation,
             payload: JSON.stringify(payload),
-        });
+        };
+        const form = artifact ? new FormData() : new URLSearchParams(fields);
+        if (artifact) {
+            for (const [name, value] of Object.entries(fields)) form.append(name, value);
+            form.append('artifact', artifact);
+        }
         const response = await fetch(cfg.ajaxUrl, {
             method: 'POST', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
             body: form,
         });
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.data?.error || 'Gateway request failed');
+        if (response.status === 413) throw new Error(errors.artifact_too_large);
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.success) {
+            throw new Error(errors[result?.data?.error] || result?.data?.error || 'Gateway request failed');
+        }
         return result.data;
     }
     async function refresh() {
@@ -87,6 +118,39 @@
     }
     const current = () => overview.customers.find(c => c.id === customerId);
     const row = (...cells) => attach(element('div', null, { className: 'sm-gateway-row' }), ...cells);
+    function publicationForm(owner, pkg) {
+        const form = element('form');
+        const version = field('Version to publish');
+        version.control.required = true;
+        version.control.maxLength = 32;
+        version.control.pattern = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
+        version.control.placeholder = '1.0.0';
+        const archive = field('Portable ZIP', '', 'file');
+        archive.control.required = true;
+        archive.control.accept = '.zip,application/zip';
+        const submit = element('button', 'Publish version', { type: 'submit', className: 'sm-gateway-button sm-gateway-button-primary' });
+        form.append(row(version.wrapper, archive.wrapper, submit));
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            const artifact = archive.control.files[0];
+            if (!artifact) return notice(errors.missing_artifact, true);
+            if (artifact.size > cfg.maxArtifactBytes) return notice(errors.artifact_too_large, true);
+            submit.disabled = true;
+            notice('Uploading and validating the archive…');
+            try {
+                const published = await call('publish_version', { customerId: owner.id, packageId: pkg.id,
+                    version: version.control.value }, artifact);
+                notice('Version ' + published.version + ' published.');
+                await refresh();
+            } catch (error) {
+                notice(error.message, true);
+            } finally {
+                submit.disabled = false;
+            }
+        });
+        return form;
+    }
     function render() {
         root.replaceChildren();
         const stats = document.getElementById('syndamorph-gateway-stats');
@@ -102,6 +166,7 @@
             }
         }
         const picker = section('Clients');
+        picker.append(button('Refresh Gateway activity', refresh, true));
         const create = field('New client name');
         const createRow = row(create.wrapper, button('Register client', async () => {
             const name = create.control.value.trim();
@@ -132,10 +197,13 @@
                 perform('set_customer_status', { customerId, status: owner.status === 'active' ? 'suspended' : 'active' }, { message: 'Client status updated' });
             }, true)
         );
+        clientPanel.append(row(element('strong', activityStatuses[owner.activityStatus] || 'Never connected'),
+            element('span', 'Last seen: ' + timestamp(owner.lastSeenAt)),
+            element('span', activityLabels[owner.lastActivity] || 'No recorded activity')));
         const keys = overview.credentials.filter(c => c.customerId === customerId);
         clientPanel.append(element('h3', 'API credentials'));
         for (const key of keys) {
-            const info = element('span', key.prefix + '… · ' + key.status);
+            const info = element('span', key.prefix + '… · ' + key.status + ' · Last used: ' + timestamp(key.lastUsedAt));
             clientPanel.append(row(info, key.status === 'active'
                 ? button('Revoke', () => {
                     if (window.confirm('Revoke this credential? Existing installations using it will lose Gateway access.')) {
@@ -168,7 +236,9 @@
         for (const pkg of packages) {
             const card = section(pkg.name);
             card.append(element('p', pkg.versions.length + ' published version(s) · ' + pkg.id));
-            for (const version of pkg.versions) card.append(element('p', 'v' + version.version + ' · ' + version.status));
+            for (const version of pkg.versions) card.append(element('p', 'v' + version.version + ' · ' + version.status +
+                ' · ' + version.size.toLocaleString() + ' bytes · ' + timestamp(version.publishedAt)));
+            card.append(publicationForm(owner, pkg));
             const lease = overview.leases.find(l => l.packageId === pkg.id && l.status !== 'revoked');
             if (!lease) {
                 const expiry = field('Lease expiry (optional)', '', 'date');

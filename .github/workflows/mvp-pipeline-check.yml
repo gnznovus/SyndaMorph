@@ -10,6 +10,10 @@ on:
       - 'tests/plesk-compose-check.py'
       - 'tests/internal-transport-test.php'
       - 'tests/transport-admin-browser.cjs'
+      - 'tests/gateway-tunnel-smoke.cjs'
+      - 'config/gateway-tunnel.nginx.conf'
+      - 'plugin/includes/gateway-admin.php'
+      - 'plugin/assets/gateway-admin.js'
       - 'plugin/includes/internal-transport.php'
       - 'plugin/includes/transport-status.php'
       - 'plugin/includes/production-team.php'
@@ -102,6 +106,10 @@ on:
       - 'tests/plesk-compose-check.py'
       - 'tests/internal-transport-test.php'
       - 'tests/transport-admin-browser.cjs'
+      - 'tests/gateway-tunnel-smoke.cjs'
+      - 'config/gateway-tunnel.nginx.conf'
+      - 'plugin/includes/gateway-admin.php'
+      - 'plugin/assets/gateway-admin.js'
       - 'plugin/includes/internal-transport.php'
       - 'plugin/includes/transport-status.php'
       - 'plugin/includes/production-team.php'
@@ -216,6 +224,7 @@ jobs:
       - name: Backend and MVP tests
         run: |
           npm install --prefix backend --ignore-scripts --no-audit --no-fund
+          npm --prefix backend/gateway ci --ignore-scripts --no-audit --no-fund
           npm test --prefix backend
       - name: Docker Compose validation
         run: |
@@ -245,7 +254,7 @@ jobs:
           SYNDAMORPH_GATEWAY_PEPPER: gateway-ci-storage-pepper-fixture-v1
         run: |
           docker compose up -d db wordpress renderer
-          trap 'docker compose down -v' EXIT
+          trap 'docker compose --profile gateway-tunnel down -v' EXIT
           for i in $(seq 1 60); do if curl -fsS -o /dev/null http://127.0.0.1:8085/wp-admin/install.php; then break; fi; sleep 2; done
           curl -fsS -o /dev/null -X POST 'http://127.0.0.1:8085/wp-admin/install.php?step=2' --data 'weblog_title=CI&user_name=ciadmin&admin_password=ci-only-test-password&admin_password2=ci-only-test-password&admin_email=ci@example.invalid&blog_public=0&Submit=Install+WordPress'
           docker compose exec -T wordpress php < tests/inspection-wordpress.php
@@ -262,7 +271,8 @@ jobs:
           cd backend && npx playwright install --with-deps chromium && cd ..
           node tests/gutenberg-native-browser.cjs
           node tests/production-scope-browser.cjs
-          docker compose up -d --wait --wait-timeout 90 backend gateway
+          docker compose --profile gateway-tunnel up -d --wait --wait-timeout 90 backend gateway gateway-tunnel
+          node tests/gateway-tunnel-smoke.cjs
           docker compose exec -T wordpress php -r 'require "/var/www/html/wp-load.php"; require_once ABSPATH . "wp-admin/includes/plugin.php"; $result = activate_plugin("syndamorph/syndamorph.php"); if (is_wp_error($result)) { exit(1); } $subscriber = wp_insert_user(["user_login"=>"transport_subscriber","user_pass"=>"subscriber-local-test-password","role"=>"subscriber"]); if (is_wp_error($subscriber)) { exit(1); }'
           node tests/transport-admin-browser.cjs
       - name: Backend runtime packaging

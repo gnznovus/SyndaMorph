@@ -24,6 +24,7 @@ function syndamorph_gateway_render_tab(): void {
         'ajaxUrl' => admin_url( 'admin-ajax.php' ),
         'nonce' => wp_create_nonce( 'syndamorph_gateway_admin' ),
         'configured' => syndamorph_gateway_admin_configured(),
+        'maxArtifactBytes' => min( wp_max_upload_size(), 25 * 1024 * 1024 ),
     ) ) . ';', 'before' );
     ?>
     <div class="wrap" id="syndamorph-gateway-admin">
@@ -86,6 +87,9 @@ function syndamorph_gateway_admin_ajax(): void {
     $lease = isset( $body['leaseId'] ) && is_string( $body['leaseId'] ) && preg_match( '/^lease_[a-f0-9]{24}$/D', $body['leaseId'] ) ? $body['leaseId'] : '';
     $key = isset( $body['keyId'] ) && is_string( $body['keyId'] ) && preg_match( '/^key_[a-f0-9]{24}$/D', $body['keyId'] ) ? $body['keyId'] : '';
     $route = ''; $method = 'POST'; $payload = array();
+    $timeout = 8;
+    $headers = array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' );
+    $archive = null;
 
     switch ( $operation ) {
         case 'overview':
@@ -106,6 +110,33 @@ function syndamorph_gateway_admin_ajax(): void {
             if ( ! $customer ) { break; }
             $route = "/admin/v1/customers/$customer/packages";
             $payload = array( 'name' => isset( $body['name'] ) && is_string( $body['name'] ) ? sanitize_text_field( $body['name'] ) : '' ); break;
+        case 'publish_version':
+            $version = $body['version'] ?? null;
+            if ( ! $customer || ! $package || ! is_string( $version ) || strlen( $version ) > 32 ||
+                ! preg_match( '/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/D', $version ) ) {
+                wp_send_json_error( array( 'error' => 'invalid_version' ), 400 );
+            }
+            $file = $_FILES['artifact'] ?? null;
+            $temp = $file['tmp_name'] ?? null;
+            if ( ! is_array( $file ) || ! is_string( $temp ) ||
+                UPLOAD_ERR_OK !== ( $file['error'] ?? null ) || ! is_uploaded_file( $temp ) ) {
+                $too_large = in_array( $file['error'] ?? null, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true );
+                wp_send_json_error( array( 'error' => $too_large ? 'artifact_too_large' : 'missing_artifact' ), $too_large ? 413 : 400 );
+            }
+            $limit = min( wp_max_upload_size(), 25 * 1024 * 1024 );
+            $size = filesize( $temp );
+            if ( $size === false || $size === 0 || $size > $limit ) {
+                wp_send_json_error( array( 'error' => $size > $limit ? 'artifact_too_large' : 'missing_artifact' ), $size > $limit ? 413 : 400 );
+            }
+            $archive = file_get_contents( $temp, false, null, 0, $limit + 1 );
+            if ( ! is_string( $archive ) || strlen( $archive ) !== $size ) {
+                wp_send_json_error( array( 'error' => 'artifact_read_failed' ), 500 );
+            }
+            $headers['Content-Type'] = 'application/zip';
+            $headers['X-SyndaMorph-Artifact-SHA256'] = hash( 'sha256', $archive );
+            $timeout = 45;
+            $route = "/admin/v1/customers/$customer/packages/$package/versions/$version/artifact";
+            break;
         case 'create_lease':
             if ( ! $customer || ! $package ) { break; }
             $route = "/admin/v1/customers/$customer/packages/$package/leases";
@@ -117,14 +148,12 @@ function syndamorph_gateway_admin_ajax(): void {
     }
     if ( '' === $route ) { wp_send_json_error( array( 'error' => 'invalid_operation' ), 400 ); }
     $response = syndamorph_internal_request( 'gateway', $method, $route, array(
-        'timeout' => 8,
+        'timeout' => $timeout,
         'redirection' => 0,
         'sslverify' => true,
-        'headers' => array(
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json',
-        ),
-        'body' => 'GET' === $method ? null : wp_json_encode( $payload ),
+        'headers' => $headers,
+        // Mutations use JSON objects, including the empty key issuance and revocation payloads.
+        'body' => $archive ?? ( 'GET' === $method ? null : wp_json_encode( (object) $payload ) ),
         'limit_response_size' => 262144,
     ) );
     if ( is_wp_error( $response ) ) {
@@ -137,6 +166,10 @@ function syndamorph_gateway_admin_ajax(): void {
     }
     if ( $code < 200 || $code >= 300 ) {
         wp_send_json_error( array( 'error' => isset( $result['error'] ) && is_string( $result['error'] ) ? sanitize_key( $result['error'] ) : 'gateway_error' ), $code >= 400 && $code < 600 ? $code : 502 );
+    }
+    if ( $archive !== null && ( ( $result['sha256'] ?? null ) !== $headers['X-SyndaMorph-Artifact-SHA256'] ||
+        ( $result['size'] ?? null ) !== strlen( $archive ) || ( $result['version'] ?? null ) !== $version ) ) {
+        wp_send_json_error( array( 'error' => 'artifact_receipt_mismatch' ), 502 );
     }
     nocache_headers();
     wp_send_json_success( $result );

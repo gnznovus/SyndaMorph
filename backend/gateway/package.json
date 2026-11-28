@@ -1,0 +1,8 @@
+{
+  "name": "syndamorph-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "yauzl": "3.4.0"
+  }
+}

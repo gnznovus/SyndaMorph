@@ -96,10 +96,23 @@ const admin = async (path, payload, method = 'POST') => {
 };
 async function publish(name, fixture, from = fixtureRoot) {
     const bytes = await readFile(join(from, fixture));
-    await writeFile(join(artifactDir, fixture), bytes, { flag: 'wx' });
     const target = await admin('/customers/' + owner.id + '/packages', { name });
     const root = '/customers/' + owner.id + '/packages/' + target.id;
-    await admin(root + '/versions', { version: '1.0.0', sha256: sha(bytes), size: bytes.length, storageKey: fixture });
+    if (fixture === 'corrupt-core.zip') {
+        // The pre-provisioned route simulates an older sender for the Unpacker integrity regression.
+        await writeFile(join(artifactDir, fixture), bytes, { flag: 'wx' });
+        await admin(root + '/versions', { version: '1.0.0', sha256: sha(bytes), size: bytes.length, storageKey: fixture });
+    } else {
+        const response = await fetch(gatewayRoot + '/admin/v1' + root + '/versions/1.0.0/artifact', {
+            method: 'POST', body: bytes, headers: { 'x-syndamorph-admin-token': adminToken,
+                'content-type': 'application/zip', 'x-syndamorph-artifact-sha256': sha(bytes) },
+        });
+        assert.equal(response.status, 201);
+        const published = await response.json();
+        assert.equal(published.sha256, sha(bytes));
+        assert.equal(published.size, bytes.length);
+        assert.ok(!Object.hasOwn(published, 'storageKey'));
+    }
     const lease = await admin(root + '/leases', { expiresAt: new Date(now + 60 * 60 * 1000).toISOString() });
     return { ...target, lease, sha: sha(bytes) };
 }
@@ -157,6 +170,39 @@ async function cookies(site) {
         ]);
     `);
     return Object.entries(cookie).map(([name, value]) => ({ name, value, url: site.serverUrl, httpOnly: true }));
+}
+
+async function connectAndRetry(page, wordpressOrigin, token) {
+    const toolsUrl = wordpressOrigin + '/wp-admin/tools.php?page=smup-poc';
+    await page.goto(toolsUrl);
+    const form = page.locator('#smup-gateway-connect');
+    const urlInput = form.getByLabel('Gateway URL');
+    const keyInput = form.getByLabel('Customer API key');
+    const submit = form.getByRole('button', { name: 'Connect to Gateway' });
+    const invalid = 'smup_' + '0'.repeat(43);
+    await urlInput.fill(origin);
+    await keyInput.fill(invalid);
+    const rejected = page.waitForResponse(response => response.url().endsWith('/wp-admin/admin-ajax.php') &&
+        response.request().method() === 'POST');
+    await submit.click();
+    assert.equal((await rejected).status(), 401);
+    assert.ok(!(await (await rejected).text()).includes(invalid), 'The failure echoed the key');
+    await form.getByText(/authentication rejected/).waitFor();
+    assert.equal(await urlInput.inputValue(), origin);
+    assert.ok(await keyInput.inputValue() === invalid, 'The form cleared the key after a recoverable failure');
+    assert.ok(!await page.evaluate(raw => [localStorage, sessionStorage].some(store =>
+        Object.values(store).some(value => value.includes(raw))), invalid), 'The rejected key was persisted to browser storage');
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await urlInput.inputValue(), '');
+    assert.ok(await keyInput.inputValue() === '', 'Cancel did not clear the key');
+    await urlInput.fill(origin);
+    await keyInput.evaluate((input, secret) => { input.value = secret; }, token);
+    await submit.click();
+    await page.getByText('Connected customer:', { exact: true }).waitFor();
+    assert.equal(await form.count(), 0, 'Successful connection left the plaintext input in the document');
+    assert.ok(!(await page.content()).includes(token), 'The connected page exposed the plaintext key');
+    assert.ok(!(new URL(page.url())).search.includes(token), 'The connected URL exposed the plaintext key');
+    return toolsUrl;
 }
 
 async function frontendFacts(page, url, width) {
@@ -327,9 +373,9 @@ try {
     const bytes = await readFile(join(fixtureRoot, 'draft-66-b.zip'));
     assert.equal(sha(bytes), fixtureHash);
     assert.deepEqual(bytes, await readFile(join(fixtureRoot, 'draft-66-c.zip')));
-    owner = await admin('/customers', { name: 'Local Playground proof' });
+    owner = await admin('/customers', { name: 'Test-01' });
     client = await admin('/customers/' + owner.id + '/keys', {});
-    const draft = await publish('BKKGO Draft 66 only', 'draft-66-b.zip');
+    const draft = await publish('BKKGO Portable Test', 'draft-66-b.zip');
     assert.equal((await fetch(origin + '/admin/v1/overview')).status, 404);
     assert.equal((await fetch(origin + '/v1/client/me')).status, 401);
     const other = await admin('/customers', { name: 'Separate client' });
@@ -356,11 +402,13 @@ try {
     assert.equal(baseline.portable, 0);
     report.cleanSite = baseline;
     assert.equal(await install(site, unpackerPlugin), true);
-    const identity = await php(site, `
-        $identity=smup_gateway_connect('${origin}','${client.token}');
-        echo wp_json_encode(is_wp_error($identity)?['error'=>$identity->get_error_message()]:$identity);
-    `);
-    assert.equal(identity.id, owner.id, identity.error);
+    browser = await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
+    const context = await browser.newContext();
+    await context.addCookies(await cookies(site));
+    const page = await context.newPage();
+    const toolsUrl = await connectAndRetry(page, site.serverUrl, client.token);
+    await page.getByRole('cell', { name: 'BKKGO Portable Test', exact: true }).waitFor();
+    report.connectionForm = { invalidKeyRejected: true, urlAndKeyRetained: true, cancelCleared: true, connected: true };
     const missing = await download(site, draft);
     assert.match(missing.error, /compatible SyndaMorph Runtime/, JSON.stringify(missing));
     const prerequisites = await php(site, `
@@ -406,9 +454,14 @@ try {
     `);
     assert.deepEqual(rollback, { failed: true, message: 'WordPress could not save portable content.', drafts: 0, images: 0, fonts: 0 });
     report.rollback = rollback;
-    const imported = await download(site, draft);
-    const destinationId = imported.items?.['page-66'];
-    assert.ok(destinationId, imported.error);
+    await page.goto(toolsUrl);
+    const draftRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'BKKGO Portable Test', exact: true }) });
+    await draftRow.getByRole('button', { name: 'Download & Unpack' }).click();
+    const itemLink = page.getByRole('link', { name: /SyndaMorph draft.*REF-000030/ });
+    await itemLink.waitFor();
+    const destinationId = Number(new URL(await itemLink.getAttribute('href')).searchParams.get('post'));
+    assert.ok(Number.isInteger(destinationId) && destinationId > 0, 'Unpacker did not link to the imported draft');
+    const imported = { items: { 'page-66': destinationId } };
     assert.deepEqual((await download(site, draft)).items, imported.items);
     await site.playground.writeFile('/tmp/draft-66-reference.zip', bytes);
     const document = await php(site, `
@@ -458,10 +511,6 @@ try {
     report.install = document;
     console.log('Draft 66 crossed the Gateway and installed as 16 regions and 501 blocks in Playground.');
 
-    browser = await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
-    const context = await browser.newContext();
-    await context.addCookies(await cookies(site));
-    const page = await context.newPage();
     const source = await context.newPage();
     const sourceHtml = await readFile(join(fixtureRoot, 'draft-66-source.html'));
     const sourceURL = 'http://localhost:8085/portable-draft-66-reference';
@@ -537,12 +586,20 @@ try {
     assert.ok(copiedFonts.some(name => name.includes('Beausite Classic')));
     assert.ok(copiedFonts.some(name => name.includes('Beausite Grand')));
     report.selections = { header: header.items, patterns: patterns.items, mixed: mixed.items, ...patternProof, copiedFonts };
-    now += 61 * 60 * 1000;
+    await admin('/customers/' + owner.id + '/leases/' + draft.lease.id, { status: 'revoked' }, 'PATCH');
     assert.equal((await acquire(draft.id)).status, 403);
     assert.match((await download(site, draft)).error, /not leased/);
+    report.lease.revokedLease = 403;
+    now += 61 * 60 * 1000;
+    assert.equal((await acquire(mixedPackage.id)).status, 403);
     report.lease.expiredLease = 403;
     const guest = await fetch(document.preview, { redirect: 'manual' });
     assert.ok(!guest.ok || !(await guest.text()).includes('id="syndamorph-page"'), 'An anonymous request received the draft.');
+    await page.goto(toolsUrl);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    await page.locator('#smup-gateway-connect').waitFor();
+    report.afterDisconnect = await exercise(page, document.preview);
     const removed = await php(site, `
         require_once ABSPATH.'wp-admin/includes/file.php';
         deactivate_plugins(['${unpackerPlugin}']);

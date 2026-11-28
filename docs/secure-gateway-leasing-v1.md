@@ -47,11 +47,11 @@ The Gateway itself remains private on the Docker network. To test a **remote** W
 From the SyndaMorph repo:
 
 ```powershell
-docker compose --profile gateway-tunnel up -d gateway-tunnel
-curl.exe -I http://127.0.0.1:8087/admin/v1/overview
+docker compose --profile gateway-tunnel up -d --wait gateway-tunnel
+node tests/gateway-tunnel-smoke.cjs
 ```
 
-The admin route must return **404**. Only loopback port `8087` is published for the edge.
+The smoke check expects **401** from the customer API without a key and **404** from the admin and internal health routes. The proxy publishes port `8087` on IPv4 loopback. Nginx runs as UID/GID `101:101` with all capabilities dropped. Its PID and temporary files use a bounded writable tmpfs, and the container root stays read-only.
 
 If Cloudflare's `cloudflared` CLI is installed locally, a temporary HTTPS tunnel can be started manually:
 
@@ -79,7 +79,13 @@ Default bind is `127.0.0.1:3200`; override with `SYNDAMORPH_GATEWAY_HOST` and `S
 
 ## Admin onboarding API
 
+In **Client Access Manager**, select the customer, create or select a package, then use **Publish version** with a portable ZIP and an unused major.minor.patch version. WordPress receives the multipart upload, computes its SHA-256 and forwards the bytes over its private Gateway admin connection. The Gateway checks the received length, checksum, ZIP paths, and portable manifest and inventory before registering the version. Published versions are immutable. After publication, assign a lease with an expiry date before the customer downloads it.
+
+**Refresh Gateway activity** fetches the latest timestamps without leaving the dashboard. A customer has **Never connected** until a successful customer request. **Recently active** covers the last 15 minutes. **Inactive** means the last successful activity predates that window. Last-used timestamps belong to individual credentials. Activity stores a timestamp and event type, independent of lease and credential state.
+
 Admin operations require `X-SyndaMorph-Admin-Token` and never accept customer Bearer tokens.
+
+For portable uploads, `POST /admin/v1/customers/{customer}/packages/{package}/versions/{version}/artifact` accepts `application/zip` with a byte count and `X-SyndaMorph-Artifact-SHA256`. The receipt contains version, digest, size, and publication time. This endpoint is private and shares the same artifact store and version registry as pre-provisioned artifacts.
 
 | Method | Path | JSON payload |
 | --- | --- | --- |

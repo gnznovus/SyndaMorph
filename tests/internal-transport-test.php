@@ -58,19 +58,27 @@ transport_expect( syndamorph_internal_request( 'renderer', 'POST', '//other.inva
 transport_expect( syndamorph_internal_request( 'backend', 'POST', '/check-tabs' ) instanceof WP_Error, 'Cross-service route accepted' );
 $customer = '/admin/v1/customers/cus_' . str_repeat( 'a', 24 );
 $lease = 'lease_' . str_repeat( 'b', 24 );
+$upload = $customer . '/packages/pkg_' . str_repeat( 'c', 24 ) . '/versions/1.0.0/artifact';
 transport_expect( syndamorph_internal_request( 'gateway', 'PATCH', $customer . '/packages/pkg_' . str_repeat( 'c', 24 ) . '/leases/' . $lease ) instanceof WP_Error,
     'A nonexistent nested lease update route was accepted' );
+transport_expect( syndamorph_internal_request( 'gateway', 'GET', $upload ) instanceof WP_Error, 'The upload route accepted GET' );
 transport_expect( ! $requests, 'Invalid request reached WordPress' );
 syndamorph_internal_request( 'backend', 'POST', '/production-source', array( 'redirection' => 10, 'limit_response_size' => 1234 ) );
 syndamorph_internal_request( 'renderer', 'POST', '/check-tabs' );
 syndamorph_internal_request( 'gateway', 'GET', '/admin/v1/overview' );
 syndamorph_internal_request( 'gateway', 'PATCH', $customer . '/leases/' . $lease );
+$bytes = "PK\x03\x04\0\xff";
+syndamorph_internal_request( 'gateway', 'POST', $upload, array( 'body' => $bytes, 'headers' => array(
+    'Content-Type' => 'application/zip', 'X-SyndaMorph-Artifact-SHA256' => hash( 'sha256', $bytes ),
+) ) );
 transport_expect( array_column( $requests, 0 ) === array( 'http://127.0.0.1:3100/production-source',
     'http://127.0.0.1:3000/check-tabs', 'http://127.0.0.1:3200/admin/v1/overview',
-    'http://127.0.0.1:3200' . $customer . '/leases/' . $lease ), 'Fixed routes used the wrong origins' );
+    'http://127.0.0.1:3200' . $customer . '/leases/' . $lease, 'http://127.0.0.1:3200' . $upload ), 'Fixed routes used the wrong origins' );
 transport_expect( $requests[0][1]['redirection'] === 0 && $requests[0][1]['limit_response_size'] === 1234,
     'Redirect or response limit policy changed' );
-transport_expect( ! str_contains( json_encode( $requests ), '-transport-test-fixture' ), 'Private tokens reached WordPress HTTP arguments' );
+transport_expect( $requests[4][1]['body'] === $bytes && $requests[4][1]['headers']['Content-Type'] === 'application/zip' &&
+    $requests[4][1]['redirection'] === 0, 'Private upload bytes or framing changed' );
+transport_expect( ! str_contains( serialize( $requests ), '-transport-test-fixture' ), 'Private tokens reached WordPress HTTP arguments' );
 define( 'SYNDAMORPH_BACKEND_URL', 'http://backend:3100/capture' );
 transport_expect( syndamorph_internal_base( 'backend' ) === 'http://backend:3100', 'wp-config did not take precedence over environment' );
 define( 'SYNDAMORPH_GATEWAY_URL', false );
