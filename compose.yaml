@@ -116,22 +116,29 @@ services:
     image: nginx:1.27-alpine
     profiles: ["gateway-tunnel"]
     restart: unless-stopped
+    user: "101:101"
+    entrypoint: ["nginx"]
+    command: ["-g", "daemon off;"]
     depends_on:
       gateway:
         condition: service_healthy
     ports:
       - "127.0.0.1:8087:8080"
     volumes:
-      - ./config/gateway-tunnel.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./config/gateway-tunnel.nginx.conf:/etc/nginx/nginx.conf:ro
     read_only: true
     tmpfs:
-      - /var/cache/nginx
-      - /var/run
-      - /tmp
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=0700,uid=101,gid=101
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8080/v1/client/me 2>&1 | grep -q 'HTTP/1.1 401'"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     networks:
       - default
 
