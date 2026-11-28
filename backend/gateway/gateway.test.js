@@ -193,6 +193,7 @@ test('private ZIP upload publishes one immutable version and records only succes
             [portableFixture({ badHash: true }), {}, 422],
             [portableFixture({ extra: [['file.php', '<?php']] }), {}, 422],
             [portableFixture({ extra: [['items/pattern-smoke.blocks.html', 'duplicate']] }), {}, 422],
+            [portableFixture({ nativeStyle: 'body{display:none}' }), {}, 422],
         ]) {
             const rejected = await publish(bytes, options);
             assert.equal(rejected.status, status);

@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promis
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const [toolRoot, browserRoot, core, fixtureRoot, unpacker, runtime, work] = process.argv.slice(2).map(arg => resolve(arg));
 assert.ok(work, 'Provide Playground and Playwright dependency roots, clean WP core, fixtures, plugin directories, and evidence directory.');
@@ -18,14 +19,15 @@ const { createFileRepository } = require('../backend/gateway/store');
 const { makeServer } = require('../backend/gateway/server');
 const runtimePlugin = 'syndamorph-runtime/syndamorph.php';
 const unpackerPlugin = 'syndamorph-unpacker-poc/syndamorph-unpacker-poc.php';
+const useDashboard = process.env.SM_PORTABLE_WORDPRESS_PUBLISHER === '1';
 const fixtureHash = 'd7a52fd23d7d0be9fc846874875f0a1f23d03502b4d2c37e1d032c621400d600';
 const draftHash = 'c66c8ad973b1349d4955c4c64a622ec8dbf96547832bc314612570edae94636b';
 const adminToken = randomBytes(48).toString('hex');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const rootOf = server => 'http://127.0.0.1:' + server.address().port;
 const close = server => new Promise((done, reject) => server.close(error => error ? reject(error) : done()));
-const listen = async server => {
-    server.listen(0, '127.0.0.1');
+const listen = async (server, port = 0) => {
+    server.listen(port, '127.0.0.1');
     await once(server, 'listening');
     return rootOf(server);
 };
@@ -46,17 +48,27 @@ const install = (site, plugin) => php(site, `
 `);
 const report = { fixture: fixtureHash, sourceContent: draftHash };
 const sitePath = join(workspace, 'wordpress');
-const pluginsPath = join(sitePath, 'wp-content', 'plugins');
+const publisherPath = join(workspace, 'publisher');
 const artifactDir = join(workspace, 'store');
-await mkdir(pluginsPath, { recursive: true });
 await mkdir(artifactDir);
-for (const entry of await readdir(core, { withFileTypes: true })) {
-    if (entry.name === 'wp-admin' || entry.name === 'wp-includes' ||
-        (entry.isFile() && /^[a-z][\w.-]+\.(?:php|html|txt)$/.test(entry.name) && entry.name !== 'wp-config.php')) {
-        await cp(join(core, entry.name), join(sitePath, entry.name), { recursive: true });
+async function prepareWordPress(directory) {
+    const plugins = join(directory, 'wp-content', 'plugins');
+    await mkdir(plugins, { recursive: true });
+    for (const entry of await readdir(core, { withFileTypes: true })) {
+        if (entry.name === 'wp-admin' || entry.name === 'wp-includes' ||
+            (entry.isFile() && /^[a-z][\w.-]+\.(?:php|html|txt)$/.test(entry.name) && entry.name !== 'wp-config.php')) {
+            await cp(join(core, entry.name), join(directory, entry.name), { recursive: true });
+        }
     }
+    await cp(join(core, 'wp-content', 'themes'), join(directory, 'wp-content', 'themes'), { recursive: true });
+    return plugins;
 }
-await cp(join(core, 'wp-content', 'themes'), join(sitePath, 'wp-content', 'themes'), { recursive: true });
+const pluginsPath = await prepareWordPress(sitePath);
+if (useDashboard) {
+    const plugins = await prepareWordPress(publisherPath);
+    const producer = fileURLToPath(new URL('../plugin/', import.meta.url));
+    await cp(producer, join(plugins, 'syndamorph'), { recursive: true });
+}
 await cp(unpacker, join(pluginsPath, 'syndamorph-unpacker-poc'), { recursive: true });
 await cp(runtime, join(pluginsPath, 'syndamorph-runtime'), { recursive: true });
 let now = Date.now();
@@ -66,7 +78,7 @@ const gateway = createGateway({
     now: () => new Date(now),
 });
 const gatewayServer = makeServer({ gateway, artifactDir, adminToken });
-const gatewayRoot = await listen(gatewayServer);
+const gatewayRoot = await listen(gatewayServer, useDashboard ? 3200 : 0);
 // Mirror the private Gateway admin and customer edge split.
 const edge = createServer((incoming, response) => {
     if (!/^\/v1\/(?:client\/me|packages(?:\/pkg_[a-f0-9]{24}\/downloads)?|downloads\/[A-Za-z0-9_-]{43})$/.test(incoming.url)) {
@@ -84,7 +96,7 @@ const edge = createServer((incoming, response) => {
 });
 const origin = await listen(edge);
 
-let site, browser, client, owner;
+let site, publisher, browser, client, owner;
 const evidence = join(workspace, 'result.json');
 const admin = async (path, payload, method = 'POST') => {
     const response = await fetch(gatewayRoot + '/admin/v1' + path, {
@@ -150,14 +162,14 @@ async function writeCoreFixture(site, name, corrupt) {
     await writeFile(join(workspace, name), await site.playground.readFileAsBuffer('/tmp/' + name));
     await site.playground.unlink('/tmp/' + name);
 }
-function boot(port, networking) {
+function boot(port, networking, directory = sitePath, settings = { SMUP_LOCAL_GATEWAY_ORIGIN: origin }) {
     return runCLI({
         command: 'server', php: '8.3', port, workers: 2, quiet: true,
-        define: { WP_ENVIRONMENT_TYPE: 'local', SMUP_LOCAL_GATEWAY_ORIGIN: origin, FS_METHOD: 'direct' },
+        define: { WP_ENVIRONMENT_TYPE: 'local', FS_METHOD: 'direct', ...settings },
         ...(networking ? {} : { 'define-bool': { WP_HTTP_BLOCK_EXTERNAL: true } }),
         blueprint: { features: { networking } },
         wordpressInstallMode: 'install-from-existing-files-if-needed',
-        'mount-before-install': [{ hostPath: sitePath, vfsPath: '/wordpress' }],
+        'mount-before-install': [{ hostPath: directory, vfsPath: '/wordpress' }],
     });
 }
 async function cookies(site) {
@@ -170,6 +182,52 @@ async function cookies(site) {
         ]);
     `);
     return Object.entries(cookie).map(([name, value]) => ({ name, value, url: site.serverUrl, httpOnly: true }));
+}
+
+async function publishFromDashboard(browser, site, bytes) {
+    const context = await browser.newContext();
+    try {
+        await context.addCookies(await cookies(site));
+        const page = await context.newPage();
+        const ajax = (operation, multipart = false) => page.waitForResponse(response => {
+            const request = response.request();
+            if (request.method() !== 'POST' || !new URL(response.url()).pathname.endsWith('/wp-admin/admin-ajax.php')) return false;
+            if (multipart) return request.headers()['content-type']?.startsWith('multipart/form-data;');
+            const form = new URLSearchParams(request.postData());
+            return form.get('action') === 'syndamorph_gateway_admin' && form.get('operation') === operation;
+        });
+        await page.goto(site.serverUrl + '/wp-admin/admin.php?page=syndamorph&tab=gateway');
+        await page.getByLabel('Manage client').selectOption(owner.id);
+        await page.getByLabel('New package name').fill('BKKGO Portable Test');
+        const created = ajax('create_package');
+        await page.getByRole('button', { name: 'Create package', exact: true }).click();
+        const result = await (await created).json();
+        assert.ok(result.success, 'Publisher could not create the test package');
+        const card = page.locator('.sm-gateway-panel').filter({
+            has: page.getByRole('heading', { name: 'BKKGO Portable Test', exact: true }),
+        });
+        await card.getByLabel('Version to publish').fill('1.0.0');
+        await card.getByLabel('Portable ZIP').setInputFiles({ name: 'draft-66.zip', mimeType: 'application/zip', buffer: bytes });
+        const uploaded = ajax('publish_version', true);
+        await card.getByRole('button', { name: 'Publish version' }).click();
+        const receipt = await (await uploaded).json();
+        assert.ok(receipt.success, 'Publisher rejected the fixture: ' + (receipt.data?.error ?? 'unknown'));
+        assert.equal(receipt.data.sha256, sha(bytes));
+        assert.equal(receipt.data.size, bytes.length);
+        assert.ok(!Object.hasOwn(receipt.data, 'storageKey'));
+        await card.getByText(/1 published version/).waitFor();
+        const expiry = new Date(now + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        await card.getByLabel('Lease expiry (optional)').fill(expiry);
+        const assigned = ajax('create_lease');
+        await card.getByRole('button', { name: 'Assign lease' }).click();
+        const lease = await (await assigned).json();
+        assert.ok(lease.success && lease.data.expiresAt, 'Publisher did not assign a finite lease');
+        report.publisher = { transport: 'WordPress dashboard', sha256: receipt.data.sha256, bytes: receipt.data.size,
+            version: receipt.data.version, leaseExpiresAt: lease.data.expiresAt };
+        return { ...result.data, lease: lease.data };
+    } finally {
+        await context.close();
+    }
 }
 
 async function connectAndRetry(page, wordpressOrigin, token) {
@@ -375,7 +433,19 @@ try {
     assert.deepEqual(bytes, await readFile(join(fixtureRoot, 'draft-66-c.zip')));
     owner = await admin('/customers', { name: 'Test-01' });
     client = await admin('/customers/' + owner.id + '/keys', {});
-    const draft = await publish('BKKGO Portable Test', 'draft-66-b.zip');
+    let draft;
+    if (useDashboard) {
+        publisher = await boot(9493, true, publisherPath, {
+            SYNDAMORPH_GATEWAY_URL: gatewayRoot, SYNDAMORPH_GATEWAY_ADMIN_TOKEN: adminToken,
+        });
+        assert.equal(await install(publisher, 'syndamorph/syndamorph.php'), true);
+        browser = await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
+        draft = await publishFromDashboard(browser, publisher, bytes);
+        await publisher[Symbol.asyncDispose]();
+        publisher = null;
+    } else {
+        draft = await publish('BKKGO Portable Test', 'draft-66-b.zip');
+    }
     assert.equal((await fetch(origin + '/admin/v1/overview')).status, 404);
     assert.equal((await fetch(origin + '/v1/client/me')).status, 401);
     const other = await admin('/customers', { name: 'Separate client' });
@@ -402,7 +472,7 @@ try {
     assert.equal(baseline.portable, 0);
     report.cleanSite = baseline;
     assert.equal(await install(site, unpackerPlugin), true);
-    browser = await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
+    browser ??= await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
     const context = await browser.newContext();
     await context.addCookies(await cookies(site));
     const page = await context.newPage();
@@ -637,6 +707,7 @@ try {
     await writeFile(evidence, JSON.stringify(report, null, 2));
     console.log('Evidence folder: ' + workspace);
     if (browser) await browser.close();
+    if (publisher) await publisher[Symbol.asyncDispose]();
     if (site) await site[Symbol.asyncDispose]();
     if (edge.listening) await close(edge);
     if (gatewayServer.listening) await close(gatewayServer);

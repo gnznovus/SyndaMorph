@@ -22,6 +22,11 @@ function kindFor(name) {
 }
 const limits = { blocks: 2097152, style: 524288, image: 8388608, font: 1048576, manifest: 65536 };
 const text = new TextDecoder('utf-8', { fatal: true });
+const fontFamily = '"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}"';
+const fontFace = String.raw`@font-face\{font-family:${fontFamily};font-style:(?:normal|italic);font-weight:[0-9]{1,4}(?: [0-9]{1,4})?;` +
+    String.raw`src:url\(sm-asset:assets/[a-f0-9]{64}\.(?:woff2?|ttf|otf)\) format\("(?:woff2?|truetype|opentype)"\)\}`;
+const fontAlias = String.raw`\.has-[a-z][a-z0-9-]{0,63}-font-family\{font-family:${fontFamily},system-ui,sans-serif!important\}`;
+const nativeTypography = new RegExp(fontFace + '|' + fontAlias, 'g');
 
 async function readEntry(zip, entry, keepText) {
     const stream = await zip.openReadStreamPromise(entry);
@@ -96,6 +101,7 @@ async function validatePortableZip(filename) {
             requireValid(item.style === 'items/' + item.id + '.css' && styles.has(item.style));
             requested.add(item.style);
             const css = styles.get(item.style);
+            if (item.canvas === 'native') requireValid(css.replace(nativeTypography, '').trim() === '');
             requireValid(!/[\\\x00-\x08\x0b\x0c\x0e-\x1f]|<\s*[/!a-z]|\/\*|(?:https?|data|javascript)\s*:|(?:image-set|src|image|expression)\s*\(/i.test(css));
             const unmatched = css.replace(/(?<![\w-])url\s*\(([^)]*)\)/gi, (_, url) => {
                 const asset = url.slice('sm-asset:'.length);
