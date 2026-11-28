@@ -1616,8 +1616,8 @@ function syndamorph_scope_repin_section(array $manifest,array $capture) {
     return $manifest;
 }
 
-function syndamorph_scope_document(string $content,string $title,bool $includeRuntime=true): string {
-    $blocks=array_values(array_filter(parse_blocks($content),static fn($block)=>$block['blockName']!==null));
+function syndamorph_scope_document(string $content,string $title,bool $includeRuntime=true,?array $parsedBlocks=null): string {
+    $blocks=array_values(array_filter($parsedBlocks??parse_blocks($content),static fn($block)=>$block['blockName']!==null));
     $body=syndamorph_native_core_preview($blocks);
     $runtime=str_contains($body,'data-sm-room-photo=')?'<script defer src="'.esc_url(add_query_arg('ver',syndamorph_rooms_fingerprint(),
         plugins_url('assets/production-rooms-view.js',dirname(__DIR__).'/syndamorph.php'))).'"></script>':'';
@@ -1653,8 +1653,8 @@ function syndamorph_scope_intermediate_desktop_css(): string {
         '#syndamorph-page .sm-header-main{padding-inline:36px}#syndamorph-page .sm-header-main nav{gap:20px}}';
 }
 
-function syndamorph_scope_page_document(WP_Post $page,array $record): string {
-    $html=syndamorph_scope_document($page->post_content,$page->post_title);
+function syndamorph_scope_page_document(WP_Post $page,array $record,?array $parsedBlocks=null): string {
+    $html=syndamorph_scope_document($page->post_content,$page->post_title,true,$parsedBlocks);
     $layout=$record['responsiveLayout']??array();
     if(($layout['profile']??null)!=='recorded-desktop-fit-v1'||($record['id']??null)!==$page->ID||
         ($layout['contentSha256']??null)!==hash('sha256',$page->post_content))return $html;

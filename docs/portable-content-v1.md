@@ -8,14 +8,14 @@ The Gateway limits the ZIP to 25 MiB. The UTF-8 `manifest.json` declares `schema
 
 | Field | Meaning |
 | --- | --- |
-| `items` | Ordered list of `id`, `kind`, `title`, `slug`, `content`, `blocks`, `regions`, `canvas`, and `style`. A `kind` is `page` or `pattern`. IDs are package-local. The `content` member names the original saved serialization. Pages install as drafts. `canvas` is `native` or `production-v1`. `style` is nullable and names item-specific CSS. `regions` is nullable and counts independently verified source placements. |
+| `items` | Ordered list of `id`, `kind`, `title`, `slug`, `content`, `blocks`, `regions`, `canvas`, and `style`. A `kind` is `page` or `pattern`. IDs are package-local. `content` names the Gutenberg serialization for import. Pages install as drafts. `canvas` is `native` or `production-v1`. `style` is nullable and names item-specific CSS. `regions` is nullable and counts independently verified source placements. |
 | `files` | Inventory keyed by path. Each entry has a `kind` of `blocks`, `image`, `font`, or `style`, a `bytes` length and a lowercase `sha256`. The ZIP must contain exactly the inventory and the manifest. |
 | `media` | Named bindings with `sourceId`, `sourceUrl`, `path`, and `alt`. Source values identify references in the original blocks. The destination rewrites them to a local attachment ID and URL. Asset paths are content-addressed. |
 | `components` | Map of required Runtime component names to exact integer compatibility versions. An empty map requires no Runtime. JavaScript and render callbacks come from the installed Runtime version. The archive carries no executable component code. |
 
 Paths are ASCII and canonical. Content entries live in `items/`. CSS references a packaged font or image using `url(sm-asset:assets/...)`; Unpacker resolves that reference to a permanent local URL before storing the stylesheet. Navigation URLs are retained. Runtime validates the package dependencies before import and owns the isolated production template after import.
 
-The isolated production canvas preserves the selected page's stylesheet. Native pages and Patterns can carry local typography. An inserted unsynced Pattern inherits the destination theme's layout and uses the Runtime's component styles and installed font faces. The initial contract supports the Core and Runtime block types used by the fixture and rejects unregistered blocks, synced Pattern references, and unlisted resource fetches.
+The isolated production canvas preserves the selected page's stylesheet. The exporter binds generated per-block layout rules to classes stored in the exported Core block attributes and markup. WordPress may generate different layout class names on the destination based on its theme defaults. Native pages and Patterns can carry local typography. An inserted unsynced Pattern inherits the destination theme's layout and uses the Runtime's component styles and installed font faces. The initial contract supports the Core and Runtime block types used by the fixture and rejects unregistered blocks, synced Pattern references, and unlisted resource fetches.
 
 Unpacker identifies a previously installed item using its content, item metadata, stylesheet, and selected dependency identities. It reuses that WordPress record when the item arrives in a larger selection and retains the user's edits. Reused attachments are verified against their local bytes. Unpacker stages new records as drafts and reverses its changes if installation fails. Patterns become available in the inserter when installation finishes.
 
@@ -30,7 +30,7 @@ syndamorph_export_portable_content([66], '/path/to/private/draft-66-b.zip');
 
 Export a second copy to `draft-66-c.zip` and compare the bytes. The BKKGO reproduction begins with unpublished source Draft 66, serialized content SHA-256 `c66c8ad973b1349d4955c4c64a622ec8dbf96547832bc314612570edae94636b`. Its 16 verified regions occupy 17 top-level blocks and total 501 blocks. The fixture has one selected item and zero Pattern entries. Keep the private ZIP, fonts, images, and screenshots in local test storage.
 
-On the WordPress 7.1 source, both fixture ZIPs are 709,537 bytes with SHA-256 `d7a52fd23d7d0be9fc846874875f0a1f23d03502b4d2c37e1d032c621400d600`. The inventory has six images, six font faces, one saved block document, and one stylesheet.
+The layout-corrected Draft 66 fixture ZIPs are 710,312 bytes with SHA-256 `3c1047cb9070b3bd42617a6b26328ca33d200e78158ce627fde33575d31c51ac`. The exported blocks have SHA-256 `3409a237bfd4d9ac32391472e2d6710f96fa6cc35ca64d54ffc83d58f1baf05d` and carry 49 stable layout selectors alongside the original content. The inventory has six images, six font faces, one block document, and one stylesheet.
 
 The other selection inputs are `[223]` for `draft-66-header.zip`, `[223, 254]` for `draft-66-patterns.zip`, and `[66, 223, 254]` for `draft-66-mixed.zip`. Save the original SyndaMorph page-template response as `draft-66-source.html` for comparison, including its installed font declarations. Keep the local source WordPress serving its assets.
 
@@ -50,6 +50,8 @@ This format uses the existing [Gateway leasing V1 protocol](secure-gateway-leasi
 
 In Client Access Manager, select the owner and package, upload the fixture under an unused version, and assign a finite lease. The Gateway verifies the ZIP before making that version available. For a local destination, put the customer-edge origin in `SMUP_LOCAL_GATEWAY_ORIGIN` in its local `wp-config.php`. Connect in Tools → Unpacker with the customer key. Remote destinations use the same protocol through an HTTPS origin. The customer edge serves only customer routes.
 
+To deliver a design revision, publish its ZIP under the next version of the same package. Downloading a changed page installs a separate draft for review. An identical item reuses its existing WordPress record.
+
 ## Acceptance runner
 
 Use Node 22 or newer, WordPress Playground CLI, and Playwright. Install the Gateway ZIP dependency with `npm --prefix backend/gateway ci --ignore-scripts`. Supply a clean WordPress core tree with Twenty Twenty-Five, the private fixture directory, the extracted combined Unpacker ZIP, an extracted standalone Runtime for migration testing, and a writable evidence directory.
@@ -60,7 +62,7 @@ node tests/portable-playground.mjs <playground-dependency-root> <playwright-depe
 
 The runner provisions a private Gateway and a fresh Playground, verifies Draft 66 with just Unpacker active, and tests coexistence with the older standalone Runtime. It saves screenshots and a JSON report, then reopens the WordPress site with external HTTP blocked and Unpacker active. `SM_PORTABLE_CHROMIUM` can select an installed Chromium executable. Set `SM_PORTABLE_WORDPRESS_PUBLISHER=1` to publish Draft 66 and assign its finite lease from a separate WordPress dashboard in the same run. That mode uses loopback ports `3200` for the disposable Gateway and `9493` for the publisher.
 
-Local acceptance uses Twenty Twenty-Five and a mounted Playground site directory. Hosted WordPress and other themes require their own verification.
+Local acceptance uses Twenty Twenty-Five with a different destination block gap to exercise the layout class mismatch. The browser compares the desktop hero's copy positions and checks the complete canvas across 12 widths.
 
 The Playground 7.1.5 acceptance run preserved the saved serialization after attachment remapping. Chromium measured identical region geometry from 375 to 1920 px at 12 tested widths and zero changed pixels in the sampled full-page comparisons at 375, 768, 1440, and 1920 px. Gutenberg saved and reopened all 501 blocks with a retained text edit and local typography. The saved site reopened with Unpacker deleted and WordPress external HTTP blocked. Rooms, booking controls, offer dismissal, the newsletter picker, disclosures, reveal cards, and compact interactions passed again. The same run verified the lease denials, Core-only and Runtime Patterns, multi-item reuse, corrupt inventory, and rollback of an interrupted install.
 

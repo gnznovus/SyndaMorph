@@ -20,8 +20,8 @@ const { makeServer } = require('../backend/gateway/server');
 const runtimePlugin = 'syndamorph-runtime/syndamorph.php';
 const unpackerPlugin = 'syndamorph-unpacker-poc/syndamorph-unpacker-poc.php';
 const useDashboard = process.env.SM_PORTABLE_WORDPRESS_PUBLISHER === '1';
-const fixtureHash = 'd7a52fd23d7d0be9fc846874875f0a1f23d03502b4d2c37e1d032c621400d600';
-const draftHash = 'c66c8ad973b1349d4955c4c64a622ec8dbf96547832bc314612570edae94636b';
+const fixtureHash = '3c1047cb9070b3bd42617a6b26328ca33d200e78158ce627fde33575d31c51ac';
+const exportedBlockHash = '3409a237bfd4d9ac32391472e2d6710f96fa6cc35ca64d54ffc83d58f1baf05d';
 const adminToken = randomBytes(48).toString('hex');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const rootOf = server => 'http://127.0.0.1:' + server.address().port;
@@ -46,7 +46,7 @@ const install = (site, plugin) => php(site, `
     $result=activate_plugin('${plugin}');
     echo wp_json_encode(is_wp_error($result)?$result->get_error_message():is_plugin_active('${plugin}'));
 `);
-const report = { fixture: fixtureHash, sourceContent: draftHash };
+const report = { fixture: fixtureHash, exportedBlocks: exportedBlockHash };
 const sitePath = join(workspace, 'wordpress');
 const publisherPath = join(workspace, 'publisher');
 const artifactDir = join(workspace, 'store');
@@ -64,6 +64,13 @@ async function prepareWordPress(directory) {
     return plugins;
 }
 const pluginsPath = await prepareWordPress(sitePath);
+const destinationMuPlugins = join(pluginsPath, '..', 'mu-plugins');
+await mkdir(destinationMuPlugins, { recursive: true });
+await writeFile(join(destinationMuPlugins, 'destination-layout.php'), `<?php
+    add_filter('wp_theme_json_data_theme', static fn($theme) => $theme->update_with([
+        'version' => 3, 'styles' => ['spacing' => ['blockGap' => '37px']],
+    ]));
+`);
 if (useDashboard) {
     const plugins = await prepareWordPress(publisherPath);
     const producer = fileURLToPath(new URL('../plugin/', import.meta.url));
@@ -287,6 +294,7 @@ async function frontendFacts(page, url, width) {
         await document.fonts.ready;
         const main = document.querySelector('#syndamorph-page');
         const regions = [...main.children].filter(element => element.tagName !== 'STYLE');
+        const hero = main.querySelector('.bkkgo-desktop-hero-lead');
         const images = await Promise.all([...document.images].map(async img => {
             if (img.loading === 'lazy') img.loading = 'eager';
             return img.decode().then(() => [img.alt, img.naturalWidth, img.naturalHeight], () => null);
@@ -297,6 +305,15 @@ async function frontendFacts(page, url, width) {
             height: document.documentElement.scrollHeight,
             fonts: [...document.fonts].filter(face => face.status === 'loaded').map(face => face.family).sort(),
             images: images.filter(Boolean),
+            hero: hero && {
+                direction: getComputedStyle(hero).flexDirection,
+                wordpressClass: [...hero.classList].find(name => name.startsWith('wp-container-')),
+                portableClass: [...hero.classList].find(name => name.startsWith('sm-portable-layout-')),
+                children: [...hero.children].slice(0, 3).map(element => {
+                    const bounds = element.getBoundingClientRect();
+                    return [bounds.x, bounds.y + window.scrollY];
+                }),
+            },
             boxes: regions.map(region => {
                 const rect = region.getBoundingClientRect();
                 return [rect.x, rect.y + window.scrollY, rect.width, rect.height];
@@ -586,7 +603,7 @@ try {
     assert.equal(document.patterns, 0);
     assert.equal(document.attachments, 6);
     assert.equal(document.regions, 16);
-    assert.equal(document.sourceHash, draftHash);
+    assert.equal(document.sourceHash, exportedBlockHash);
     assert.ok(document.lossless, 'Saved block serialization diverged outside the attachment bindings');
     assert.equal(document.roots.length, 17); // One of the 16 approved placements contains two top-level blocks.
     report.install = document;
@@ -606,6 +623,12 @@ try {
         assert.ok(output.width <= width, 'Unexpected page overflow at ' + width);
         assert.deepEqual(output.images, expected.images, 'Image or alt text mismatch at ' + width);
         assert.ok(output.fonts.length > 0, 'No local font loaded at ' + width);
+        if (width === 1440) {
+            assert.ok(output.hero.wordpressClass && expected.hero.wordpressClass && output.hero.portableClass);
+            assert.notEqual(output.hero.wordpressClass, expected.hero.wordpressClass, 'Destination must generate a different layout class');
+            assert.equal(output.hero.direction, 'column');
+            assert.deepEqual(output.hero.children, expected.hero.children, 'Desktop hero copy moved under different theme defaults');
+        }
         const maxDelta = Math.max(...output.boxes.flatMap((box, index) => box.map((value, metric) => Math.abs(value - expected.boxes[index][metric]))));
         (report.viewports ??= {})[width] = { output, expected, maxDelta };
         if ([375, 768, 1440, 1920].includes(width)) {

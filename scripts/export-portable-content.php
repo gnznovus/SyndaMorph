@@ -140,9 +140,71 @@ function syndamorph_portable_trim_globals(string $css, string $html): string {
     return ($resolved ? ':root{' . implode('', array_intersect_key($variables, $resolved)) . '}' : '') . implode('', $kept);
 }
 
-function syndamorph_portable_styles(array &$files, WP_Post $post, array $record): string {
+/** Mark a render-only copy, or add matched portable classes to the saved block copy. */
+function syndamorph_portable_layout_blocks(array $blocks, int &$index, ?array $bindings = null): array {
+    foreach ($blocks as &$block) {
+        if (str_starts_with((string) $block['blockName'], 'core/') && is_string($block['innerContent'][0] ?? null)) {
+            $slot = ++$index;
+            if ($bindings === null || isset($bindings[$slot])) {
+                $tag = new WP_HTML_Tag_Processor($block['innerContent'][0]);
+                if ($tag->next_tag()) {
+                    if ($bindings === null) {
+                        $tag->set_attribute('data-sm-portable-layout-probe', (string) $slot);
+                    } else {
+                        foreach ($bindings[$slot] as $class) {
+                            $tag->add_class($class);
+                        }
+                        $block['attrs']['className'] = trim(($block['attrs']['className'] ?? '') . ' ' . implode(' ', $bindings[$slot]));
+                    }
+                    $block['innerContent'][0] = $tag->get_updated_html();
+                }
+            }
+        }
+        if ($block['innerBlocks']) {
+            $block['innerBlocks'] = syndamorph_portable_layout_blocks($block['innerBlocks'], $index, $bindings);
+        }
+    }
+    return $blocks;
+}
+
+/** Bind source instance rules to classes the destination can preserve through Gutenberg. */
+function syndamorph_portable_bind_layout(string $document, string $css, array $blocks, string &$content): string {
+    $layout_selector = '/\.(wp-container-[a-zA-Z0-9_-]+)/';
+    preg_match_all($layout_selector, $css, $matches);
+    $classes = array_fill_keys($matches[1], true);
+    if (!$classes) {
+        return $css;
+    }
+    $bindings = $replacements = array();
+    $tags = new WP_HTML_Tag_Processor($document);
+    while ($tags->next_tag()) {
+        $class_list = preg_split('/\s+/', (string) $tags->get_attribute('class'));
+        foreach ($class_list as $name) {
+            if (!isset($classes[$name])) {
+                continue;
+            }
+            $slot = $tags->get_attribute('data-sm-portable-layout-probe');
+            if (!is_string($slot) || !ctype_digit($slot)) {
+                throw new RuntimeException('A selected layout rule could not be associated with a saved Core block.');
+            }
+            $portable = 'sm-portable-layout-' . substr($name, strlen('wp-container-'));
+            $bindings[(int) $slot][] = $portable;
+            $replacements[$name] = $portable;
+        }
+    }
+    if (array_diff_key($classes, $replacements)) {
+        throw new RuntimeException('A selected layout rule has no matching portable block.');
+    }
+    $index = 0;
+    $content = serialize_blocks(syndamorph_portable_layout_blocks($blocks, $index, $bindings));
+    return preg_replace_callback($layout_selector,
+        static fn(array $match): string => '.' . $replacements[$match[1]], $css);
+}
+
+function syndamorph_portable_styles(array &$files, WP_Post $post, array $record, array $blocks, string &$content): string {
+    $index = 0;
     $document = $record
-        ? syndamorph_scope_page_document($post, $record)
+        ? syndamorph_scope_page_document($post, $record, syndamorph_portable_layout_blocks($blocks, $index))
         : syndamorph_scope_document($post->post_content, $post->post_title);
     $global = wp_get_global_stylesheet();
     $font_input = $record ? $document : str_replace($global, '', $document);
@@ -166,6 +228,9 @@ function syndamorph_portable_styles(array &$files, WP_Post $post, array $record)
     if ($record && $global !== '') {
         $trimmed = syndamorph_portable_trim_globals($global, str_replace($global, '', $document));
         $css = str_replace($global, $trimmed, $css);
+    }
+    if ($record) {
+        $css = syndamorph_portable_bind_layout($document, $css, $blocks, $content);
     }
     $css = preg_replace_callback('~url\(data:font/(woff2?|otf|ttf);base64,([A-Za-z0-9+/=]+)\)~',
         static function (array $match) use (&$files): string {
@@ -203,7 +268,8 @@ function syndamorph_export_portable_content(array $ids, string $destination): ar
         $local_id = $kind . '-' . $source_id;
         $content = "items/$local_id.blocks.html";
         $counted = array('blocks' => 0, 'images' => array(), 'components' => array());
-        syndamorph_portable_collect_blocks(parse_blocks($post->post_content), $counted, $versions);
+        $blocks = parse_blocks($post->post_content);
+        syndamorph_portable_collect_blocks($blocks, $counted, $versions);
         if (!$counted['blocks']) {
             throw new RuntimeException('A selected item contains no supported blocks.');
         }
@@ -220,14 +286,15 @@ function syndamorph_export_portable_content(array $ids, string $destination): ar
             $regions = count($record['placements']);
             $components['production-canvas'] = $versions['production-canvas'];
         }
-        $css = syndamorph_portable_styles($files, $post, $record ?: array());
+        $portable_content = $post->post_content;
+        $css = syndamorph_portable_styles($files, $post, $record ?: array(), $blocks, $portable_content);
         $style = $css === '' ? null : "items/$local_id.css";
         if ($style !== null) {
             syndamorph_portable_add_file($files, $style, 'style', $css);
             $components['native-layout'] = $versions['native-layout'];
         }
         $components += $counted['components'];
-        syndamorph_portable_add_file($files, $content, 'blocks', $post->post_content);
+        syndamorph_portable_add_file($files, $content, 'blocks', $portable_content);
         $title = sanitize_text_field($post->post_title);
         $slug = preg_replace('/%[a-f0-9]{2}/i', '', sanitize_title($title));
         $slug = trim(substr(preg_replace('/-+/', '-', $slug), 0, 100), '-');
