@@ -70,7 +70,19 @@ if (useDashboard) {
     await cp(producer, join(plugins, 'syndamorph'), { recursive: true });
 }
 await cp(unpacker, join(pluginsPath, 'syndamorph-unpacker-poc'), { recursive: true });
-await cp(runtime, join(pluginsPath, 'syndamorph-runtime'), { recursive: true });
+const runtimeProvider = site => php(site, `
+    $plugins=get_plugins();
+    ksort($plugins);
+    $provider=function_exists('syndamorph_runtime_components')?'syndamorph_runtime_components':
+        'SyndaMorph\\Unpacker\\Runtime\\syndamorph_runtime_components';
+    echo wp_json_encode([
+        'file'=>plugin_basename((new ReflectionFunction($provider))->getFileName()),
+        'block'=>WP_Block_Type_Registry::get_instance()->is_registered('syndamorph/recorded-header'),
+        'active'=>get_option('active_plugins'), 'installed'=>array_keys($plugins),
+    ]);
+`);
+const bundledProvider = { file: 'syndamorph-unpacker-poc/runtime/syndamorph.php', block: true,
+    active: [unpackerPlugin] };
 let now = Date.now();
 const gateway = createGateway({
     repository: createFileRepository(join(workspace, 'gateway.json')),
@@ -472,6 +484,8 @@ try {
     assert.equal(baseline.portable, 0);
     report.cleanSite = baseline;
     assert.equal(await install(site, unpackerPlugin), true);
+    report.bundledRuntime = await runtimeProvider(site);
+    assert.deepEqual(report.bundledRuntime, { ...bundledProvider, installed: [unpackerPlugin] });
     browser ??= await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
     const context = await browser.newContext();
     await context.addCookies(await cookies(site));
@@ -479,15 +493,13 @@ try {
     const toolsUrl = await connectAndRetry(page, site.serverUrl, client.token);
     await page.getByRole('cell', { name: 'BKKGO Portable Test', exact: true }).waitFor();
     report.connectionForm = { invalidKeyRejected: true, urlAndKeyRetained: true, cancelCleared: true, connected: true };
-    const missing = await download(site, draft);
-    assert.match(missing.error, /compatible SyndaMorph Runtime/, JSON.stringify(missing));
     const prerequisites = await php(site, `
         $sample=smup_import(smup_read_package());
         $legacy=is_array($sample)&&get_post_type($sample['id'])==='wp_block';
         if($legacy)wp_delete_post($sample['id'],true);
-        echo wp_json_encode(['legacy'=>$legacy,'runtime'=>function_exists('syndamorph_runtime_components')]);
+        echo wp_json_encode(['legacy'=>$legacy,'runtime'=>function_exists('SyndaMorph\\Unpacker\\Runtime\\syndamorph_runtime_components')]);
     `);
-    assert.deepEqual(prerequisites, { legacy: true, runtime: false });
+    assert.deepEqual(prerequisites, { legacy: true, runtime: true });
     report.coreOnlyLegacy = prerequisites;
     await writeCoreFixture(site, 'core-only.zip', false);
     const coreTarget = await publish('Core-only selection', 'core-only.zip', workspace);
@@ -511,7 +523,6 @@ try {
     `);
     assert.deepEqual(coreProof, { type: 'wp_block', status: 'publish', sync: 'unsynced', render: true, files: [unpackerPlugin] });
     report.coreOnly = { ...coreProof, malformedDenied: corrupt.error };
-    assert.equal(await install(site, runtimePlugin), true);
     const rollback = await php(site, `
         add_filter('wp_insert_post_empty_content',static fn($empty,$post)=>
             $empty||($post['post_type']==='page'&&str_contains($post['post_title'],'REF-000030')),10,2);
@@ -670,15 +681,17 @@ try {
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await page.locator('#smup-gateway-connect').waitFor();
     report.afterDisconnect = await exercise(page, document.preview);
-    const removed = await php(site, `
-        require_once ABSPATH.'wp-admin/includes/file.php';
-        deactivate_plugins(['${unpackerPlugin}']);
-        $result=delete_plugins(['${unpackerPlugin}']);
-        echo wp_json_encode(['result'=>is_wp_error($result)?$result->get_error_message():$result,
-            'exists'=>is_file(WP_PLUGIN_DIR.'/${unpackerPlugin}'),'active'=>get_option('active_plugins')]);
-    `);
-    assert.deepEqual(removed, { result: true, exists: false, active: [runtimePlugin] });
-    report.afterRemoval = await exercise(page, document.preview);
+    // An upgraded client may still have the old standalone Runtime active.
+    await cp(runtime, join(pluginsPath, 'syndamorph-runtime'), { recursive: true });
+    assert.equal(await install(site, runtimePlugin), true);
+    const coexistence = await runtimeProvider(site);
+    const both = [runtimePlugin, unpackerPlugin];
+    assert.deepEqual(coexistence, { file: runtimePlugin, block: true, active: both, installed: both });
+    assert.equal(await php(site, `deactivate_plugins(['${runtimePlugin}']);
+        echo wp_json_encode(!is_plugin_active('${runtimePlugin}'));`), true);
+    const fallback = await runtimeProvider(site);
+    assert.deepEqual(fallback, { ...bundledProvider, installed: both });
+    report.migration = { coexistence, fallback, interactions: await exercise(page, document.preview) };
     await context.close();
     await site[Symbol.asyncDispose]();
     site = null;
@@ -692,7 +705,7 @@ try {
             'httpBlocked'=>defined('WP_HTTP_BLOCK_EXTERNAL')&&WP_HTTP_BLOCK_EXTERNAL,
             'active'=>get_option('active_plugins')]);
     `);
-    assert.deepEqual(reopened, { status: 'draft', edit: true, httpBlocked: true, active: [runtimePlugin] });
+    assert.deepEqual(reopened, { status: 'draft', edit: true, httpBlocked: true, active: [unpackerPlugin] });
     const offline = await browser.newContext();
     await offline.route('**/*', route => new URL(route.request().url()).origin === new URL(site.serverUrl).origin
         ? route.continue() : route.abort());

@@ -34,13 +34,15 @@ On the WordPress 7.1 source, both fixture ZIPs are 709,537 bytes with SHA-256 `d
 
 The other selection inputs are `[223]` for `draft-66-header.zip`, `[223, 254]` for `draft-66-patterns.zip`, and `[66, 223, 254]` for `draft-66-mixed.zip`. Save the original SyndaMorph page-template response as `draft-66-source.html` for comparison, including its installed font declarations. Keep the local source WordPress serving its assets.
 
-Build the separately managed Runtime from this checkout.
+Generate the Runtime for the existing Unpacker checkout.
 
 ```text
-python runtime/build.py /path/to/private/syndamorph-runtime.zip
+python runtime/build.py --bundle ../syndamorph-unpacker/syndamorph-unpacker-poc/runtime
 ```
 
-Install the trusted Runtime ZIP and standalone Unpacker feature build in the destination. Runtime uses the producer's existing render callbacks, styles, editor controls, and view scripts. Its build allowlist excludes authoring services, capture, AI, and Gateway administration. Content packages can require a component version. A Core-only selection can be installed without Runtime.
+Package the Unpacker ZIP from that checkout with its release packager. The generated Runtime uses the producer's existing render callbacks, styles, editor controls, and view scripts. Its allowlist excludes authoring services, capture, AI, and Gateway administration. Install one Unpacker plugin and keep it active for custom layouts and blocks. A Core-only selection has no Runtime requirement.
+
+`python runtime/build.py /path/to/syndamorph-runtime.zip` still creates a standalone Runtime for testing migration from earlier installations.
 
 ## Leasing
 
@@ -50,16 +52,16 @@ In Client Access Manager, select the owner and package, upload the fixture under
 
 ## Acceptance runner
 
-Use Node 22 or newer, WordPress Playground CLI, and Playwright. Install the Gateway ZIP dependency with `npm --prefix backend/gateway ci --ignore-scripts`. Supply a clean WordPress core tree with Twenty Twenty-Five, the private fixture directory, a checkout of the Unpacker feature branch, the extracted Runtime, and a writable evidence directory.
+Use Node 22 or newer, WordPress Playground CLI, and Playwright. Install the Gateway ZIP dependency with `npm --prefix backend/gateway ci --ignore-scripts`. Supply a clean WordPress core tree with Twenty Twenty-Five, the private fixture directory, the extracted combined Unpacker ZIP, an extracted standalone Runtime for migration testing, and a writable evidence directory.
 
 ```text
 node tests/portable-playground.mjs <playground-dependency-root> <playwright-dependency-root> <wordpress-core> <fixture-dir> <unpacker-plugin-dir> <runtime-plugin-dir> <evidence-dir>
 ```
 
-The runner provisions a private Gateway and a fresh Playground, saves screenshots and a JSON report, then reopens the same WordPress storage after removing Unpacker. `SM_PORTABLE_CHROMIUM` can select an installed Chromium executable. Set `SM_PORTABLE_WORDPRESS_PUBLISHER=1` to publish Draft 66 and assign its finite lease from a separate WordPress dashboard in the same run. That mode uses loopback ports `3200` for the disposable Gateway and `9493` for the publisher.
+The runner provisions a private Gateway and a fresh Playground, verifies Draft 66 with just Unpacker active, and tests coexistence with the older standalone Runtime. It saves screenshots and a JSON report, then reopens the WordPress site with external HTTP blocked and Unpacker active. `SM_PORTABLE_CHROMIUM` can select an installed Chromium executable. Set `SM_PORTABLE_WORDPRESS_PUBLISHER=1` to publish Draft 66 and assign its finite lease from a separate WordPress dashboard in the same run. That mode uses loopback ports `3200` for the disposable Gateway and `9493` for the publisher.
 
-Local acceptance uses Twenty Twenty-Five and a mounted Playground site directory. Remote delivery and rendering on other themes remain outside this proof. Keep SyndaMorph Runtime active where the package requires custom components.
+Local acceptance uses Twenty Twenty-Five and a mounted Playground site directory. Hosted WordPress and other themes require their own verification.
 
 The Playground 7.1.5 acceptance run preserved the saved serialization after attachment remapping. Chromium measured identical region geometry from 375 to 1920 px at 12 tested widths and zero changed pixels in the sampled full-page comparisons at 375, 768, 1440, and 1920 px. Gutenberg saved and reopened all 501 blocks with a retained text edit and local typography. The saved site reopened with Unpacker deleted and WordPress external HTTP blocked. Rooms, booking controls, offer dismissal, the newsletter picker, disclosures, reveal cards, and compact interactions passed again. The same run verified the lease denials, Core-only and Runtime Patterns, multi-item reuse, corrupt inventory, and rollback of an interrupted install.
 
-The publishing and connection patch adds a Chromium test for the upload receipt, duplicate rejection, finite lease, customer download and activity refresh. The Playground runner uses a failed and retried Unpacker connection, imports from the leased package list, and verifies access denial after revocation. The imported draft also renders after disconnecting Unpacker. These checks use disposable records. A hosted verification requires an authenticated WordPress administrator session and the independently installed Runtime.
+The publishing and connection patch adds a Chromium test for the upload receipt, duplicate rejection, finite lease, customer download and activity refresh. The Playground runner uses a failed and retried Unpacker connection, imports from the leased package list, and verifies access denial after revocation. The imported draft also renders after the Gateway connection is removed. These checks use disposable records. A hosted verification requires an authenticated WordPress administrator session and the combined Unpacker build.

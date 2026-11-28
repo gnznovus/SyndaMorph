@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build the independent Runtime with a fixed allowlist of producer components."""
+"""Build the standalone or bundled Runtime from a fixed allowlist of producer components."""
 import argparse
+import hashlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -42,7 +43,8 @@ def segment(source, begin, end):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="new standalone plugin ZIP")
+    parser.add_argument("output", type=Path, help="standalone plugin ZIP or generated Runtime directory")
+    parser.add_argument("--bundle", action="store_true", help="write the Runtime tree for Unpacker")
     args = parser.parse_args()
     files = {name: (ROOT / name).read_text(encoding="utf-8") for name in
              ("syndamorph.php", "components.php", "canvas.php")}
@@ -58,6 +60,21 @@ def main():
     for name in ASSETS:
         filename = f"production-{name}"
         files[f"assets/{filename}"] = (PRODUCER / "assets" / filename).read_text(encoding="utf-8")
+    if args.bundle:
+        bootstrap = files["syndamorph.php"].removeprefix("<?php\n")
+        files["syndamorph.php"] = "<?php\nnamespace SyndaMorph\\Unpacker\\Runtime;\n\nuse WP_Post;\n\n" + bootstrap
+        payload = {name: content.encode("utf-8") for name, content in files.items()}
+        inventory = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                            for name, data in sorted(payload.items()))
+        payload["bundle.sha256"] = inventory.encode("ascii")
+        for path in args.output.rglob("*"):
+            if path.is_file() and path.relative_to(args.output).as_posix() not in payload:
+                parser.error(f"Unexpected file in generated Runtime directory: {path}")
+        for name, data in payload.items():
+            path = args.output / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        return
     with ZipFile(args.output, "x", ZIP_DEFLATED) as archive:
         for name, content in sorted(files.items()):
             entry = ZipInfo("syndamorph-runtime/" + name, (2000, 1, 1, 0, 0, 0))
