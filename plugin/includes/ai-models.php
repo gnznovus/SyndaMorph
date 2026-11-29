@@ -55,7 +55,7 @@ function syndamorph_models_with_pricing( array $catalog ): array {
 }
 
 function syndamorph_models_catalog( string $provider, bool $force = false ) {
-    if ( syndamorph_shared_backend_enabled() ) {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
         return syndamorph_shared_backend_catalog( $provider );
     }
     if ( 'anthropic' !== $provider ) {
@@ -122,7 +122,7 @@ function syndamorph_models_output_limit( string $provider, string $model ): int 
 }
 
 function syndamorph_models_settings(): array {
-    if ( syndamorph_shared_backend_enabled() ) {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
         $remote = syndamorph_shared_backend_settings();
         return is_wp_error( $remote ) ? array() : $remote;
     }
@@ -286,7 +286,7 @@ function syndamorph_anthropic_sse_request( string $key, array $payload, ?callabl
 
 /** Provider-neutral generation boundary; optional server-side streaming. */
 function syndamorph_models_generate( string $provider, string $model, string $system, string $input, int $max_tokens = 1200, bool $stream = false, ?callable $on_delta = null, array $images = array(), string $cache_prefix = '' ) {
-    if ( syndamorph_shared_backend_enabled() ) {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
         return syndamorph_shared_backend_generate( $provider, $model, $system, $input, $max_tokens,
             $stream, $on_delta, $images, $cache_prefix );
     }
