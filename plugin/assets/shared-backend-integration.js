@@ -94,13 +94,14 @@
             currentStatus = data;
             if ( configured ) configured.textContent = 'Connected';
             if ( lastTest ) lastTest.textContent = 'PASS';
-            setConsoleState( 'Connected', 'success' );
+            setConsoleState( data.renderer?.ok ? 'Ready' : 'AI only', data.renderer?.ok ? 'success' : 'idle' );
             if ( explicit ) report( {
                 ok: true, transport: 'HTTPS', authentication: 'consumer_key',
                 backend: data.backend, provider: data.provider,
                 selectedModel: data.selectedModel,
                 perJobBudgetUsd: data.maxJobBudgetUsd,
                 providerCredential: 'backend_managed', paidInferenceExecuted: false,
+                renderer: data.renderer || { ok: false, code: 'renderer_check_missing' },
             } );
             return data;
         } catch ( error ) {
