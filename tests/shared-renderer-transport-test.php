@@ -55,6 +55,20 @@ check(is_wp_error($mapped)&&$mapped->get_error_code()==='sm_inspect_unavailable'
     'renderer backend dependency failure remains a strict rejected preflight');
 check(($mapped->get_error_data()['rendererCode']??null)==='renderer_dependency_missing',
     'non-secret upstream error category survives protocol validation');
+check(($mapped->get_error_data()['backendError']??null)==='renderer_dependency_missing',
+    'bounded backend JSON error survives diagnostic filtering');
+$proxyFailure=array('status'=>503,'body'=>'<html>proxy unavailable</html>',
+    'headers'=>array('content-type'=>'text/html'));
+$proxyMapped=syndamorph_inspection_envelope($proxyFailure,2048,array(1440,768,375));
+check(is_wp_error($proxyMapped)&&($proxyMapped->get_error_data()['responseType']??null)==='html',
+    'proxy HTML failure is recognized without leaking its response body');
+check(($proxyMapped->get_error_data()['gatewayMarker']??null)==='absent',
+    'missing renderer gateway provenance is visible');
+$gatewayFailure=array('status'=>503,'body'=>'{"error":"renderer_startup_failed"}',
+    'headers'=>array('content-type'=>'application/json','x-syndamorph-gateway'=>'renderer-proxy-v2'));
+$gatewayMapped=syndamorph_inspection_envelope($gatewayFailure,2048,array(1440,768,375));
+check(($gatewayMapped->get_error_data()['gatewayMarker']??null)==='renderer-proxy-v2',
+    'real backend renderer gateway response is distinguishable from a reverse proxy');
 $exposed = array_intersect_key($diag,array_flip(array(
     'code','httpStatus','rendererCode','rendererProtocol','attempts')));
 check($exposed['code']==='sm_inspect_rejected'&&$exposed['httpStatus']===403,
