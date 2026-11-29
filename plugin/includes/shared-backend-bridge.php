@@ -46,6 +46,7 @@ function syndamorph_shared_backend_request( string $method, string $route, ?arra
     if ( ! in_array( $method . ' ' . $route, array(
         'GET /api/capabilities/ai/settings',
         'GET /api/capabilities/ai/catalog',
+        'GET /api/capabilities/ai/usage',
         'POST /api/capabilities/ai/generate',
     ), true ) ) { return new WP_Error( 'sm_shared_route', 'Unsupported shared backend route.' ); }
     $headers = array( 'X-Consumer-Key' => $config['key'], 'Accept' => 'application/json' );
