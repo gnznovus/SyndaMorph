@@ -10,6 +10,12 @@ const SYNDAMORPH_INSPECTION_RESPONSE_BYTES = 3602048;
 const SYNDAMORPH_INSPECTION_ATTEMPTS = 3;
 
 function syndamorph_inspection_endpoint() {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) &&
+        syndamorph_shared_backend_enabled() ) {
+        $config = syndamorph_shared_backend_config();
+        return is_wp_error( $config ) ? $config :
+            $config['origin'] . '/api/capabilities/renderer/inspect';
+    }
     $base=syndamorph_internal_base('renderer');
     if($base===null||syndamorph_internal_token('renderer')===null)
         return new WP_Error('sm_inspect_config','Invalid isolated renderer endpoint.');
