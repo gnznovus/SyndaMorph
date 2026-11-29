@@ -58,7 +58,15 @@ add_action( 'rest_api_init', static function (): void {
             if ( is_wp_error( $config ) ) { return $config; }
             $settings = syndamorph_shared_backend_settings();
             if ( is_wp_error( $settings ) ) { return $settings; }
+            // Reuse original Protocol v2 health validator, not a simplified
+            // Chromium probe. A failed renderer check must remain visible.
+            $inspection = syndamorph_inspection_ready( array( 1440, 768, 375 ) );
+            $renderer = is_wp_error( $inspection ) ?
+                array( 'ok' => false, 'code' => sanitize_key( $inspection->get_error_code() ) ) :
+                array( 'ok' => true, 'protocol' => (int) $inspection['protocol'],
+                    'build' => (string) $inspection['build'] );
             return rest_ensure_response( array(
+                'renderer' => $renderer,
                 'ok' => true, 'backend' => 'https://poc.syndacast.com',
                 'consumer' => 'configured', 'provider' => $settings['provider'],
                 'selectedModel' => $settings['model'],
