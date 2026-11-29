@@ -36,7 +36,8 @@ add_action( 'admin_post_syndamorph_shared_backend_save', static function (): voi
             exit;
         }
         update_option( 'syndamorph_shared_backend_key', $encrypted, false );
-    } elseif ( ! is_string( get_option( 'syndamorph_shared_backend_key', false ) ) ) {
+    } elseif ( ! defined( 'SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY' ) &&
+        ! is_string( get_option( 'syndamorph_shared_backend_key', false ) ) ) {
         wp_safe_redirect( syndamorph_shared_backend_admin_url( 'missing_key' ) );
         exit;
     }
@@ -44,6 +45,48 @@ add_action( 'admin_post_syndamorph_shared_backend_save', static function (): voi
     update_option( 'syndamorph_shared_backend_enabled', '1', false );
     wp_safe_redirect( syndamorph_shared_backend_admin_url( 'saved' ) );
     exit;
+} );
+
+
+/** Read-only diagnostics for the existing AI Integration tabs. Never expose consumer secrets. */
+add_action( 'rest_api_init', static function (): void {
+    $permission = static function (): bool { return current_user_can( 'manage_options' ); };
+    register_rest_route( 'syndamorph/v1', '/shared-backend/status', array(
+        'methods' => 'GET', 'permission_callback' => $permission,
+        'callback' => static function () {
+            $config = syndamorph_shared_backend_config();
+            if ( is_wp_error( $config ) ) { return $config; }
+            $settings = syndamorph_shared_backend_settings();
+            if ( is_wp_error( $settings ) ) { return $settings; }
+            return rest_ensure_response( array(
+                'ok' => true, 'backend' => 'https://poc.syndacast.com',
+                'consumer' => 'configured', 'provider' => $settings['provider'],
+                'selectedModel' => $settings['model'],
+                'maxJobBudgetUsd' => $settings['maxJobUsd'],
+                'pricing' => array( 'input' => $settings['inputPrice'],
+                    'output' => $settings['outputPrice'] ),
+                'providerCredential' => 'backend_managed', 'paidInferenceExecuted' => false,
+            ) );
+        },
+    ) );
+    register_rest_route( 'syndamorph/v1', '/shared-backend/catalog', array(
+        'methods' => 'GET', 'permission_callback' => $permission,
+        'callback' => static function () {
+            return syndamorph_shared_backend_catalog( 'anthropic' );
+        },
+    ) );
+    register_rest_route( 'syndamorph/v1', '/shared-backend/usage', array(
+        'methods' => 'GET', 'permission_callback' => $permission,
+        'callback' => static function () {
+            $data = syndamorph_shared_backend_request( 'GET', '/api/capabilities/ai/usage' );
+            if ( is_wp_error( $data ) ) { return $data; }
+            return rest_ensure_response( array(
+                'events' => max( 0, (int) ( $data['events'] ?? 0 ) ),
+                'estimatedCostUsd' => max( 0, (float) ( $data['estimatedCostUsd'] ?? 0 ) ),
+                'limitations' => sanitize_text_field( (string) ( $data['limitations'] ?? '' ) ),
+            ) );
+        },
+    ) );
 } );
 
 function syndamorph_shared_backend_render_admin(): void {
