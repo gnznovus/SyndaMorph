@@ -3,6 +3,8 @@
 declare(strict_types=1);
 define('ABSPATH',__DIR__.'/');
 define('SYNDAMORPH_RENDERER_TOKEN','');
+define('SYNDAMORPH_BACKEND_TOKEN','');
+define('SYNDAMORPH_SHARED_BACKEND_CAPTURE_ENABLED',true);
 class WP_Error {
     public function __construct(private string $code,private string $message,
         private array $data=array()){}
@@ -29,6 +31,10 @@ function wp_remote_request(string $url,array $args): array {
     $GLOBALS['calls'][]=array('url'=>$url,'args'=>$args);
     check(($args['headers']['X-Consumer-Key']??'')===str_repeat('a',64),'uses scoped consumer key');
     check(!isset($args['headers']['X-SyndaMorph-Renderer-Token']),'does not expose internal renderer token');
+    if (str_contains($url,'/api/capabilities/capture/')) {
+        check(!isset($args['headers']['X-SyndaMorph-Token']),'does not expose the capture worker token');
+        return array('status'=>200,'body'=>'{"archiveId":"fixture"}');
+    }
     if (str_ends_with($url,'/compare')) {
         $request=json_decode($args['body'],true,512,JSON_THROW_ON_ERROR);
         check(array_column($request['reference'],'width')===array(1440,768,375),
@@ -120,6 +126,23 @@ check(count($GLOBALS['calls'])===3,'invalid or disabled configuration sent no re
 $GLOBALS['sharedOptions']['syndamorph_shared_backend_enabled']='1';
 $GLOBALS['sharedOptions']['syndamorph_shared_backend_key']=$key;
 echo "PASS: original renderer Protocol v2 WP preflight and request transport preserved\n";
+
+check(syndamorph_internal_configured('backend'),'capture is configured without a private token');
+check(!syndamorph_internal_configured('backend','/purr/communication-poc'),'Purr still needs the private service');
+check(!syndamorph_internal_configured('gateway'),'Gateway administration remains separate');
+$sourceBody=wp_json_encode(array('url'=>'https://www.syndacast.com/2026/BKKGOPrototype1/index.html','sectionId'=>null));
+foreach (array('/production-source'=>$sourceBody,'/production-touch'=>'{"archiveId":"fixture","width":375}') as $route=>$body) {
+    $reply=syndamorph_internal_request('backend','POST',$route,array('body'=>$body,'limit_response_size'=>64000));
+    $call=end($GLOBALS['calls']);
+    check(!is_wp_error($reply)&&$call['url']==='https://poc.syndacast.com/api/capabilities/capture'.$route,
+        'exact capture and replay routes use the shared service');
+    check($call['args']['body']===$body&&$call['args']['limit_response_size']===64000&&
+        $call['args']['headers']['Accept-Encoding']==='identity','capture preserves request and evidence limits');
+}
+$rejected=syndamorph_internal_request('backend','POST','/mvp/analyze',array('body'=>'{}'));
+check(is_wp_error($rejected)&&$rejected->get_error_code()==='sm_shared_capture_route'&&count($GLOBALS['calls'])===5,
+    'shared capture cannot dispatch a legacy AI route');
+echo "PASS: opt-in capture and source replay transport preserves the original source contract\n";
 
 if (isset($argv[1])) {
     $record=file_get_contents($argv[1],false,null,0,4*1024*1024+1);

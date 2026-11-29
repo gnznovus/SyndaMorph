@@ -55,12 +55,28 @@ function syndamorph_shared_backend_renderer_request( string $method, string $pat
         ( '/healthz' === $path ? 'GET' !== $method : 'POST' !== $method ) ) {
         return new WP_Error( 'sm_shared_renderer_route', 'Renderer operation is not allowed.' );
     }
+    return syndamorph_shared_backend_tool_request( 'renderer', $method, $path, $args, 8 * 1024 * 1024,
+        4 * 1024 * 1024, 100, 75 );
+}
+
+function syndamorph_shared_backend_capture_request( string $method, string $path, array $args = array() ) {
+    $limits = array( '/healthz' => 2048, '/capture' => 24000000, '/production-source' => 2400000,
+        '/production-touch' => 2600000 );
+    if ( ! isset( $limits[ $path ] ) || $method !== ( '/healthz' === $path ? 'GET' : 'POST' ) ) {
+        return new WP_Error( 'sm_shared_capture_route', 'Capture operation is not allowed.' );
+    }
+    return syndamorph_shared_backend_tool_request( 'capture', $method, $path, $args, 8192,
+        $limits[ $path ] + 1, 120, 70 );
+}
+
+/** Send a previously allowlisted tool operation with the caller's evidence limits. */
+function syndamorph_shared_backend_tool_request( string $tool, string $method, string $path, array $args,
+    int $request_limit, int $response_limit, int $max_timeout, int $default_timeout ) {
     $config = syndamorph_shared_backend_config();
     if ( is_wp_error( $config ) ) { return $config; }
     $body = $args['body'] ?? '';
-    if ( 'POST' === $method && ( ! is_string( $body ) ||
-        strlen( $body ) > 8 * 1024 * 1024 ) ) {
-        return new WP_Error( 'sm_shared_renderer_payload', 'Renderer request exceeds the transport limit.' );
+    if ( 'POST' === $method && ( ! is_string( $body ) || strlen( $body ) > $request_limit ) ) {
+        return new WP_Error( 'sm_shared_' . $tool . '_payload', 'Tool request exceeds the transport limit.' );
     }
     // Preserve caller-provided response limit and inspection request data.
     $headers = array(
@@ -68,17 +84,19 @@ function syndamorph_shared_backend_renderer_request( string $method, string $pat
         'Accept' => 'application/json',
     );
     if ( 'POST' === $method ) { $headers['Content-Type'] = 'application/json'; }
+    if ( 'capture' === $tool ) { $headers['Accept-Encoding'] = 'identity'; }
+    $minimum_response_limit = 'renderer' === $tool ? 2049 : 1;
     return wp_remote_request(
-        $config['origin'] . '/api/capabilities/renderer' . $path,
+        $config['origin'] . '/api/capabilities/' . $tool . $path,
         array(
             'method' => $method,
             'headers' => $headers,
             'body' => 'POST' === $method ? $body : null,
-            'timeout' => min( 100, max( 5, (int) ( $args['timeout'] ?? 75 ) ) ),
+            'timeout' => min( $max_timeout, max( 5, (int) ( $args['timeout'] ?? $default_timeout ) ) ),
             'redirection' => 0,
             'sslverify' => true,
-            'limit_response_size' => min( 4 * 1024 * 1024,
-                max( 2049, (int) ( $args['limit_response_size'] ?? 4 * 1024 * 1024 ) ) ),
+            'limit_response_size' => min( $response_limit,
+                max( $minimum_response_limit, (int) ( $args['limit_response_size'] ?? $response_limit ) ) ),
         )
     );
 }

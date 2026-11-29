@@ -30,7 +30,11 @@ The standalone generic Chromium POC was insufficient for the original Production
 
 The existing consumer must include `browser:inspect` (the validated `syndamorph_wp` key already does). No renderer token, private Docker URL or additional `wp-config.php` constant is needed in WordPress. Do not expose renderer tokens in the browser or paste them into WordPress UI.
 
-Renderer configuration checks for visual comparison, functional QA and import now use the same routing decision as renderer requests. The shared consumer configuration makes these tools available for verification. Successful QA still requires the original comparison and functional evidence. URL capture and recorded-source replay still require the original capture service at this checkpoint.
+Renderer configuration checks for visual comparison, functional QA and import use the same routing decision as renderer requests. Successful QA still requires the original comparison and functional evidence.
+
+## Reference capture and replay
+
+The shared backend can route the existing capture worker's health, capture, production-source and production-touch operations. On WordPress, enable the shared connection and set the boolean `SYNDAMORPH_SHARED_BACKEND_CAPTURE_ENABLED` constant in server configuration. Keep the original `SYNDAMORPH_CAPTURE_HOSTS` and `SYNDAMORPH_REFERENCE_ARCHIVE` policies. The worker owns the sealed archive directory and its source/resource allowlists. The shared connection sends WordPress's scoped consumer key. The capture worker credential stays in the backend. Use the same archive volume to replay previously saved references; a fresh empty volume cannot replay existing source IDs.
 
 The backend POC must be updated separately to the current `feat/shared-capability-migration-poc` branch, and Plesk must run `npm run renderer:prepare` from the backend root, then restart the Node application. This command installs the original renderer-specific dependencies and matching Playwright Chromium. See backend `docs/RENDERER_PROTOCOL_V2_MIGRATION_2026-11-29.md`.
 
