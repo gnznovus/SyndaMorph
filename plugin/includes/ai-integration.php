@@ -180,6 +180,10 @@ function syndamorph_ai_render_tab(): void {
                     <div class="sm-card-body" style="display:grid;gap:18px">
                       <div class="sm-model-layout">
                         <div class="sm-model-left">
+                          <div class="sm-field"><label class="sm-field-label" for="syndamorph-model-provider">AI provider</label>
+                            <select class="sm-control" id="syndamorph-model-provider" disabled><option value="">Connect backend first</option></select>
+                            <p class="sm-hint" id="syndamorph-model-provider-status">Available providers are controlled by the backend. Multi-provider selection will be supported when available.</p>
+                          </div>
                           <div class="sm-field"><label class="sm-field-label" for="syndamorph-model-choice">Available models</label>
                             <select class="sm-control" id="syndamorph-model-choice" disabled><option>Connect backend first</option></select>
                             <p class="sm-hint" id="syndamorph-model-status">No local provider API key required. Model selection is controlled on Plesk.</p></div>
