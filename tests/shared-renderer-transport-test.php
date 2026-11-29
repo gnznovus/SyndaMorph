@@ -1,0 +1,59 @@
+<?php
+/** Offline exact renderer v2 WordPress transport + preflight contract test. */
+declare(strict_types=1);
+define('ABSPATH',__DIR__.'/');
+define('SYNDAMORPH_SHARED_BACKEND_ENABLED',true);
+define('SYNDAMORPH_SHARED_BACKEND_URL','https://poc.syndacast.com');
+define('SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY',str_repeat('a',64));
+class WP_Error {
+    public function __construct(private string $code,private string $message,
+        private array $data=array()){}
+    public function get_error_code(): string{return $this->code;}
+    public function get_error_message(): string{return $this->message;}
+    public function get_error_data(): array{return $this->data;}
+}
+function is_wp_error($x): bool {return $x instanceof WP_Error;}
+function wp_parse_url(string $s): array|false {return parse_url($s);}
+function get_option(string $key,$default=false){return $default;}
+function wp_remote_retrieve_body(array $r): string {return $r['body'];}
+function wp_remote_retrieve_response_code(array $r): int{return $r['status'];}
+function wp_remote_retrieve_header(array $r,string $key){return $r['headers'][$key]??'';}
+function check(bool $ok,string $label): void{if(!$ok){fwrite(STDERR,'FAIL: '.$label."\n");exit(1);}}
+$GLOBALS['calls']=array();
+function wp_remote_request(string $url,array $args): array {
+    $GLOBALS['calls'][]=array('url'=>$url,'args'=>$args);
+    check(($args['headers']['X-Consumer-Key']??'')===str_repeat('a',64),'uses scoped consumer key');
+    check(!isset($args['headers']['X-SyndaMorph-Renderer-Token']),'does not expose internal renderer token');
+    $health=str_ends_with($url,'/healthz');
+    $data=$health?array(
+        'service'=>'syndamorph-renderer','inspectionProtocol'=>2,
+        'build'=>str_repeat('b',64),'maxResponseBytes'=>3602048,
+        'maxScreenshotBytes'=>400000,
+    ):array('evidence'=>array());
+    $body=json_encode($data);
+    return array('status'=>200,'body'=>$body,
+        'headers'=>array('content-length'=>strlen($body),
+            'x-syndamorph-inspection-protocol'=>'2',
+            'x-syndamorph-renderer-build'=>str_repeat('b',64)));
+}
+require_once dirname(__DIR__).'/plugin/includes/shared-backend-bridge.php';
+require_once dirname(__DIR__).'/plugin/includes/production-inspection.php';
+$endpoint=syndamorph_inspection_endpoint();
+check(is_string($endpoint)&&$endpoint==='https://poc.syndacast.com/api/capabilities/renderer/inspect',
+    'inspection endpoint no longer depends on private Compose configuration');
+$result=syndamorph_inspection_ready(array(1440,768,375));
+check(!is_wp_error($result),'original strict v2 health gate accepted');
+check($result['protocol']===2&&$result['build']===str_repeat('b',64),
+    'protocol and renderer build are not invented');
+check($GLOBALS['calls'][0]['url']==='https://poc.syndacast.com/api/capabilities/renderer/healthz',
+    'health routed via scoped backend');
+$post=syndamorph_internal_request('renderer','POST','/inspect',array(
+    'body'=>'{"html":"<h1>test</h1>","viewports":[375]}',
+    'limit_response_size'=>3602049,'timeout'=>75));
+check(!is_wp_error($post),'post transport available');
+check($GLOBALS['calls'][1]['url']==='https://poc.syndacast.com/api/capabilities/renderer/inspect',
+    'render inspection route migrated');
+check(($GLOBALS['calls'][1]['args']['body']??'')==='{"html":"<h1>test</h1>","viewports":[375]}',
+    'original inspection payload unchanged');
+check($GLOBALS['calls'][1]['args']['sslverify']===true,'TLS verified');
+echo "PASS: original renderer Protocol v2 WP preflight and request transport preserved\n";
