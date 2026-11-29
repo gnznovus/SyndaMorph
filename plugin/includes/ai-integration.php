@@ -353,6 +353,8 @@ add_action( 'admin_enqueue_scripts', static function ( string $hook ): void {
     if ( 'toplevel_page_syndamorph' !== $hook || ! current_user_can( 'manage_options' ) ||
          ! isset( $_GET['tab'] ) || 'ai' !== sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { return; }
     wp_enqueue_style( 'syndamorph-operations', plugin_dir_url( __DIR__ ) . 'assets/operations-dashboard.css', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/operations-dashboard.css' ) );
+    // Shared backend uses server-rendered forms, not the old provider-key JavaScript.
+    if ( function_exists( 'syndamorph_shared_backend_render_admin' ) ) { return; }
     wp_enqueue_script( 'syndamorph-ai-tab', plugin_dir_url( __DIR__ ) . 'assets/ai-integration.js', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/ai-integration.js' ), true );
     wp_add_inline_script( 'syndamorph-ai-tab', 'window.SyndaMorphAI=' . wp_json_encode( array(
         'nonce' => wp_create_nonce( 'wp_rest' ),
