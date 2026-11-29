@@ -40,6 +40,49 @@ function syndamorph_shared_backend_config() {
     return array( 'origin' => rtrim( $origin, '/' ), 'key' => $key );
 }
 
+/**
+ * Protocol v2 renderer transport: preserve the original renderer HTTP envelope
+ * and headers so existing inspection/visual QA validation remains authoritative.
+ * Never tunnel arbitrary URLs or expose renderer secrets in the browser.
+ */
+function syndamorph_shared_backend_renderer_request( string $method, string $path, array $args = array() ) {
+    $routes = array( '/healthz', '/render', '/inspect', '/compare', '/crop',
+        '/check-tabs', '/check-scroll-strips', '/check-disclosures',
+        '/check-image-strip', '/check-reveal-cards', '/check-rooms',
+        '/check-compact-booking', '/check-header', '/check-offer',
+        '/check-first-fold', '/check-footer', '/check-newsletter' );
+    if ( ! in_array( $path, $routes, true ) ||
+        ( '/healthz' === $path ? 'GET' !== $method : 'POST' !== $method ) ) {
+        return new WP_Error( 'sm_shared_renderer_route', 'Renderer operation is not allowed.' );
+    }
+    $config = syndamorph_shared_backend_config();
+    if ( is_wp_error( $config ) ) { return $config; }
+    $body = $args['body'] ?? '';
+    if ( 'POST' === $method && ( ! is_string( $body ) ||
+        strlen( $body ) > 8 * 1024 * 1024 ) ) {
+        return new WP_Error( 'sm_shared_renderer_payload', 'Renderer request exceeds the transport limit.' );
+    }
+    // Preserve caller-provided response limit and inspection request data.
+    $headers = array(
+        'X-Consumer-Key' => $config['key'],
+        'Accept' => 'application/json',
+    );
+    if ( 'POST' === $method ) { $headers['Content-Type'] = 'application/json'; }
+    return wp_remote_request(
+        $config['origin'] . '/api/capabilities/renderer' . $path,
+        array(
+            'method' => $method,
+            'headers' => $headers,
+            'body' => 'POST' === $method ? $body : null,
+            'timeout' => min( 100, max( 5, (int) ( $args['timeout'] ?? 75 ) ) ),
+            'redirection' => 0,
+            'sslverify' => true,
+            'limit_response_size' => min( 4 * 1024 * 1024,
+                max( 2049, (int) ( $args['limit_response_size'] ?? 4 * 1024 * 1024 ) ) ),
+        )
+    );
+}
+
 function syndamorph_shared_backend_request( string $method, string $route, ?array $payload = null ) {
     $config = syndamorph_shared_backend_config();
     if ( is_wp_error( $config ) ) { return $config; }
