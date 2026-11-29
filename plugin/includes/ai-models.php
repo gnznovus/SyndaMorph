@@ -391,6 +391,11 @@ add_action( 'rest_api_init', static function (): void {
     register_rest_route( 'syndamorph/v1', '/ai/models/settings', array(
         'methods' => 'POST', 'permission_callback' => $permission,
         'callback' => static function ( WP_REST_Request $request ) {
+            if ( function_exists( 'syndamorph_shared_backend_render_admin' ) ) {
+                return new WP_Error( 'sm_shared_readonly',
+                    'Model selection and pricing are controlled by the shared backend.',
+                    array( 'status' => 403 ) );
+            }
             $provider = (string) $request->get_param( 'provider' );
             $id = (string) $request->get_param( 'model' );
             $catalog = syndamorph_models_catalog( $provider );
