@@ -16,6 +16,8 @@
     const keyInput = byId( 'syndamorph-ai-key' );
     const keyToggle = byId( 'syndamorph-ai-toggle-key' );
     const modelSelect = byId( 'syndamorph-model-choice' );
+    const providerSelect = byId( 'syndamorph-model-provider' );
+    const providerStatus = byId( 'syndamorph-model-provider-status' );
     const modelStatus = byId( 'syndamorph-model-status' );
     const modelBudget = byId( 'syndamorph-model-budget' );
     const modelRate = byId( 'syndamorph-model-pricing' );
@@ -123,6 +125,21 @@
         try {
             const data = await ( currentStatus ? Promise.resolve( currentStatus ) : get( SyndaMorphAI.statusUrl ) );
             currentStatus = data;
+            if ( providerSelect ) {
+                // The backend currently exposes one active provider. Keep the UI schema
+                // ready for a future providers[] capability without inventing support.
+                const providers = Array.isArray( data.providers ) && data.providers.length
+                    ? data.providers : [ { id: data.provider, label: data.provider === 'anthropic' ? 'Anthropic (Claude)' : data.provider } ];
+                providerSelect.replaceChildren();
+                for ( const entry of providers ) {
+                    if ( typeof entry.id !== 'string' || !entry.id ) continue;
+                    providerSelect.add( new Option( entry.label || entry.id, entry.id ) );
+                }
+                providerSelect.value = data.provider;
+                providerSelect.disabled = true;
+            }
+            if ( providerStatus ) providerStatus.textContent =
+                'Selected by the shared backend. Future multi-provider selection requires backend support.';
             if ( modelBudget ) modelBudget.value = '$' + Number( data.maxJobBudgetUsd ).toFixed( 2 );
             const price = data.pricing || {};
             if ( modelRate ) modelRate.textContent = 'Selected model rates: $' + price.input +
@@ -141,6 +158,8 @@
             }
             if ( modelStatus ) modelStatus.textContent = 'Model selection is read-only. Change the active model on Plesk.';
         } catch ( error ) {
+            if ( providerSelect ) providerSelect.replaceChildren( new Option( 'Unavailable', '' ) );
+            if ( providerStatus ) providerStatus.textContent = error.message;
             if ( modelSelect ) modelSelect.replaceChildren( new Option( 'Unavailable', '' ) );
             if ( modelStatus ) modelStatus.textContent = error.message;
         }
