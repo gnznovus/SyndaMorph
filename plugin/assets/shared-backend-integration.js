@@ -48,7 +48,7 @@
             tab.tabIndex = active ? 0 : -1;
             if ( active && focus ) tab.focus();
         }
-        for ( const panel of panels ) panel.hidden = panel.dataset.panel !== name;
+        for ( const panel of panels ) panel.hidden = panel.id !== 'sm-ai-panel-' + name;
         if ( name === 'model' ) void refreshModel();
     };
     tabs.forEach( ( tab, index ) => {
