@@ -71,8 +71,14 @@ function syndamorph_inspection_envelope($response,int $limit,array $widths) {
     $length=syndamorph_inspection_http_number(wp_remote_retrieve_header($response,'content-length'));
     $protocol=syndamorph_inspection_http_number(wp_remote_retrieve_header($response,'x-syndamorph-inspection-protocol'));
     $build=syndamorph_inspection_build(wp_remote_retrieve_header($response,'x-syndamorph-renderer-build'));
+    // Fixed, bounded provenance only. Never expose raw upstream text or headers.
+    $marker=wp_remote_retrieve_header($response,'x-syndamorph-gateway');
+    $contentType=wp_remote_retrieve_header($response,'content-type');
     $details+=array('httpStatus'=>$status,'responseBytes'=>strlen($body),'declaredBytes'=>$length,
-        'rendererProtocol'=>$protocol,'rendererBuild'=>$build);
+        'rendererProtocol'=>$protocol,'rendererBuild'=>$build,
+        'gatewayMarker'=>$marker==='renderer-proxy-v2'?'renderer-proxy-v2':'absent',
+        'responseType'=>is_string($contentType)&&str_starts_with(strtolower($contentType),'application/json')?'json':
+            (is_string($contentType)&&str_starts_with(strtolower($contentType),'text/html')?'html':'other'));
     if(strlen($body)>$limit || ($length!==null&&$length>$limit))
         return syndamorph_inspection_failure('response_limit',$details);
     if($length!==null && strlen($body)<$length)
@@ -101,6 +107,8 @@ function syndamorph_inspection_envelope($response,int $limit,array $widths) {
         );
         $codes += $backendReasons;
         $rendererCode=$data['error']??null;
+        if(is_string($rendererCode)&&preg_match('/^[a-z][a-z0-9_]{2,63}$/D',$rendererCode))
+            $details['backendError']=$rendererCode;
         if(is_string($rendererCode)&&isset($codes[$rendererCode]))$details['rendererCode']=$rendererCode;
         $category=$codes[$details['rendererCode']??'']??
             ($status===429?'busy':($status===404?'protocol_mismatch':
@@ -338,7 +346,7 @@ function syndamorph_inspection_with_stage(WP_Error $error,string $stage,string $
 function syndamorph_inspection_diagnostic(WP_Error $error): array {
     return array('code'=>$error->get_error_code())+array_intersect_key((array)$error->get_error_data(),array_flip(array(
         'stage','expectedWidths','returnedWidths','expectedProtocol','rendererProtocol','rendererBuild',
-        'rendererCode','httpStatus','responseBytes','declaredBytes','evidenceCount','viewport','jsonError','attempts',
+        'rendererCode','backendError','gatewayMarker','responseType','httpStatus','responseBytes','declaredBytes','evidenceCount','viewport','jsonError','attempts',
         'retainedWidths','missingWidths','requestedBatches','returnedBatches','batches','previousRendererBuild',
     )));
 }
