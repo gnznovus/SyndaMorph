@@ -1,6 +1,6 @@
 # Playground-only shared backend runtime integration
 
-This is an opt-in branch overlay against `feat/secure-gateway-leasing-v1`. It preserves the original SyndaMorph WordPress UI, Boss/Designer/Developer/Validator collaboration, adaptive repair, Gutenberg compiler, browser inspection/QA, job persistence and history. Only provider model discovery/settings/generation are conditionally routed to the shared backend when explicitly enabled.
+This is an opt-in branch overlay against `feat/secure-gateway-leasing-v1`. WordPress owns the original Production Team, adaptive repair, Gutenberg compiler, QA decisions, persistence and history. The shared bridge conditionally routes provider model discovery, settings, generation and Protocol v2 renderer operations.
 
 ## Safety / scope
 
@@ -33,6 +33,12 @@ The existing consumer must include `browser:inspect` (the validated `syndamorph_
 The backend POC must be updated separately to the current `feat/shared-capability-migration-poc` branch, and Plesk must run `npm run renderer:prepare` from the backend root, then restart the Node application. This command installs the original renderer-specific dependencies and matching Playwright Chromium. See backend `docs/RENDERER_PROTOCOL_V2_MIGRATION_2026-11-29.md`.
 
 After deploying both branch revisions, run the existing **Provider Connection → Run connection test** button. The sanitized diagnostics include independent `renderer.ok`, `renderer.protocol` and `renderer.build` fields in addition to AI-provider connectivity. Require `renderer.ok=true`, protocol `2`, and a real 64-character build digest before trying a paid production job. A health pass **does not** prove the Chromium screenshot worker succeeds; a bounded real inspection remains the next gate.
+
+## GEN-000002 inspection-only verification
+
+The local backend audit reproduced Passenger's missing pinned Chromium cache and repaired the worker launcher. The Docker replay produced real evidence at 1440, 768 and 375 px using the archived Designer output. Collect the local replay recording using the backend Docker runbook, then run `php tests/shared-renderer-transport-test.php /path/to/gen-000002-response.json` here. It exercises the real PHP health and inspection validators on the recorded Docker response and checks that a required width cannot be removed from otherwise valid evidence.
+
+The audit kept the live Plesk rollback revision in place. After separate deployment approval, rerun Provider Connection, then use the saved reference's inspection-only recheck while its checkpoint is valid. The recheck calls `syndamorph_inspection_recheck` and reports `aiCalls: 0`. If the transient has expired, an authorized WordPress operator can pass the archived Designer HTML and the same widths to `syndamorph_collab_inspect` in a disposable WordPress CLI session. Require complete Protocol v2 evidence at all three widths. This procedure does not approve the design, execute the rest of the agent pipeline, or publish a draft.
 
 ## Read-only acceptance gate
 

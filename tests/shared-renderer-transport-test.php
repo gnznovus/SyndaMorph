@@ -24,6 +24,9 @@ function wp_remote_request(string $url,array $args): array {
     $GLOBALS['calls'][]=array('url'=>$url,'args'=>$args);
     check(($args['headers']['X-Consumer-Key']??'')===str_repeat('a',64),'uses scoped consumer key');
     check(!isset($args['headers']['X-SyndaMorph-Renderer-Token']),'does not expose internal renderer token');
+    if (isset($GLOBALS['localReplay'])) {
+        return $GLOBALS['localReplay'][str_ends_with($url,'/healthz')?'health':'inspection'];
+    }
     $health=str_ends_with($url,'/healthz');
     $data=$health?array(
         'service'=>'syndamorph-renderer','inspectionProtocol'=>2,
@@ -85,3 +88,25 @@ check(($GLOBALS['calls'][1]['args']['body']??'')==='{"html":"<h1>test</h1>","vie
     'original inspection payload unchanged');
 check($GLOBALS['calls'][1]['args']['sslverify']===true,'TLS verified');
 echo "PASS: original renderer Protocol v2 WP preflight and request transport preserved\n";
+
+if (isset($argv[1])) {
+    $record=file_get_contents($argv[1],false,null,0,4*1024*1024+1);
+    check(is_string($record)&&strlen($record)<=4*1024*1024,'bounded local Docker response recording');
+    $GLOBALS['localReplay']=json_decode($record,true,512,JSON_THROW_ON_ERROR);
+    $widths=array(1440,768,375);
+    $ready=syndamorph_inspection_ready($widths);
+    check(!is_wp_error($ready),'WordPress strict health gate accepts the actual Docker response');
+    $raw=syndamorph_internal_request('renderer','POST','/inspect',array('body'=>'{}'));
+    check(wp_remote_retrieve_header($raw,'x-syndamorph-renderer-build')===$ready['build'],'matching build across real health and inspection');
+    $samples=syndamorph_inspection_validate($raw,$widths);
+    check(!is_wp_error($samples)&&array_column($samples,'width')===$widths,
+        'original WordPress gate validates all three real JPEGs, DOM and accessibility evidence');
+    $partial=json_decode($raw['body'],true,512,JSON_THROW_ON_ERROR);
+    array_pop($partial['evidence']);
+    $raw['body']=json_encode($partial,JSON_THROW_ON_ERROR);
+    $raw['headers']['content-length']=strlen($raw['body']);
+    $rejected=syndamorph_inspection_validate($raw,$widths);
+    check(is_wp_error($rejected)&&$rejected->get_error_code()==='sm_inspect_missing_evidence',
+        'valid real thumbnails cannot approve an inspection missing a required viewport');
+    echo "PASS: captured Docker GEN-000002 health and evidence accepted by WordPress Protocol v2 validation\n";
+}
