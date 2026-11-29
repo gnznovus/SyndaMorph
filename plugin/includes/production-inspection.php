@@ -10,8 +10,7 @@ const SYNDAMORPH_INSPECTION_RESPONSE_BYTES = 3602048;
 const SYNDAMORPH_INSPECTION_ATTEMPTS = 3;
 
 function syndamorph_inspection_endpoint() {
-    if ( function_exists( 'syndamorph_shared_backend_enabled' ) &&
-        syndamorph_shared_backend_enabled() ) {
+    if ( syndamorph_internal_uses_shared_backend( 'renderer' ) ) {
         $config = syndamorph_shared_backend_config();
         return is_wp_error( $config ) ? $config :
             $config['origin'] . '/api/capabilities/renderer/inspect';

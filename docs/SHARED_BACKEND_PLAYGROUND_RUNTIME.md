@@ -30,6 +30,8 @@ The standalone generic Chromium POC was insufficient for the original Production
 
 The existing consumer must include `browser:inspect` (the validated `syndamorph_wp` key already does). No renderer token, private Docker URL or additional `wp-config.php` constant is needed in WordPress. Do not expose renderer tokens in the browser or paste them into WordPress UI.
 
+Renderer configuration checks for visual comparison, functional QA and import now use the same routing decision as renderer requests. The shared consumer configuration makes these tools available for verification. Successful QA still requires the original comparison and functional evidence. URL capture and recorded-source replay still require the original capture service at this checkpoint.
+
 The backend POC must be updated separately to the current `feat/shared-capability-migration-poc` branch, and Plesk must run `npm run renderer:prepare` from the backend root, then restart the Node application. This command installs the original renderer-specific dependencies and matching Playwright Chromium. See backend `docs/RENDERER_PROTOCOL_V2_MIGRATION_2026-11-29.md`.
 
 After deploying both branch revisions, run the existing **Provider Connection → Run connection test** button. The sanitized diagnostics include independent `renderer.ok`, `renderer.protocol` and `renderer.build` fields in addition to AI-provider connectivity. Require `renderer.ok=true`, protocol `2`, and a real 64-character build digest before trying a paid production job. A health pass **does not** prove the Chromium screenshot worker succeeds; a bounded real inspection remains the next gate.

@@ -2,9 +2,7 @@
 /** Offline exact renderer v2 WordPress transport + preflight contract test. */
 declare(strict_types=1);
 define('ABSPATH',__DIR__.'/');
-define('SYNDAMORPH_SHARED_BACKEND_ENABLED',true);
-define('SYNDAMORPH_SHARED_BACKEND_URL','https://poc.syndacast.com');
-define('SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY',str_repeat('a',64));
+define('SYNDAMORPH_RENDERER_TOKEN','');
 class WP_Error {
     public function __construct(private string $code,private string $message,
         private array $data=array()){}
@@ -14,16 +12,31 @@ class WP_Error {
 }
 function is_wp_error($x): bool {return $x instanceof WP_Error;}
 function wp_parse_url(string $s): array|false {return parse_url($s);}
-function get_option(string $key,$default=false){return $default;}
+function get_option(string $key,$default=false){return $GLOBALS['sharedOptions'][$key]??$default;}
+function syndamorph_ai_decrypt(string $value): string{return $value;}
+function add_action(...$args): void {}
+function wp_json_encode($value,int $flags=0){return json_encode($value,$flags);}
 function wp_remote_retrieve_body(array $r): string {return $r['body'];}
 function wp_remote_retrieve_response_code(array $r): int{return $r['status'];}
 function wp_remote_retrieve_header(array $r,string $key){return $r['headers'][$key]??'';}
 function check(bool $ok,string $label): void{if(!$ok){fwrite(STDERR,'FAIL: '.$label."\n");exit(1);}}
 $GLOBALS['calls']=array();
+$GLOBALS['sharedOptions']=array(
+    'syndamorph_shared_backend_enabled'=>'1',
+    'syndamorph_shared_backend_key'=>str_repeat('a',64),
+);
 function wp_remote_request(string $url,array $args): array {
     $GLOBALS['calls'][]=array('url'=>$url,'args'=>$args);
     check(($args['headers']['X-Consumer-Key']??'')===str_repeat('a',64),'uses scoped consumer key');
     check(!isset($args['headers']['X-SyndaMorph-Renderer-Token']),'does not expose internal renderer token');
+    if (str_ends_with($url,'/compare')) {
+        $request=json_decode($args['body'],true,512,JSON_THROW_ON_ERROR);
+        check(array_column($request['reference'],'width')===array(1440,768,375),
+            'visual QA preserves the requested viewport order');
+        check($request['reference']===$request['native'],'visual QA preserves both screenshot sets');
+        return array('status'=>200,'body'=>json_encode(array('comparison'=>array_map(
+            static fn($sample)=>array('width'=>$sample['width']),$request['reference']))));
+    }
     if (isset($GLOBALS['localReplay'])) {
         return $GLOBALS['localReplay'][str_ends_with($url,'/healthz')?'health':'inspection'];
     }
@@ -41,6 +54,8 @@ function wp_remote_request(string $url,array $args): array {
 }
 require_once dirname(__DIR__).'/plugin/includes/shared-backend-bridge.php';
 require_once dirname(__DIR__).'/plugin/includes/production-inspection.php';
+require_once dirname(__DIR__).'/plugin/includes/production-collaboration.php';
+check(syndamorph_internal_configured('renderer'),'renderer readiness uses the shared consumer configuration');
 $endpoint=syndamorph_inspection_endpoint();
 check(is_string($endpoint)&&$endpoint==='https://poc.syndacast.com/api/capabilities/renderer/inspect',
     'inspection endpoint no longer depends on private Compose configuration');
@@ -87,6 +102,23 @@ check($GLOBALS['calls'][1]['url']==='https://poc.syndacast.com/api/capabilities/
 check(($GLOBALS['calls'][1]['args']['body']??'')==='{"html":"<h1>test</h1>","viewports":[375]}',
     'original inspection payload unchanged');
 check($GLOBALS['calls'][1]['args']['sslverify']===true,'TLS verified');
+$screens=array_map(static fn($width)=>array('width'=>$width,'screenshot'=>'fixture'),array(1440,768,375));
+$comparison=syndamorph_collab_compare($screens,$screens);
+check(is_array($comparison)&&array_column($comparison,'width')===array(1440,768,375),
+    'real comparison entry point reaches the shared renderer without a private renderer token');
+check($GLOBALS['calls'][2]['url']==='https://poc.syndacast.com/api/capabilities/renderer/compare',
+    'comparison is routed through the shared renderer');
+$key=$GLOBALS['sharedOptions']['syndamorph_shared_backend_key'];
+$GLOBALS['sharedOptions']['syndamorph_shared_backend_key']='';
+check(!syndamorph_internal_configured('renderer'),'invalid shared credentials fail the readiness check');
+$invalid=syndamorph_internal_request('renderer','GET','/healthz');
+check(is_wp_error($invalid)&&$invalid->get_error_code()==='sm_shared_config',
+    'invalid shared configuration fails before sending a request');
+$GLOBALS['sharedOptions']['syndamorph_shared_backend_enabled']='0';
+check(!syndamorph_internal_configured('renderer'),'opting out requires the original private renderer credentials');
+check(count($GLOBALS['calls'])===3,'invalid or disabled configuration sent no requests');
+$GLOBALS['sharedOptions']['syndamorph_shared_backend_enabled']='1';
+$GLOBALS['sharedOptions']['syndamorph_shared_backend_key']=$key;
 echo "PASS: original renderer Protocol v2 WP preflight and request transport preserved\n";
 
 if (isset($argv[1])) {
