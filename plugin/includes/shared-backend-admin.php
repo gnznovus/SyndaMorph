@@ -62,7 +62,10 @@ add_action( 'rest_api_init', static function (): void {
             // Chromium probe. A failed renderer check must remain visible.
             $inspection = syndamorph_inspection_ready( array( 1440, 768, 375 ) );
             $renderer = is_wp_error( $inspection ) ?
-                array( 'ok' => false, 'code' => sanitize_key( $inspection->get_error_code() ) ) :
+                array_merge( array( 'ok' => false ), array_intersect_key(
+                    syndamorph_inspection_diagnostic( $inspection ),
+                    array_flip( array( 'code', 'httpStatus', 'rendererCode', 'rendererProtocol', 'attempts' ) )
+                ) ) :
                 array( 'ok' => true, 'protocol' => (int) $inspection['protocol'],
                     'build' => (string) $inspection['build'] );
             return rest_ensure_response( array(
