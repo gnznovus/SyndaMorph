@@ -6,16 +6,26 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 function syndamorph_shared_backend_enabled(): bool {
-    return defined( 'SYNDAMORPH_SHARED_BACKEND_ENABLED' ) && true === SYNDAMORPH_SHARED_BACKEND_ENABLED;
+    if ( defined( 'SYNDAMORPH_SHARED_BACKEND_ENABLED' ) ) {
+        return true === SYNDAMORPH_SHARED_BACKEND_ENABLED;
+    }
+    return '1' === (string) get_option( 'syndamorph_shared_backend_enabled', '0' );
 }
 
 function syndamorph_shared_backend_config() {
     if ( ! syndamorph_shared_backend_enabled() ) {
         return new WP_Error( 'sm_shared_disabled', 'Shared backend is disabled.' );
     }
-    $origin = defined( 'SYNDAMORPH_SHARED_BACKEND_URL' ) ? (string) SYNDAMORPH_SHARED_BACKEND_URL : '';
-    $key = defined( 'SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY' ) ?
-        (string) SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY : '';
+    $origin = defined( 'SYNDAMORPH_SHARED_BACKEND_URL' ) ?
+        (string) SYNDAMORPH_SHARED_BACKEND_URL :
+        (string) get_option( 'syndamorph_shared_backend_url', 'https://poc.syndacast.com' );
+    if ( defined( 'SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY' ) ) {
+        $key = (string) SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY;
+    } else {
+        $stored = get_option( 'syndamorph_shared_backend_key', '' );
+        $key = is_string( $stored ) && function_exists( 'syndamorph_ai_decrypt' ) ?
+            syndamorph_ai_decrypt( $stored ) : '';
+    }
     $parsed = wp_parse_url( $origin );
     if ( ! is_array( $parsed ) || 'https' !== ( $parsed['scheme'] ?? '' ) ||
         ! is_string( $parsed['host'] ?? null ) ||
