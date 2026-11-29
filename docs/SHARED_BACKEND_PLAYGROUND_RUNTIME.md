@@ -24,6 +24,16 @@ This is an opt-in branch overlay against `feat/secure-gateway-leasing-v1`. It pr
 
 Existing `SYNDAMORPH_SHARED_BACKEND_*` wp-config constants are accepted for backwards compatibility and take precedence over saved options when present. If defined, remove or update those constants before expecting UI changes to override them.
 
+## Original Protocol v2 renderer migration
+
+The standalone generic Chromium POC was insufficient for the original Production Team. This branch now forwards the original renderer's `/healthz`, `/inspect`, `/compare`, `/crop`, `/render` and all supported `/check-*` tools through `/api/capabilities/renderer/` on the shared backend. The WordPress renderer preflight still validates Protocol v2 and the renderer's SHA-256 build, and full inspect still validates screenshots, geometry, fonts, accessibility and viewport evidence without any downgraded fallback.
+
+The existing consumer must include `browser:inspect` (the validated `syndamorph_wp` key already does). No renderer token, private Docker URL or additional `wp-config.php` constant is needed in WordPress. Do not expose renderer tokens in the browser or paste them into WordPress UI.
+
+The backend POC must be updated separately to the current `feat/shared-capability-migration-poc` branch, and Plesk must run `npm run renderer:prepare` from the backend root, then restart the Node application. This command installs the original renderer-specific dependencies and matching Playwright Chromium. See backend `docs/RENDERER_PROTOCOL_V2_MIGRATION_2026-11-29.md`.
+
+After deploying both branch revisions, run the existing **Provider Connection → Run connection test** button. The sanitized diagnostics include independent `renderer.ok`, `renderer.protocol` and `renderer.build` fields in addition to AI-provider connectivity. Require `renderer.ok=true`, protocol `2`, and a real 64-character build digest before trying a paid production job. A health pass **does not** prove the Chromium screenshot worker succeeds; a bounded real inspection remains the next gate.
+
 ## Read-only acceptance gate
 
 In WordPress, open SyndaMorph → AI Integration → Shared AI Backend and verify the remote `claude-haiku-5-5` model, backend-controlled USD rates and per-job budget load without storing an Anthropic key in WordPress. The legacy WordPress Anthropic credential panel is no longer presented on the Playground integration build. On failure, disable the bridge; don't delete backend provider settings or rotate keys.
