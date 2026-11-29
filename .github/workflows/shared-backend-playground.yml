@@ -1,0 +1,21 @@
+name: Shared backend Playground integration
+on:
+  push:
+    branches: [feat/shared-backend-playground-integration]
+  workflow_dispatch:
+jobs:
+  php-integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP bridge syntax
+        run: |
+          php -l plugin/includes/shared-backend-bridge.php
+          php -l plugin/includes/ai-models.php
+          php -l tests/shared-backend-bridge-test.php
+      - name: Verify optional bridge contract
+        run: php tests/shared-backend-bridge-test.php
+      - name: Verify original engine unchanged by default
+        run: php tests/real-ai-poc-test.php
