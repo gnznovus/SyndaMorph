@@ -15,7 +15,7 @@ This is an opt-in branch overlay against `feat/secure-gateway-leasing-v1`. It pr
 ## Manual test install (Playground only)
 
 1. Back up the **existing Playground SyndaMorph plugin directory**, WordPress DB, and any job data first. Record its current plugin version and commit.
-2. Open the passing GitHub Actions run of `Shared backend Playground integration` on this branch; download the disposable `syndamorph-playground-integration` artifact containing `syndamorph-playground-integration.zip`. Its archive root is `syndamorph/` so WordPress can replace the existing plugin; **do not upload the GitHub repository source ZIP directly**.
+2. Open the passing GitHub Actions run of `Shared backend Playground integration` on this branch; download the `syndamorph-playground-direct-install` artifact. **The artifact ZIP itself is the WordPress-installable plugin ZIP** (archive root `syndamorph/`). Do not extract another ZIP, enter any password, or upload the GitHub repository source ZIP.
 3. Install the ZIP to the **Playground WordPress installation only**. Do not approve changes to `main`, production, or updater releases.
 4. Set the following **server-side** values in Playground's `wp-config.php`, before the `wp-settings.php` include:
 
@@ -43,4 +43,4 @@ Set `SYNDAMORPH_SHARED_BACKEND_ENABLED` to `false` or remove it to restore the o
 
 ## Proven automatically
 
-The branch CI runs `tests/shared-backend-bridge-test.php` using fixture provider responses through the *real SyndaMorph provider entry points*, and reruns the original `tests/real-ai-poc-test.php` engine regression with the bridge disabled. CI also creates an uploadable, manual-install ZIP artifact **only after both tests pass**. This is an offline gate, not live Playground certification.
+The branch CI runs `tests/shared-backend-bridge-test.php` using fixture provider responses through the *real SyndaMorph provider entry points*, and reruns the original `tests/real-ai-poc-test.php` engine regression with the bridge disabled. CI also creates an uploadable, direct-install ZIP artifact **only after both tests pass**. This is an offline gate, not live Playground certification.
