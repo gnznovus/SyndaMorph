@@ -45,6 +45,13 @@ $result=syndamorph_inspection_ready(array(1440,768,375));
 check(!is_wp_error($result),'original strict v2 health gate accepted');
 check($result['protocol']===2&&$result['build']===str_repeat('b',64),
     'protocol and renderer build are not invented');
+$rejected = new WP_Error('sm_inspect_rejected','Renderer request was rejected.',array(
+    'httpStatus'=>403,'rendererProtocol'=>null,'rendererCode'=>'capability_forbidden'));
+$diag = syndamorph_inspection_diagnostic($rejected);
+$exposed = array_intersect_key($diag,array_flip(array(
+    'code','httpStatus','rendererCode','rendererProtocol','attempts')));
+check($exposed['code']==='sm_inspect_rejected'&&$exposed['httpStatus']===403,
+    'diagnostic exposes HTTP authorization failure without credentials');
 check($GLOBALS['calls'][0]['url']==='https://poc.syndacast.com/api/capabilities/renderer/healthz',
     'health routed via scoped backend');
 $post=syndamorph_internal_request('renderer','POST','/inspect',array(
