@@ -70,6 +70,10 @@ function syndamorph_ai_key_status( string $provider ): array {
 
 function syndamorph_ai_render_tab(): void {
     if ( ! current_user_can( 'manage_options' ) ) { return; }
+    if ( function_exists( 'syndamorph_shared_backend_render_admin' ) ) {
+        syndamorph_shared_backend_render_admin();
+        return;
+    }
     ?>
     <div class="wrap" id="syndamorph-ai-integration">
         <div class="sm-dashboard">
