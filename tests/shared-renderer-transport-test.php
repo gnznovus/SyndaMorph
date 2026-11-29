@@ -48,6 +48,13 @@ check($result['protocol']===2&&$result['build']===str_repeat('b',64),
 $rejected = new WP_Error('sm_inspect_rejected','Renderer request was rejected.',array(
     'httpStatus'=>403,'rendererProtocol'=>null,'rendererCode'=>'capability_forbidden'));
 $diag = syndamorph_inspection_diagnostic($rejected);
+$dependencyFailure = array('status'=>503,'body'=>'{"error":"renderer_dependency_missing"}',
+    'headers'=>array());
+$mapped = syndamorph_inspection_envelope($dependencyFailure,2048,array(1440,768,375));
+check(is_wp_error($mapped)&&$mapped->get_error_code()==='sm_inspect_unavailable',
+    'renderer backend dependency failure remains a strict rejected preflight');
+check(($mapped->get_error_data()['rendererCode']??null)==='renderer_dependency_missing',
+    'non-secret upstream error category survives protocol validation');
 $exposed = array_intersect_key($diag,array_flip(array(
     'code','httpStatus','rendererCode','rendererProtocol','attempts')));
 check($exposed['code']==='sm_inspect_rejected'&&$exposed['httpStatus']===403,
