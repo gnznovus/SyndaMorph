@@ -22,6 +22,7 @@ $cases = array(
     'existing connection test control' => 'id="syndamorph-ai-test"',
     'existing copy diagnostic control' => 'id="syndamorph-ai-copy"',
     'consumer key storage field' => 'name="consumer_key"',
+    'backend provider selector' => 'id="syndamorph-model-provider"',
     'remote model catalog' => 'id="syndamorph-model-choice"',
     'backend selected budget' => 'id="syndamorph-model-budget"',
     'consumer usage accounting' => 'id="syndamorph-provider-budget-remaining"',
