@@ -166,8 +166,8 @@ function syndamorph_shared_backend_stream( array $payload, ?callable $on_delta =
     if ( is_wp_error( $config ) ) { return $config; }
     $h = curl_init( $config['origin'] . '/api/capabilities/ai/generate-stream' );
     if ( false === $h ) { return new WP_Error( 'sm_generation_transport', 'Cannot initialize streaming.' ); }
-    $pending = ''; $bytes = 0; $error = false; $complete = false; $result = null;
-    $process = static function ( string $frame ) use ( &$complete, &$result, &$error, $on_delta ): void {
+    $pending = ''; $bytes = 0; $deltaBytes = 0; $error = false; $complete = false; $result = null;
+    $process = static function ( string $frame ) use ( &$complete, &$result, &$error, &$deltaBytes, $on_delta ): void {
         $lines = preg_split( '/\r?\n/', $frame ); $data = array();
         foreach ( $lines as $line ) {
             if ( str_starts_with( $line, 'data:' ) ) { $data[] = ltrim( substr( $line, 5 ), ' ' ); }
@@ -176,6 +176,8 @@ function syndamorph_shared_backend_stream( array $payload, ?callable $on_delta =
         $event = json_decode( implode( "\n", $data ), true );
         if ( ! is_array( $event ) ) { $error = true; return; }
         if ( 'delta' === ( $event['type'] ?? '' ) && is_string( $event['text'] ?? null ) && ! $complete ) {
+            $deltaBytes += strlen( $event['text'] );
+            if ( $deltaBytes > 120000 ) { $error = true; return; }
             if ( $on_delta ) { $on_delta( $event['text'] ); }
         } elseif ( 'final' === ( $event['type'] ?? '' ) && ! $complete &&
             is_array( $event['result'] ?? null ) ) {
@@ -185,11 +187,15 @@ function syndamorph_shared_backend_stream( array $payload, ?callable $on_delta =
     $writer = static function ( $curl, string $chunk ) use ( &$pending, &$bytes, &$error, $process ): int {
         $length = strlen( $chunk ); $bytes += $length;
         if ( $bytes > 1000000 ) { $error = true; return 0; }
-        $pending .= str_replace( "\r\n", "\n", $chunk );
+        // CRLF can be split across arbitrary cURL writes; parse accumulated raw bytes.
+        $pending .= $chunk;
         if ( strlen( $pending ) > 65536 ) { $error = true; return 0; }
-        while ( false !== ( $pos = strpos( $pending, "\n\n" ) ) ) {
+        while ( preg_match( '/\\r?\\n\\r?\\n/', $pending, $match, PREG_OFFSET_CAPTURE ) ) {
+            $pos = $match[0][1];
+            $width = strlen( $match[0][0] );
             $frame = substr( $pending, 0, $pos );
-            $pending = substr( $pending, $pos + 2 ); $process( $frame );
+            $pending = substr( $pending, $pos + $width );
+            $process( $frame );
             if ( $error ) { return 0; }
         }
         return $length;
