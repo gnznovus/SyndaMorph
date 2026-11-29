@@ -12,24 +12,21 @@ This is an opt-in branch overlay against `feat/secure-gateway-leasing-v1`. It pr
 - The original renderer/inspection services are still required for the native Gutenberg AI Team; this branch does **not** replace the full production renderer with the generic POC's restricted HTML inspector.
 - This branch has not yet passed live end-to-end SyndaMorph job testing on Playground. No automatic retry of paid calls.
 
-## Manual test install (Playground only)
+## Manual Playground install (no wp-config edit)
 
-1. Back up the **existing Playground SyndaMorph plugin directory**, WordPress DB, and any job data first. Record its current plugin version and commit.
-2. Open the passing GitHub Actions run of `Shared backend Playground integration` on this branch; download the `syndamorph-playground-direct-install` artifact. **The artifact ZIP itself is the WordPress-installable plugin ZIP** (archive root `syndamorph/`). Do not extract another ZIP, enter any password, or upload the GitHub repository source ZIP.
-3. Install the ZIP to the **Playground WordPress installation only**. Do not approve changes to `main`, production, or updater releases.
-4. Set the following **server-side** values in Playground's `wp-config.php`, before the `wp-settings.php` include:
+1. Back up the existing Playground SyndaMorph plugin directory and database.
+2. Download the `syndamorph-playground-direct-install` artifact from the passing `Shared backend Playground integration` workflow. Its downloaded artifact ZIP is the direct WordPress plugin ZIP (root `syndamorph/`); do not unzip another layer.
+3. Install/replace SyndaMorph **only on playground.syndacast.com**.
+4. Open **SyndaMorph → AI Integration**. The migrated **Shared AI Backend** connection screen has replaced the old Anthropic API key form.
+5. Paste the already-issued `syndamorph_wp` *consumer key*, click **Save & Connect**, then confirm read-only provider, model and budget display. The backend URL is pinned to `https://poc.syndacast.com` and cannot be changed from this POC UI.
+6. The credential is encrypted with existing WordPress auth salts and persisted server-side in non-autoloaded WordPress options. It is not sent back to the browser, embedded into page HTML, or exposed through REST. The user must have `manage_options` and an admin nonce to change it.
+7. Use **Disconnect** to disable routing and delete the stored consumer key. When disabled, provider generation reverts to the original local adapter; the migrated Playground configuration screen remains available so the consumer can reconnect.
 
-```php
-define( 'SYNDAMORPH_SHARED_BACKEND_URL', 'https://poc.syndacast.com' );
-define( 'SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY', 'YOUR_EXISTING_SYNDAMORPH_WP_CONSUMER_KEY' );
-define( 'SYNDAMORPH_SHARED_BACKEND_ENABLED', true );
-```
-
-Never paste the actual consumer key into GitHub, screenshots, browser consoles or chat. This is the same scoped `syndamorph_wp` key previously validated for catalog/AI/browser/usage.
+Existing `SYNDAMORPH_SHARED_BACKEND_*` wp-config constants are accepted for backwards compatibility and take precedence over saved options when present. If defined, remove or update those constants before expecting UI changes to override them.
 
 ## Read-only acceptance gate
 
-In WordPress, open SyndaMorph → AI Integration → Model Configuration and verify the remote `claude-haiku-5-5` model, backend-controlled USD rates and per-job budget load without storing an Anthropic key in WordPress. WordPress may show an unconfigured credential on its legacy Provider Connection panel; it is not authoritative in remote mode. On failure, disable the bridge; don't delete backend provider settings or rotate keys.
+In WordPress, open SyndaMorph → AI Integration → Shared AI Backend and verify the remote `claude-haiku-5-5` model, backend-controlled USD rates and per-job budget load without storing an Anthropic key in WordPress. The legacy WordPress Anthropic credential panel is no longer presented on the Playground integration build. On failure, disable the bridge; don't delete backend provider settings or rotate keys.
 
 ## First paid runtime attempt (separate explicit authorization)
 
