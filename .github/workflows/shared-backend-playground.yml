@@ -10,10 +10,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - name: Check PHP bridge syntax
+      - name: Check all packaged PHP syntax
         run: |
-          php -l plugin/includes/shared-backend-bridge.php
-          php -l plugin/includes/ai-models.php
+          find plugin -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l tests/shared-backend-bridge-test.php
       - name: Verify optional bridge contract
         run: php tests/shared-backend-bridge-test.php
