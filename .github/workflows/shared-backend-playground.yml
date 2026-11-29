@@ -14,8 +14,12 @@ jobs:
         run: |
           find plugin -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l tests/shared-backend-bridge-test.php
+          php -l tests/shared-backend-ui-test.php
+          node --check plugin/assets/shared-backend-integration.js
       - name: Verify optional bridge contract
         run: php tests/shared-backend-bridge-test.php
+      - name: Verify preserved two-tab AI Integration UI
+        run: php tests/shared-backend-ui-test.php
       - name: Verify original engine unchanged by default
         run: php tests/real-ai-poc-test.php
       - name: Stage WordPress plugin directory
