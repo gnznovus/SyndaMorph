@@ -36,6 +36,31 @@ Renderer configuration checks for visual comparison, functional QA and import us
 
 The shared backend can route the existing capture worker's health, capture, production-source and production-touch operations. On WordPress, enable the shared connection and set the boolean `SYNDAMORPH_SHARED_BACKEND_CAPTURE_ENABLED` constant in server configuration. Keep the original `SYNDAMORPH_CAPTURE_HOSTS` and `SYNDAMORPH_REFERENCE_ARCHIVE` policies. The worker owns the sealed archive directory and its source/resource allowlists. The shared connection sends WordPress's scoped consumer key. The capture worker credential stays in the backend. Use the same archive volume to replay previously saved references; a fresh empty volume cannot replay existing source IDs.
 
+### Disposable Docker verification
+
+Use `compose.ref-migration-test.yaml` with the backend-poc migration checkout. It runs a disposable WordPress and database, a TLS proxy with a local test certificate, the shared backend and the original SingleFile-enabled capture worker. Only WordPress is published, on host loopback port 8098 by default. The consumer has `browser:inspect` and `source:capture` scopes. The test backend has no provider configuration or inference scope. WordPress trusts the test certificate only for the fixture origin and still verifies TLS.
+
+Set `SYNDAMORPH_POC_CHECKOUT` to the local backend-poc checkout path. Generate three distinct disposable random hex tokens of at least 32 characters for `SYNDAMORPH_REF_TEST_OPERATOR_TOKEN`, `SYNDAMORPH_REF_TEST_CONSUMER_TOKEN` and `SYNDAMORPH_REF_TEST_CAPTURE_TOKEN`. Keep them in the test process environment or a private `--env-file`. Start and test the stack from the SyndaMorph checkout.
+
+```bash
+docker compose -f compose.ref-migration-test.yaml up -d --build
+docker compose -f compose.ref-migration-test.yaml exec -T -e SYNDAMORPH_REF_TEST_MODE=install wordpress php < tests/ref-migration-wordpress.php
+docker compose -f compose.ref-migration-test.yaml exec -T -u www-data wordpress php < tests/ref-migration-wordpress.php
+docker compose -f compose.ref-migration-test.yaml exec -T -u www-data -e SYNDAMORPH_REF_TEST_MODE=discover wordpress php < tests/ref-migration-wordpress.php
+```
+
+In PowerShell, pass the PHP file with `Get-Content -Raw tests/ref-migration-wordpress.php | docker compose ... exec -T ... wordpress php`. Allow the WordPress container to complete entrypoint initialization before running `install`. The fixture administrator is `ref_test_admin` with local-only password `ref-local-editor-fixture-password`.
+
+For the accepted REF replay, seed a private copy of the accepted WordPress draft, its 16 Patterns and their history, referenced attachment records and bytes, custom Twenty Twenty-Five style record and its font files. Copy the exact sealed BKKGO archive into the disposable capture volume. Retain the link between the upload URL used in the accepted serialization and the copied upload files. The fixture's browser script serves the captured `http://localhost:8085/wp-content/uploads/` URLs from the disposable site's own uploads. Keep these artifacts outside Git. The capture and replay tests preserve the source and artifact hashes.
+
+The runtime files used by production fingerprints are pinned to LF in the migration checkout. Some historic Windows receipts were produced with a mixed checkout. To verify those exact receipts, use `SYNDAMORPH_REF_TEST_PLUGIN_DIR` to mount a copy built from the migration plugin with the archived bytes of unchanged runtime files. Otherwise rerun the applicable QA to produce fresh receipts. Keep the fingerprint checks enabled.
+
+After seeding, run the PHP test with `SYNDAMORPH_REF_TEST_MODE=assemble` and `SYNDAMORPH_REF_TEST_JOB_ID` set to the internal numeric job ID for the seeded `REF-000030`. It replays the sealed reference at all three widths and calls the normal Full Page assembly and browser quality gates. Run `editor-copy` with the same job ID, then pass its two post IDs as `SYNDAMORPH_REF_TEST_DRAFT` and `SYNDAMORPH_REF_TEST_EDITOR_COPY` to `node tests/ref-migration-browser.cjs`. Install Playwright Chromium before running that script. It prints the draft and copy verification separately and leaves the accepted document unpublished. Use `docker compose -f compose.ref-migration-test.yaml down` to stop the disposable stack while retaining its volumes.
+
+To verify new conversion, run `stage-header` with the internal ID from `discover`, then include that ID as `SYNDAMORPH_REF_TEST_FRESH_JOB` when running the browser script. It validates the staged native header with the existing Gutenberg validator and saves it through the normal Pattern endpoint, which reruns its independent visual and functional checks.
+
+The local Docker baseline replay retained all 16 placements, 501 valid blocks, and the accepted draft SHA-256 `c66c8ad973b1349d4955c4c64a622ec8dbf96547832bc314612570edae94636b`. Full-page and first-fold visual QA and continuous responsive QA passed. Chromium verified edit, save, reload and restoration on a separate copy. Fresh Full Page intake saved `REF-000034` with all 16 regions and sealed source evidence at 1440, 768 and 375 px. The migrated tool path built its Recorded Header and saved private unsynced Pattern 262 following Gutenberg validation and fresh browser QA. [Accepted BKKGO reference](production-pilot-bkkgo.md#v01269-accepted-bkkgo-full-page-draft)
+
 The backend POC must be updated separately to the current `feat/shared-capability-migration-poc` branch, and Plesk must run `npm run renderer:prepare` from the backend root, then restart the Node application. This command installs the original renderer-specific dependencies and matching Playwright Chromium. See backend `docs/RENDERER_PROTOCOL_V2_MIGRATION_2026-11-29.md`.
 
 After deploying both branch revisions, run the existing **Provider Connection → Run connection test** button. The sanitized diagnostics include independent `renderer.ok`, `renderer.protocol` and `renderer.build` fields in addition to AI-provider connectivity. Require `renderer.ok=true`, protocol `2`, and a real 64-character build digest before trying a paid production job. A health pass **does not** prove the Chromium screenshot worker succeeds; a bounded real inspection remains the next gate.

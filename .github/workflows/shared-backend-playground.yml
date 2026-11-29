@@ -16,6 +16,8 @@ jobs:
           php -l tests/shared-backend-bridge-test.php
           php -l tests/shared-backend-ui-test.php
           php -l tests/shared-renderer-transport-test.php
+          php -l tests/ref-migration-wordpress.php
+          node --check tests/ref-migration-browser.cjs
           node --check plugin/assets/shared-backend-integration.js
       - name: Verify optional bridge contract
         run: php tests/shared-backend-bridge-test.php

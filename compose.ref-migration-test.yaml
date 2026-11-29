@@ -1,0 +1,157 @@
+name: syndamorph-ref-migration-test
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress_fixture
+      MARIADB_ROOT_PASSWORD: root_fixture
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - db-data:/var/lib/mysql
+    networks: [database]
+
+  tls-fixture:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    network_mode: none
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        umask 077
+        if [ -s /tls/key.pem ] && [ -s /tls/cert.pem ]; then exit 0; fi
+        openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 7 -subj /CN=shared-backend.test \
+          -addext subjectAltName=DNS:shared-backend.test -keyout /tls/key.pem -out /tls/cert.pem
+        chown 101:101 /tls/key.pem
+        chmod 644 /tls/cert.pem
+    volumes:
+      - tls-fixture:/tls
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+      shared-proxy:
+        condition: service_started
+    ports:
+      - '127.0.0.1:${SYNDAMORPH_REF_TEST_PORT:-8098}:80'
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress_fixture
+      SYNDAMORPH_REF_TEST_CONSUMER_TOKEN: ${SYNDAMORPH_REF_TEST_CONSUMER_TOKEN:?Set a disposable consumer token}
+      WORDPRESS_CONFIG_EXTRA: |
+        define( 'WP_ENVIRONMENT_TYPE', 'local' );
+        define( 'WP_HOME', 'http://127.0.0.1:${SYNDAMORPH_REF_TEST_PORT:-8098}' );
+        define( 'WP_SITEURL', WP_HOME );
+        define( 'WP_HTTP_BLOCK_EXTERNAL', true );
+        define( 'WP_ACCESSIBLE_HOSTS', 'shared-backend.test' );
+        define( 'SYNDAMORPH_SHARED_BACKEND_ENABLED', true );
+        define( 'SYNDAMORPH_SHARED_BACKEND_CAPTURE_ENABLED', true );
+        define( 'SYNDAMORPH_SHARED_BACKEND_URL', 'https://shared-backend.test:8443' );
+        define( 'SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY', getenv( 'SYNDAMORPH_REF_TEST_CONSUMER_TOKEN' ) );
+        define( 'SYNDAMORPH_CAPTURE_HOSTS', 'www.syndacast.com' );
+        define( 'SYNDAMORPH_REFERENCE_ARCHIVE', '1' );
+        $$GLOBALS['wp_filter']['http_request_args'][10][] = array(
+          'accepted_args' => 2,
+          'function' => static function ( array $$args, string $$url ): array {
+            if ( str_starts_with( $$url, SYNDAMORPH_SHARED_BACKEND_URL . '/' ) ) {
+              $$args['sslcertificates'] = '/run/ref-test-tls/cert.pem';
+            }
+            return $$args;
+          },
+        );
+    volumes:
+      - wp-data:/var/www/html
+      - ${SYNDAMORPH_REF_TEST_PLUGIN_DIR:-./plugin}:/var/www/html/wp-content/plugins/syndamorph:ro
+      - tls-fixture:/run/ref-test-tls:ro
+    networks: [database, frontend, transport]
+
+  shared-proxy:
+    image: nginx:1.27-alpine
+    user: '101:101'
+    entrypoint: [nginx, -g, daemon off;]
+    depends_on:
+      tls-fixture:
+        condition: service_completed_successfully
+      shared-backend:
+        condition: service_started
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - tls-fixture:/tls:ro
+      - ./config/ref-migration-test.nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      transport:
+        aliases: [shared-backend.test]
+      tools:
+
+  shared-backend:
+    build:
+      context: ${SYNDAMORPH_POC_CHECKOUT:?Set the backend-poc checkout path}
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    shm_size: 512m
+    mem_limit: 2g
+    pids_limit: 256
+    environment:
+      SYNDAMORPH_POC_API_KEY: ${SYNDAMORPH_REF_TEST_OPERATOR_TOKEN:?Set a disposable operator token}
+      SYNDAMORPH_POC_CONSUMER_KEYS_JSON: '[{"id":"wordpress_ref_test","key":"${SYNDAMORPH_REF_TEST_CONSUMER_TOKEN:?Set a disposable consumer token}","scopes":["browser:inspect","source:capture"]}]'
+      SYNDAMORPH_POC_CAPTURE_CONSUMER: wordpress_ref_test
+      SYNDAMORPH_POC_CAPTURE_ORIGIN: http://capture:3100
+      SYNDAMORPH_POC_CAPTURE_TOKEN: ${SYNDAMORPH_REF_TEST_CAPTURE_TOKEN:?Set a disposable capture token}
+    volumes:
+      - shared-data:/app/.poc-private
+    networks: [tools]
+
+  capture:
+    build:
+      context: ./backend
+      args:
+        SYNDAMORPH_INSTALL_SINGLEFILE: '1'
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    shm_size: 512m
+    mem_limit: 2g
+    pids_limit: 256
+    environment:
+      SYNDAMORPH_BACKEND_TOKEN: ${SYNDAMORPH_REF_TEST_CAPTURE_TOKEN:?Set a disposable capture token}
+      SYNDAMORPH_CAPTURE_HOSTS: www.syndacast.com
+      SYNDAMORPH_RESOURCE_HOSTS: unpkg.com,cdn.jsdelivr.net,fonts.googleapis.com,fonts.gstatic.com
+      SYNDAMORPH_REFERENCE_ARCHIVE: '1'
+      SYNDAMORPH_REFERENCE_DIR: /var/lib/syndamorph-references
+    volumes:
+      - reference-archives:/var/lib/syndamorph-references
+    networks: [tools, capture-egress]
+
+networks:
+  database:
+    internal: true
+  transport:
+    internal: true
+  tools:
+    internal: true
+  frontend:
+  capture-egress:
+
+volumes:
+  db-data:
+  wp-data:
+  tls-fixture:
+  shared-data:
+  reference-archives:
