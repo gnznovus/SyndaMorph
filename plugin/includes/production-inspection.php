@@ -87,6 +87,19 @@ function syndamorph_inspection_envelope($response,int $limit,array $widths) {
             'source_frame_unavailable'=>'source_frame_unavailable',
             'unauthorized'=>'unauthorized','request_limit'=>'rejected','invalid_viewports'=>'rejected','invalid_request_json'=>'rejected',
             'invalid_html'=>'rejected','not_found'=>'protocol_mismatch','invalid_renderer_input'=>'rejected');
+        // Shared backend forwards only fixed, sanitized failure categories.
+        $backendReasons=array(
+            'renderer_dependency_missing' => 'unavailable',
+            'renderer_bind_denied' => 'unavailable',
+            'renderer_loopback_unavailable' => 'unavailable',
+            'renderer_resource_limit' => 'unavailable',
+            'renderer_startup_failed' => 'unavailable',
+            'renderer_upstream_timeout' => 'transport_timeout',
+            'renderer_loopback_refused' => 'unavailable',
+            'renderer_loopback_denied' => 'unavailable',
+            'renderer_upstream_failed' => 'unavailable',
+        );
+        $codes += $backendReasons;
         $rendererCode=$data['error']??null;
         if(is_string($rendererCode)&&isset($codes[$rendererCode]))$details['rendererCode']=$rendererCode;
         $category=$codes[$details['rendererCode']??'']??
