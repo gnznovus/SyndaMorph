@@ -19,3 +19,14 @@ jobs:
         run: php tests/shared-backend-bridge-test.php
       - name: Verify original engine unchanged by default
         run: php tests/real-ai-poc-test.php
+      - name: Package disposable Playground-only plugin ZIP
+        run: |
+          mkdir -p .package/syndamorph
+          cp -a plugin/. .package/syndamorph/
+          (cd .package && zip -qr ../syndamorph-playground-integration.zip syndamorph)
+          unzip -l syndamorph-playground-integration.zip | grep 'syndamorph/syndamorph.php'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syndamorph-playground-integration
+          path: syndamorph-playground-integration.zip
+          retention-days: 7
