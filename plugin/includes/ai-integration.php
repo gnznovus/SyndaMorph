@@ -70,10 +70,6 @@ function syndamorph_ai_key_status( string $provider ): array {
 
 function syndamorph_ai_render_tab(): void {
     if ( ! current_user_can( 'manage_options' ) ) { return; }
-    if ( function_exists( 'syndamorph_shared_backend_render_admin' ) ) {
-        syndamorph_shared_backend_render_admin();
-        return;
-    }
     ?>
     <div class="wrap" id="syndamorph-ai-integration">
         <div class="sm-dashboard">
@@ -88,7 +84,7 @@ function syndamorph_ai_render_tab(): void {
                 </div>
                 <div class="sm-sidebar-footer">
                     <strong>Internal MVP</strong><br>
-                    AI credentials and provider checks are managed from this WordPress installation.
+                    Only a scoped consumer credential is stored in WordPress. AI provider secrets remain on Plesk.
                 </div>
             </aside>
             <main class="sm-main">
@@ -97,24 +93,15 @@ function syndamorph_ai_render_tab(): void {
                     <span class="sm-environment">MVP · DEVELOPMENT</span>
                 </div>
                 <p class="sm-kicker">Integration setup</p>
-                <h1 class="sm-page-title">Connect your AI providers</h1>
+                <h1 class="sm-page-title">Connect to your AI backend</h1>
                 <p class="sm-page-description">
                     Configure provider credentials and verify connectivity. A successful connection check
                     does not yet enable the autonomous production pipeline.
                 </p>
-                <div class="sm-stats" aria-label="Provider summary">
-                    <div class="sm-stat">
-                        <span class="sm-stat-label">Available providers</span>
-                        <span class="sm-stat-value" id="syndamorph-ai-provider-count"><?php echo esc_html( str_pad( (string) count( syndamorph_ai_providers() ), 2, '0', STR_PAD_LEFT ) ); ?></span>
-                    </div>
-                    <div class="sm-stat">
-                        <span class="sm-stat-label">Keys configured</span>
-                        <span class="sm-stat-value" id="syndamorph-ai-configured">—</span>
-                    </div>
-                    <div class="sm-stat">
-                        <span class="sm-stat-label">Last connection test</span>
-                        <span class="sm-stat-value sm-stat-small" id="syndamorph-ai-last-test">Not tested</span>
-                    </div>
+                <div class="sm-stats" aria-label="Backend summary">
+                    <div class="sm-stat"><span class="sm-stat-label">Architecture</span><span class="sm-stat-value sm-stat-small">Shared Backend</span></div>
+                    <div class="sm-stat"><span class="sm-stat-label">Connection</span><span class="sm-stat-value sm-stat-small" id="syndamorph-ai-configured">Checking…</span></div>
+                    <div class="sm-stat"><span class="sm-stat-label">Last connection test</span><span class="sm-stat-value sm-stat-small" id="syndamorph-ai-last-test">Not tested</span></div>
                 </div>
                 <nav class="sm-ai-settings-tabs" role="tablist" aria-label="AI Integration settings">
                     <button type="button" role="tab" id="sm-ai-tab-provider" aria-controls="sm-ai-panel-provider" aria-selected="true" tabindex="0" data-panel="provider">
@@ -125,125 +112,97 @@ function syndamorph_ai_render_tab(): void {
                     </button>
                 </nav>
                 <section id="sm-ai-panel-provider" class="sm-ai-settings-panel" role="tabpanel" aria-labelledby="sm-ai-tab-provider">
-                <div class="sm-workspace">
+                  <div class="sm-workspace">
                     <section class="sm-card" aria-labelledby="sm-connection-title">
-                        <div class="sm-card-header">
-                            <h2 class="sm-card-title" id="sm-connection-title">Provider configuration</h2>
-                            <p class="sm-card-caption">Select a provider, enter a credential, and run a connectivity check.</p>
-                        </div>
-                        <div class="sm-card-body">
-                            <div class="sm-field">
-                                <label for="syndamorph-ai-provider" class="sm-field-label">AI provider</label>
-                                <select class="sm-control" id="syndamorph-ai-provider">
-                                    <?php foreach ( syndamorph_ai_providers() as $id => $name ) : ?>
-                                        <option value="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $name ); ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <p class="sm-hint">Choose the API service you want to verify.</p>
+                      <div class="sm-card-header">
+                        <h2 class="sm-card-title" id="sm-connection-title">Backend connection</h2>
+                        <p class="sm-card-caption">Connect this WordPress site to SyndaMorph's shared Plesk backend.</p>
+                      </div>
+                      <div class="sm-card-body">
+                        <?php $saved_key = is_string( get_option( 'syndamorph_shared_backend_key', false ) );
+                        $preset_key = defined( 'SYNDAMORPH_SHARED_BACKEND_CONSUMER_KEY' ); ?>
+                        <form id="syndamorph-shared-connection-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" autocomplete="off">
+                          <input type="hidden" name="action" value="syndamorph_shared_backend_save">
+                          <input type="hidden" name="shared_action" value="save">
+                          <?php wp_nonce_field( 'syndamorph_shared_backend_save' ); ?>
+                          <div class="sm-field">
+                            <label class="sm-field-label" for="syndamorph-backend-url">Backend URL</label>
+                            <input class="sm-control" id="syndamorph-backend-url" type="url" value="https://poc.syndacast.com" readonly>
+                            <p class="sm-hint">Pinned to the validated shared POC backend.</p>
+                          </div>
+                          <div class="sm-field">
+                            <label class="sm-field-label" for="syndamorph-ai-key">Consumer API key</label>
+                            <div class="sm-key-row">
+                              <input class="sm-control sm-masked-key" id="syndamorph-ai-key" type="password" name="consumer_key"
+                                placeholder="<?php echo $saved_key || $preset_key ? 'Leave blank to retain the existing key' : 'Paste the syndamorph_wp consumer key'; ?>"
+                                autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore="true">
+                              <button type="button" class="sm-icon-button" id="syndamorph-ai-toggle-key" aria-label="Show consumer key" aria-pressed="false">
+                                <span class="dashicons dashicons-visibility" aria-hidden="true"></span>
+                              </button>
                             </div>
-                            <div class="sm-field">
-                                <label for="syndamorph-ai-key" class="sm-field-label">Secret API key</label>
-                                <div class="sm-key-row">
-                                    <input class="sm-control sm-masked-key" type="text" id="syndamorph-ai-key" name="syndamorph-provider-token" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" aria-describedby="syndamorph-ai-key-hint" placeholder="Paste a new API key">
-                                    <button type="button" class="sm-icon-button" id="syndamorph-ai-toggle-key" aria-label="Show API key" aria-pressed="false">
-                                        <span class="dashicons dashicons-visibility" aria-hidden="true"></span>
-                                    </button>
-                                </div>
-                                <p class="sm-hint" id="syndamorph-ai-key-hint">Leave empty to test with a previously saved key. New keys are stored server-side.</p>
-                                <?php if ( syndamorph_ai_mock_enabled() ) : ?>
-                                <p class="sm-hint" id="syndamorph-ai-mock-hint" hidden>Use the synthetic test key provided for the acceptance test. It is saved using the real encrypted credential store and never sent externally.</p>
-                                <?php endif; ?>
-                                <div class="sm-saved-key">
-                                    <div class="sm-key-status" id="syndamorph-ai-preview" role="status" aria-live="polite">Checking saved credentials…</div>
-                                    <button type="button" class="sm-icon-button sm-delete-key" id="syndamorph-ai-delete-key" aria-label="Delete saved API key" title="Delete saved credential" hidden>
-                                        <span class="dashicons dashicons-no-alt" aria-hidden="true"></span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="sm-card-actions">
-                            <span class="sm-privacy"><span class="dashicons dashicons-lock" aria-hidden="true"></span> Credentials never appear in output</span>
-                            <button type="button" class="sm-primary" id="syndamorph-ai-test">
-                                <span class="dashicons dashicons-controls-play" aria-hidden="true"></span>
-                                <span id="syndamorph-ai-test-label">Run connection test</span>
-                            </button>
-                        </div>
+                            <p class="sm-hint">Encrypted in WordPress. Never enter an Anthropic key here.</p>
+                            <div class="sm-saved-key"><div class="sm-key-status" id="syndamorph-ai-preview" role="status">
+                              <?php echo $preset_key ? 'Configured in wp-config (takes precedence)' :
+                                ( $saved_key ? 'Encrypted consumer credential saved' : 'No saved consumer credential' ); ?>
+                            </div></div>
+                          </div>
+                          <button class="sm-primary" type="submit">Save &amp; Connect</button>
+                        </form>
+                      </div>
+                      <div class="sm-card-actions">
+                        <span class="sm-privacy"><span class="dashicons dashicons-lock" aria-hidden="true"></span> Keys never appear in diagnostics</span>
+                        <button type="button" class="sm-primary" id="syndamorph-ai-test"><span class="dashicons dashicons-controls-play" aria-hidden="true"></span>
+                          <span id="syndamorph-ai-test-label">Run connection test</span></button>
+                      </div>
                     </section>
                     <section class="sm-card" aria-labelledby="sm-output-title">
-                        <div class="sm-card-header sm-console-header">
-                            <div>
-                                <h2 class="sm-card-title" id="sm-output-title">Connection diagnostics</h2>
-                                <p class="sm-card-caption">Verbose response · sanitized</p>
-                            </div>
-                            <span class="sm-status-pill" id="syndamorph-ai-state" data-state="idle">Idle</span>
+                      <div class="sm-card-header sm-console-header"><div>
+                        <h2 class="sm-card-title" id="sm-output-title">Connection diagnostics</h2>
+                        <p class="sm-card-caption">Read-only backend checks · sanitized</p>
+                      </div><span class="sm-status-pill" id="syndamorph-ai-state" data-state="idle">Idle</span></div>
+                      <div class="sm-card-body">
+                        <div class="sm-console-toolbar"><span class="sm-console-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                          <span>test-output.json</span><button type="button" class="sm-console-copy" id="syndamorph-ai-copy">Copy log</button></div>
+                        <pre class="sm-console" id="syndamorph-ai-output" role="status" aria-live="polite">[ready] Save your consumer key, then run connection test.
+[secure] Diagnostics contain no credentials.
+[cost] Read-only test. No inference or token spending.</pre>
+                        <div class="sm-console-note"><span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
+                          <span>Connection verifies consumer authentication, provider settings and backend reachability. Production rendering and paid AI remain separate tests.</span>
                         </div>
-                        <div class="sm-card-body">
-                            <div class="sm-console-toolbar">
-                                <span class="sm-console-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                                <span>test-output.json</span>
-                                <button type="button" class="sm-console-copy" id="syndamorph-ai-copy">Copy log</button>
-                            </div>
-                            <pre class="sm-console" id="syndamorph-ai-output" role="status" aria-live="polite">[ready] Select a provider and run a connection test.
-[secure] API secrets are omitted from diagnostics.</pre>
-                            <div class="sm-console-note">
-                                <span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
-                                <span>Connection tests validate API access only. Model capability, billing limits, and conversion fidelity are separate checks.</span>
-                            </div>
-                        </div>
+                      </div>
                     </section>
-                </div>
+                  </div>
                 </section>
-                <section id="sm-ai-panel-model" class="sm-ai-settings-panel" role="tabpanel" aria-labelledby="sm-ai-tab-model" hidden>
-                <section class="sm-card" aria-labelledby="sm-model-config-title" >
-                    <div class="sm-card-header">
-                        <h2 class="sm-card-title" id="sm-model-config-title">AI model configuration</h2>
-                        <p class="sm-card-caption">Models are discovered from the provider; standard token prices come from a separately maintained pricing reference. Confirm rates before any paid run.</p>
-                    </div>
-                    <div class="sm-card-body" style="display:grid;gap:16px">
-                        <div class="sm-model-layout">
-                            <div class="sm-model-left">
-                                <div class="sm-field">
-                                    <label class="sm-field-label" for="syndamorph-model-choice">Available models</label>
-                                    <select class="sm-control" id="syndamorph-model-choice"><option value="">Load available models first</option></select>
-                                    <p class="sm-hint" id="syndamorph-model-status">Anthropic catalog available after saving a provider key. Other provider adapters are pending.</p>
-                                </div>
-                                <div class="sm-model-controls">
-                                    <div class="sm-model-refresh-row">
-                                        <button type="button" class="sm-outline-button" id="syndamorph-model-refresh">Refresh provider models</button>
-                                    </div>
-                                    <div class="sm-field sm-model-budget">
-                                        <label class="sm-field-label" for="syndamorph-model-budget">Max job budget (USD)</label>
-                                        <input class="sm-control" id="syndamorph-model-budget" type="number" min="0.01" max="100" step="0.01" value="1.00">
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="sm-model-summary">
-                                <div class="sm-stat">
-                                    <span class="sm-stat-label">Illustrative POC estimate</span>
-                                    <strong class="sm-stat-value" id="syndamorph-model-cost">Unknown</strong>
-                                    <span class="sm-hint">Assumes 6K input + 4K output tokens</span>
-                                </div>
-                            </div>
+                                <section id="sm-ai-panel-model" class="sm-ai-settings-panel" role="tabpanel" aria-labelledby="sm-ai-tab-model" hidden>
+                  <section class="sm-card">
+                    <div class="sm-card-header"><h2 class="sm-card-title">AI model configuration</h2>
+                      <p class="sm-card-caption">Models, pricing and per-job limits are now managed by the shared backend. WordPress displays the authoritative values read-only.</p></div>
+                    <div class="sm-card-body" style="display:grid;gap:18px">
+                      <div class="sm-model-layout">
+                        <div class="sm-model-left">
+                          <div class="sm-field"><label class="sm-field-label" for="syndamorph-model-choice">Available models</label>
+                            <select class="sm-control" id="syndamorph-model-choice" disabled><option>Connect backend first</option></select>
+                            <p class="sm-hint" id="syndamorph-model-status">No local provider API key required. Model selection is controlled on Plesk.</p></div>
+                          <div class="sm-model-controls"><button class="sm-outline-button" type="button" id="syndamorph-model-refresh">Refresh backend models</button>
+                            <div class="sm-field sm-model-budget"><label class="sm-field-label" for="syndamorph-model-budget">Max job budget (USD)</label>
+                              <input class="sm-control" id="syndamorph-model-budget" type="text" value="—" readonly></div></div>
+                          <p class="sm-hint" id="syndamorph-model-pricing">Selected model rates: —</p>
                         </div>
-                        <div class="sm-provider-budget-panel" aria-labelledby="sm-provider-budget-title">
-                            <div class="sm-provider-budget-header">
-                                <div>
-                                    <h3 id="sm-provider-budget-title">Provider budget</h3>
-                                    <p class="sm-hint">Monthly spending limit and remaining allowance from the selected provider, when authorized.</p>
-                                </div>
-                                <button type="button" class="sm-outline-button" id="syndamorph-provider-budget-refresh">Refresh budget</button>
-                            </div>
-                            <div class="sm-provider-budget-metrics">
-                                <div class="sm-stat"><span class="sm-stat-label">Provider monthly limit</span><strong class="sm-stat-value" id="syndamorph-provider-budget-limit">—</strong></div>
-                                <div class="sm-stat"><span class="sm-stat-label">Remaining allowance</span><strong class="sm-stat-value" id="syndamorph-provider-budget-remaining">—</strong></div>
-                            </div>
-                            <p class="sm-hint" id="syndamorph-provider-budget-note" role="status" aria-live="polite">Budget availability depends on provider account permissions.</p>
-                        </div>
-                        <p class="sm-hint">Displayed standard rates are based on <a href="https://platform.claude.com/docs/en/about-claude/pricing" target="_blank" rel="noopener noreferrer">Anthropic's published pricing</a> (checked 24 Nov 2026). Models without a known reference price cannot be selected for paid jobs. Estimates exclude caching and other billing adjustments; Haiku 5.5 costs more for prompts over 100K tokens.</p>
-                        <div><button type="button" class="sm-primary" id="syndamorph-model-save">Save model and budget</button></div>
-                        <p id="syndamorph-model-save-status" role="status" aria-live="polite"></p>
+                        <div class="sm-model-summary"><div class="sm-stat"><span class="sm-stat-label">Illustrative POC estimate</span>
+                          <strong class="sm-stat-value" id="syndamorph-model-cost">—</strong>
+                          <span class="sm-hint">6K input + 4K output tokens; excludes caching and tier adjustments</span></div></div>
+                      </div>
+                      <div class="sm-provider-budget-panel"><div class="sm-provider-budget-header"><div>
+                        <h3>Consumer usage</h3><p class="sm-hint">Recorded backend estimated spend for this WordPress consumer; not Anthropic's billing balance.</p>
+                        </div><button type="button" class="sm-outline-button" id="syndamorph-provider-budget-refresh">Refresh usage</button></div>
+                        <div class="sm-provider-budget-metrics">
+                          <div class="sm-stat"><span class="sm-stat-label">Recorded inference events</span><strong class="sm-stat-value" id="syndamorph-provider-budget-limit">—</strong></div>
+                          <div class="sm-stat"><span class="sm-stat-label">Estimated consumer spend</span><strong class="sm-stat-value" id="syndamorph-provider-budget-remaining">—</strong></div>
+                        </div><p class="sm-hint" id="syndamorph-provider-budget-note">A monthly quota reservation is enforced separately by the backend.</p>
+                      </div>
+                      <p class="sm-hint">To change model, per-job budget or provider credentials, use the shared backend's operations console. WordPress cannot override these values.</p>
                     </div>
-                </section>
+                  </section>
                 </section>
             </main>
         </div>
@@ -353,16 +312,14 @@ add_action( 'admin_enqueue_scripts', static function ( string $hook ): void {
     if ( 'toplevel_page_syndamorph' !== $hook || ! current_user_can( 'manage_options' ) ||
          ! isset( $_GET['tab'] ) || 'ai' !== sanitize_key( wp_unslash( $_GET['tab'] ) ) ) { return; }
     wp_enqueue_style( 'syndamorph-operations', plugin_dir_url( __DIR__ ) . 'assets/operations-dashboard.css', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/operations-dashboard.css' ) );
-    // Shared backend uses server-rendered forms, not the old provider-key JavaScript.
-    if ( function_exists( 'syndamorph_shared_backend_render_admin' ) ) { return; }
-    wp_enqueue_script( 'syndamorph-ai-tab', plugin_dir_url( __DIR__ ) . 'assets/ai-integration.js', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/ai-integration.js' ), true );
+    wp_enqueue_script( 'syndamorph-ai-tab', plugin_dir_url( __DIR__ ) . 'assets/shared-backend-integration.js', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/ai-integration.js' ), true );
     wp_add_inline_script( 'syndamorph-ai-tab', 'window.SyndaMorphAI=' . wp_json_encode( array(
         'nonce' => wp_create_nonce( 'wp_rest' ),
-        'statusUrl' => rest_url( 'syndamorph/v1/ai/providers' ),
-        'testUrl' => rest_url( 'syndamorph/v1/ai/test' ),
+        'statusUrl' => rest_url( 'syndamorph/v1/shared-backend/status' ),
+        'testUrl' => rest_url( 'syndamorph/v1/shared-backend/status' ),
         'deleteBaseUrl' => rest_url( 'syndamorph/v1/ai/keys/' ),
-        'modelsUrl' => rest_url( 'syndamorph/v1/ai/models' ),
+        'modelsUrl' => rest_url( 'syndamorph/v1/shared-backend/catalog' ),
         'modelSettingsUrl' => rest_url( 'syndamorph/v1/ai/models/settings' ),
-        'providerBudgetUrl' => rest_url( 'syndamorph/v1/ai/provider-budget' ),
+        'providerBudgetUrl' => rest_url( 'syndamorph/v1/shared-backend/usage' ),
     ) ) . ';', 'before' );
 } );
