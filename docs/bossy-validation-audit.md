@@ -8,6 +8,8 @@ v0.12.4 added browser-owned typed checks, compact semantic evidence and duplicat
 
 The offline audit now checks the exact design and evidence delivered to Developer after a scripted Boss approval. Detected overflow, gradient changes, and literal copy alterations remain visible in the handoff. A conflicting approval or incomplete browser capture stops the handoff and preserves the recorded diagnostic. The historical benchmarks below reflect the design gates in effect when those runs were recorded.
 
+The archived GEN-000004 and GEN-000060 checks use the original responses and HTML from the supplied exports. Playwright measures new receipts for the same reference hashes. The audit injects revised and upheld Boss decisions after the archived challenge to exercise both exits.
+
 ### v0.12.7 live benchmark
 
 The live design-review audit ran 18 Haiku 5.5 requests with the historical 4,096-token audit ceiling. Bossy explicitly identified and requested corrections for 8 of the 11 distinct defective artifacts with a complete verdict (72.7%). It also identified the mobile CTA width conflict and escalated the design decision. Two cases remained uncertain and requested targeted evidence. The archived BKKGO case exhausted the audit output ceiling and returned no verdict.

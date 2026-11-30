@@ -1022,7 +1022,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 ($nativeReview!==null&&$savedDesignApproval===null&&
                 (!$stagedReview||($priorDesignDiff['operation']??null)==='paragraph_pretty')?
                 'bounded_reference_correction':'transport_failure'),
-            'archivedSha256'=>$resume['archivedSha256'],'surgery'=>$resume['surgery']);
+            'archivedSha256'=>$resume['archivedSha256'],'surgery'=>$resume['surgery']??null);
         $browserFacts=syndamorph_design_browser_facts($inspectReference,$specification);
         $reviewContext['browserFacts']=$browserFacts;
         $reviewContext['browserFactLimits']='Elements are a bounded projection. visibleTextTail contains independently measured visible text and its rectangles near the end of the section. A missing element from the projection is not proof of absence. Use full literal source verification for copy.';

@@ -122,4 +122,6 @@ php tests/shared-backend-ui-test.php
 php tests/shared-renderer-transport-test.php
 ```
 
-The deterministic GEN-000004 and GEN-000060 cases in real-ai-poc-test.php reconstruct the sequences described in the November 30 handoff. The original GEN JSON exports were on another device when the tests were written. Verify an exact archive replay separately against the exported artifacts and receipts when they are available.
+The WordPress design audit also replays GEN-000004 and GEN-000060 from production-dialogue-archives.json. The fixture contains the original completed model responses, archived reference HTML, reference checksums, responsive widths, and relevant terminal receipts. Each export and response has a recorded SHA-256. The export includes screenshot receipts, so the replay renders the retained reference in Chromium and measures fresh evidence. The scripted Boss revalidation supplies the decision after the point where GEN-000060 originally stopped.
+
+The archive regressions verify the corrected CTA handoff with deferred native criteria, the initial GEN-000060 approval with its capability observations, and revalidation of the complete introduction on the exact retained artifact. The repeated challenge also exercises the operator review state. The broader offline PHP suite covers later compilation, QA and editor eligibility with fixture responses.

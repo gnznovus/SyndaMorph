@@ -153,7 +153,7 @@ function boss_audit_work_order(array $baseline,bool $link): array {
 /** Run the production engine up to Developer handoff, supplying recorded audit inputs. */
 function boss_audit_run(array $case,array $settings,bool $live=false,?array $decision=null,string $fault=''): array {
     $requestBody=null;$responseBody=null;$developerContext=null;$approvalCalls=0;$developerStarted=false;$gate=null;$events=array();
-    $nested=false;$renderRequests=0;$renderWidths=array();$reserved=0.0;$metric=null;
+    $nested=false;$renderRequests=0;$renderWidths=array();$reserved=0.0;$metric=null;$replayIndex=0;
     $reviewTask=static function(array $args): string {
         $request=json_decode($args['body']??'',true);
         preg_match('/Task: ([a-z_]+)\./',$request['system'][1]['text']??'',$match);
@@ -171,7 +171,7 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
         return $args;
     };
     $intercept=static function($pre,array $args,string $url)use($case,$settings,$live,$decision,$fault,$reviewTask,
-        &$requestBody,&$developerContext,&$approvalCalls,&$reserved,&$nested,&$renderRequests,&$renderWidths){
+        &$requestBody,&$developerContext,&$approvalCalls,&$reserved,&$nested,&$renderRequests,&$renderWidths,&$replayIndex){
         if($fault!==''&&$url==='http://renderer:3000/inspect'&&!$nested){
             $renderRequests++;
             $renderWidths[]=json_decode($args['body'],true)['viewports'];
@@ -212,15 +212,29 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
                     return $pre;
                 }
             }
-            $text=match($task){
-                'boss'=>wp_json_encode($case['workOrder']??array('title'=>'Recorded audit fixture','sections'=>array('Hotel hero'),
-                    'constraints'=>array(),'acceptance'=>array('Preserve the supplied design and content.'))),
-                'designer'=>$case['html'],
-                'final_approval'=>wp_json_encode($decision??array('decision'=>'approved','issues'=>array())),
-                // Deliberately try approval during missing-evidence escalation.
-                'scope_resolution'=>'{"decision":"approved","issues":[]}',
-                default=>null,
-            };
+            if(isset($case['replay'])&&$task!=='developer'){
+                $entry=$case['replay'][$replayIndex++]??null;
+                boss_audit_assert(($entry['task']??null)===$task,'Offline archive replay expected '.
+                    ($entry['task']??'Developer handoff').' but reached '.$task);
+                if(is_callable($entry['response']??null)){
+                    $request=json_decode($args['body'],true);
+                    $input=json_decode($request['messages'][0]['content'][0]['text'],true);
+                    $text=($entry['response'])($input);
+                }else{
+                    $text=$entry['text'];
+                    boss_audit_assert(hash('sha256',$text)===$entry['sha256'],'Recorded model response changed.');
+                }
+            }else{
+                $text=match($task){
+                    'boss'=>wp_json_encode($case['workOrder']??array('title'=>'Recorded audit fixture','sections'=>array('Hotel hero'),
+                        'constraints'=>array(),'acceptance'=>array('Preserve the supplied design and content.'))),
+                    'designer'=>$case['html'],
+                    'final_approval'=>wp_json_encode($decision??array('decision'=>'approved','issues'=>array())),
+                    // Deliberately try approval during missing-evidence escalation.
+                    'scope_resolution'=>'{"decision":"approved","issues":[]}',
+                    default=>null,
+                };
+            }
             if($text===null)return new WP_Error('sm_audit_boundary','Audit stops before Designer repair or Developer generation.');
             $reply=array('model'=>$settings['model'],'stop_reason'=>'end_turn','content'=>array(array('type'=>'text','text'=>$text)),
                 'usage'=>array('input_tokens'=>0,'output_tokens'=>0));
@@ -234,13 +248,13 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
     $emit=static function(string $event,array $data)use(&$developerStarted,&$gate,&$events,&$metric){
         if($event==='agent_start'&&$data['role']==='developer')$developerStarted=true;
         if($event==='execution_gate'&&$data['stage']==='design_approval')$gate=$data;
-        if(in_array($event,array('agent_decision','inspection_error','source_review','agent_start','handoff'),true))$events[]=array($event,$data);
+        if(in_array($event,array('agent_decision','inspection_error','source_review','agent_start','handoff','agent_message','tool_invocation'),true))$events[]=array($event,$data);
         if(in_array($event,array('agent_complete','agent_failure'),true)&&$data['task']==='final_approval'&&$metric===null)$metric=$data['metric'];
     };
     add_filter('http_request_args',$cap,10,2);
     add_filter('pre_http_request',$intercept,1,3);
     add_action('http_api_debug',$capture,10,5);
-    try{$result=syndamorph_collab_run($case['brief'],false,$emit,false,$case['source']);}
+    try{$result=syndamorph_collab_run($case['brief'],false,$emit,false,$case['source'],null,null,$case['resume']??null);}
     finally{
         remove_filter('http_request_args',$cap,10);
         remove_filter('pre_http_request',$intercept,1);
@@ -254,7 +268,12 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
     if($checkpoint)delete_transient('sm_inspection_'.$result['referenceCheckpoint']);
     $design=$developerContext['design']??array();
     $ledger=$design['requirementLedger']??array();
+    if(isset($case['replay']))
+        boss_audit_assert($replayIndex===count($case['replay']),
+            'Archive replay ended before the last recorded response: '.(is_wp_error($result)?$result->get_error_code():$result['status']));
     return array('handoff'=>$developerStarted,'gate'=>$gate,'code'=>is_wp_error($result)?$result->get_error_code():null,
+        'referenceSha256'=>(!is_wp_error($result)&&isset($result['referenceHtml']))?hash('sha256',$result['referenceHtml']):null,
+        'reviewReason'=>is_array($result)?($result['quality']['escalation']['reason']??null):null,
         'outcome'=>is_array($result)?$result['status']:null,'checkpoint'=>$checkpoint,'approvalCalls'=>$approvalCalls,
         'renderRequests'=>$renderRequests,'renderWidths'=>$renderWidths,'events'=>$events,'reservedUsd'=>$reserved,
         'metering'=>$metric,'review'=>$rawDecision,'responseDigest'=>$rawText===''?null:hash('sha256',$rawText),
@@ -344,6 +363,10 @@ if($live){
     }
     exit;
 }
+
+if(function_exists('syndamorph_dialogue_binding'))
+    require is_file(__DIR__.'/production-archive-dialogue.php')?__DIR__.'/production-archive-dialogue.php':
+        $fixtureDirectory.'/production-archive-dialogue.php';
 
 $failures=array();
 foreach($cases as $case){

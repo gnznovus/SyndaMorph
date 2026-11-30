@@ -24,7 +24,7 @@ function syndamorph_dialogue_challenge(array $answer,array $binding) {
     $reason=$answer['reason']??null;
     $evidence=$legacy?array_slice($binding['evidenceIds'],0,6):($answer['evidenceIds']??null);
     $requirements=$legacy?array():($answer['requirementIds']??array());
-    if(!is_string($reason)||trim($reason)===''||strlen($reason)>1200||
+    if(!is_string($reason)||trim($reason)===''||strlen($reason)>4096||
         !$evidence||!is_array($evidence)||!array_is_list($evidence)||count($evidence)>12||
         !is_array($requirements)||!array_is_list($requirements)||count($requirements)>20||
         (!$legacy && (($answer['artifactSha256']??null)!==$binding['artifactSha256']||
