@@ -19,7 +19,9 @@ jobs:
         with:
           node-version: '22'
       - name: Install backend dependencies
-        run: npm install --prefix backend --ignore-scripts --no-audit --no-fund
+        run: |
+          npm install --prefix backend --ignore-scripts --no-audit --no-fund
+          npm --prefix backend/gateway ci --ignore-scripts --no-audit --no-fund
       - name: Backend tests
         run: npm test --prefix backend
       - name: JavaScript syntax
