@@ -6,7 +6,7 @@ version entry as the GitHub Release notes.
 
 This changelog describes implemented work, not acceptance or production readiness.
 
-## [Unreleased] — native Gateway connectivity
+**Unreleased branch notes — native Gateway connectivity (not part of the current release)**
 
 - Default to a native WordPress client registry and REST identity/lease discovery; remove the external Gateway configuration prerequisite for hosted WordPress.
 - Keep the existing Client Access Manager and Unpacker root identity/listing contract; raw client credentials are shown once and stored only as digests.

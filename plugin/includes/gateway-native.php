@@ -387,9 +387,15 @@ add_action( 'rest_api_init', static function(): void {
 /** Compatibility alias for released Unpacker clients; no global rewrite flush. */
 add_action( 'parse_request', static function( $wp ): void {
     if ( ! syndamorph_gateway_native_enabled() ) { return; }
-    $path = $wp->request ?? '';
-    if ( in_array( $path, array( 'v1/client/me', 'v1/packages' ), true ) ) {
-        $wp->query_vars['rest_route'] = '/syndamorph-gateway/' . $path;
+    // Match the actual root-installed producer request, independent of WP's
+    // matched rewrite or 404 query vars. The web server must route it to WP.
+    $home_path = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+    $uri = $_SERVER['REQUEST_URI'] ?? '';
+    if ( ! in_array( $home_path, array( null, '', '/' ), true ) || ! is_string( $uri ) ) { return; }
+    $path = wp_parse_url( $uri, PHP_URL_PATH );
+    if ( in_array( $path, array( '/v1/client/me', '/v1/packages' ), true ) ) {
+        $wp->query_vars['rest_route'] = '/syndamorph-gateway' . $path;
+        unset( $wp->query_vars['error'] );
     }
 }, 0 );
 

@@ -47,5 +47,20 @@ jobs:
           for i in $(seq 1 60); do if curl -fsS -o /dev/null http://127.0.0.1:8085/wp-admin/install.php; then break; fi; sleep 2; done
           curl -fsS -o /dev/null -X POST 'http://127.0.0.1:8085/wp-admin/install.php?step=2' --data 'weblog_title=CI&user_name=ciadmin&admin_password=ci-only-test-password&admin_password2=ci-only-test-password&admin_email=ci@example.invalid&blog_public=0&Submit=Install+WordPress'
           docker compose exec -T wordpress php -r 'require "/var/www/html/wp-load.php"; require_once ABSPATH . "wp-admin/includes/plugin.php"; require_once ABSPATH . "wp-admin/includes/misc.php"; require_once ABSPATH . "wp-admin/includes/file.php"; $result = activate_plugin("syndamorph/syndamorph.php"); if (is_wp_error($result)) { exit(1); } $subscriber = wp_insert_user(["user_login"=>"native_subscriber","user_pass"=>"subscriber-local-test-password","role"=>"subscriber"]); if (is_wp_error($subscriber)) { exit(1); } update_option("permalink_structure", "/%postname%/"); flush_rewrite_rules(true);'
+          # Set the same standard front-controller routing a root-installed hosted WordPress requires.
+          # WP CLI boot has no HTTP SCRIPT_FILENAME and may not write .htaccess.
+          docker compose exec -T wordpress sh -c 'cat > /var/www/html/.htaccess' <<'APACHE'
+          # BEGIN WordPress
+          <IfModule mod_rewrite.c>
+          RewriteEngine On
+          RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+          RewriteBase /
+          RewriteRule ^index\.php$ - [L]
+          RewriteCond %{REQUEST_FILENAME} !-f
+          RewriteCond %{REQUEST_FILENAME} !-d
+          RewriteRule . /index.php [L]
+          </IfModule>
+          # END WordPress
+          APACHE
           node tests/native-gateway-http.cjs
           docker compose exec -T wordpress php -r 'require "/var/www/html/wp-load.php"; global $wpdb; $table = syndamorph_gateway_native_table("credentials"); $rows = $wpdb->get_results("SELECT digest, prefix FROM $table", ARRAY_A); if (count($rows) !== 2) { exit(1); } foreach ($rows as $row) { if (!preg_match("/^[a-f0-9]{64}$/D", $row["digest"]) || !preg_match("/^smup_[A-Za-z0-9_-]{7}$/D", $row["prefix"])) { exit(1); } } echo "PASS: only credential digests and short prefixes persisted.\n";'

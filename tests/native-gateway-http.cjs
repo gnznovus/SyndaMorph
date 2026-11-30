@@ -30,8 +30,10 @@ async function login(user, pass) {
     return cookie();
 }
 async function main() {
+    const canonical = await route('/?rest_route=/syndamorph-gateway/v1/client/me');
+    assert.equal(canonical.status, 401, 'Native REST registration: ' + (await canonical.text()).slice(0, 300));
     const anon = await route('/v1/client/me');
-    assert.equal(anon.status, 401, 'Root contract must reach native authentication');
+    assert.equal(anon.status, 401, 'Root contract must reach native authentication: ' + (await anon.text()).slice(0, 300));
     assert.match(anon.headers.get('cache-control') || '', /no-store/);
     assert.equal((await route('/v1/packages', 'smup_' + 'x'.repeat(43))).status, 503, 'Uninitialized registry must fail closed');
 
