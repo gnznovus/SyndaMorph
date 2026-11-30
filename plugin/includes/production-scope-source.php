@@ -679,7 +679,8 @@ function syndamorph_source_review(array $source,string $html,?array $authorizati
 }
 
 function syndamorph_source_issue(array $review,string $owner): array {
-    return array('id'=>'captured-source-fidelity','component'=>$owner,'category'=>'source','scope'=>'section',
+    $category=($review['markup']['passed']??null)===false?'content':'source';
+    return array('id'=>'captured-source-fidelity','component'=>$owner,'category'=>$category,'scope'=>'section',
         'severity'=>'high','critical'=>true,'source'=>'browser','scoreGroup'=>'source|'.$owner,
         'detail'=>'The native section did not pass the required pinned source content and viewport comparisons.');
 }
