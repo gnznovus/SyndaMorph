@@ -268,8 +268,7 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
     try {
         $emit( 'ready', array_merge( $record, array( 'outputType' => $format, 'roles' => array( 'boss', 'designer', 'developer' ) ) ) );
         $result = syndamorph_team_real_run( $brief, true, $emit, $format, $source );
-        $pendingControl=syndamorph_job_control_gate();
-        if(is_wp_error($pendingControl))$result=$pendingControl;
+        $result=syndamorph_team_pending_control($result,$id);
         if ( is_wp_error( $result ) ) {
             if(in_array($result->get_error_code(),array('sm_team_pause','sm_team_stop','sm_team_abort'),true)){
                 $action=str_replace('sm_team_','',$result->get_error_code());
@@ -293,9 +292,22 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
     exit;
 }
 
+/** Keep transport evidence when an operator pause wins at the same operation boundary. */
+function syndamorph_team_pending_control($result,int $id) {
+    $control=syndamorph_job_control_gate();
+    if(!is_wp_error($control))return $result;
+    if($control->get_error_code()==='sm_team_pause'&&is_wp_error($result)&&
+        $result->get_error_code()==='sm_generation_transport'){
+        $failure=syndamorph_team_failure_payload($result,$id);
+        if(syndamorph_validation_recoverable($failure))syndamorph_history_append($id,'job_error',$failure);
+    }
+    return $control;
+}
+
 /* Resume in a fresh PHP request by replaying only previously completed calls. */
 function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $calls,?array $source=null,
-    ?array $validationRecovery=null): void {
+    ?array $resume=null): void {
+    $validationRecovery=$resume['validatorRecovery']??null;
     if(!headers_sent()){
         header('Content-Type: text/event-stream; charset=utf-8');
         header('Cache-Control: no-cache, no-store, no-transform');
@@ -317,11 +329,10 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
         $GLOBALS['syndamorph_resume_suppress']=true;
         $checkpoint=$format==='gutenberg'&&$validationRecovery===null?syndamorph_history_best_candidate($id):null;
         if(is_array($checkpoint))$GLOBALS['syndamorph_resume_baseline']=$checkpoint['candidate']['identity'];
-        $result=is_wp_error($checkpoint)?$checkpoint:($validationRecovery===null?
-            syndamorph_team_real_run($brief,true,$emit,$format,$source):
-            syndamorph_collab_run($brief,true,$emit,true,$source,null,null,$validationRecovery));
-        $pendingControl=syndamorph_job_control_gate();
-        if(is_wp_error($pendingControl))$result=$pendingControl;
+        $result=is_wp_error($checkpoint)?$checkpoint:($format==='gutenberg'?
+            syndamorph_collab_run($brief,true,$emit,true,$source,null,null,$resume):
+            syndamorph_team_real_run($brief,true,$emit,$format,$source));
+        $result=syndamorph_team_pending_control($result,$id);
         unset($GLOBALS['syndamorph_resume_suppress']);
         if(is_wp_error($result)){
             $code=$result->get_error_code();
@@ -332,7 +343,7 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
                 $emit('job_complete',syndamorph_job_control_payload($id,$format,$status,$result->get_error_message()));
             }elseif(str_starts_with($code,'sm_resume_')){
                 $emit('resume_blocked',array('code'=>$code,'message'=>$result->get_error_message()));
-                if($validationRecovery!==null)$emit('job_error',$validationRecovery['validatorRecovery']['failure']);
+                if($validationRecovery!==null)$emit('job_error',$validationRecovery['failure']);
                 else $emit('job_complete',syndamorph_job_control_payload($id,$format,'paused',
                     'Resume is blocked by checkpoint divergence; no earlier paid call was retried.'));
             }else $emit('job_error',syndamorph_team_failure_payload($result,$id));
@@ -361,18 +372,13 @@ add_action( 'rest_api_init', static function (): void {
                 "SELECT id,category,status,context FROM $jobs WHERE id=%d",$id),ARRAY_A);
             if(!$row||$row['category']!=='GEN'||!in_array($row['status'],array('paused','failed'),true))
                 return new WP_Error('sm_resume_state','Only paused jobs and recoverable Validator failures may resume.',array('status'=>409));
-            $validationRecovery=null;
-            if($row['status']==='failed'){
-                $validationRecovery=syndamorph_validation_checkpoint($id);
-                if(is_wp_error($validationRecovery))return $validationRecovery;
-            }
             if(get_transient('syndamorph_ai_real_job_lock'))
                 return new WP_Error('sm_team_busy','Another production job is running.',array('status'=>429));
             $context=json_decode($row['context'],true);
             if(!is_array($context)||!is_string($context['brief']??null)||
                 !in_array($context['outputType']??null,array('html','gutenberg'),true))
                 return new WP_Error('sm_resume_context','Saved production context is invalid.',array('status'=>422));
-            if($validationRecovery===null&&!hash_equals((string)get_option('syndamorph_job_resume_signature_'.$id,''),syndamorph_job_resume_signature()))
+            if($row['status']==='paused'&&!hash_equals((string)get_option('syndamorph_job_resume_signature_'.$id,''),syndamorph_job_resume_signature()))
                 return new WP_Error('sm_resume_version','Production code has changed since pause. Continuation requires manual review.',array('status'=>409));
             if(wp_json_encode($context['settings']??array())!==wp_json_encode(syndamorph_models_settings()))
                 return new WP_Error('sm_resume_settings','Model or budget settings changed since pause.',array('status'=>409));
@@ -396,10 +402,14 @@ add_action( 'rest_api_init', static function (): void {
                 return new WP_Error('sm_resume_context','Saved source evidence is invalid.',array('status'=>422));
             $calls=syndamorph_job_resume_calls($id);
             if(is_wp_error($calls))return $calls;
-            if($validationRecovery!==null){
-                if($context['outputType']!=='gutenberg'||!$calls||
-                    in_array('validation',array_column($calls,'task'),true))
+            $resume=null;
+            $previousFailure=$context['outputType']==='gutenberg'?syndamorph_history_latest($id,'job_error'):null;
+            $receivedValidation=in_array('validation',array_column($calls,'task'),true);
+            if($row['status']==='failed'||(syndamorph_validation_recoverable($previousFailure)&&!$receivedValidation)){
+                if($context['outputType']!=='gutenberg'||!$calls||$receivedValidation)
                     return new WP_Error('sm_resume_validation_state','Validation has already produced a recorded response or its prefix is invalid.',array('status'=>409));
+                $validationRecovery=syndamorph_validation_checkpoint($id);
+                if(is_wp_error($validationRecovery))return $validationRecovery;
                 $failure=$validationRecovery['failure'];
                 $requestId=$failure['transport']['requestId']??null;
                 if(!syndamorph_shared_backend_enabled())
@@ -417,8 +427,12 @@ add_action( 'rest_api_init', static function (): void {
                     if(!isset($plan['attemptMetric'])||$validationRecovery['retained']===null)
                         return new WP_Error('sm_resume_validation_evidence','The completed response has no matching Validator evidence.',array('status'=>409));
                 }
-                $validationRecovery=array('validatorRecovery'=>$validationRecovery+$plan,
+                $resume=array('validatorRecovery'=>$validationRecovery+$plan,
                     'account'=>syndamorph_validation_recovery_account($account,$plan['requestId']??null));
+            }elseif(syndamorph_validation_recoverable($previousFailure)){
+                $account=syndamorph_history_account($id,true);
+                if(!$account['costBounded'])return new WP_Error('sm_resume_validation_budget','Previous attempts could not be bounded.',array('status'=>409));
+                $resume=array('account'=>syndamorph_validation_recovery_account($account));
             }
             // DB compare-and-swap claims this job exactly once, even if
             // two administrators submit Resume concurrently.
@@ -428,7 +442,7 @@ add_action( 'rest_api_init', static function (): void {
                 'The job was already claimed for continuation.',array('status'=>409));
             set_transient('syndamorph_ai_real_job_lock',1,20*MINUTE_IN_SECONDS);
             update_option('syndamorph_job_control_'.$id,'running',false);
-            syndamorph_team_sse_resume($id,$context['brief'],$context['outputType'],$calls,$source,$validationRecovery);
+            syndamorph_team_sse_resume($id,$context['brief'],$context['outputType'],$calls,$source,$resume);
         },
     ));
     register_rest_route( 'syndamorph/v1', '/ai/team-stream', array(

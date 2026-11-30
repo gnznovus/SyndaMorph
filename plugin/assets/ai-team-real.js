@@ -575,6 +575,24 @@
         clearMessages();
         completed = 0; completedRoles.clear();
     });
+    async function resumeSavedJob(id) {
+        const base=cfg.url.split('/ai/team-stream')[0];
+        const resume=async confirmUnknown=>readEvents(await fetch(base+'/history/'+encodeURIComponent(id)+'/resume',{
+            method:'POST',credentials:'same-origin',
+            headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,'Accept':'text/event-stream'},
+            body:JSON.stringify({confirmUnknown}),
+        }));
+        try { await resume(false); }
+        catch(error) {
+            if (error.code!=='sm_validation_confirmation') throw error;
+            if (!window.confirm(error.message)) {
+                text(operation,'Validator recovery cancelled');
+                return false;
+            }
+            await resume(true);
+        }
+        return true;
+    }
     // History uses the exact same event consumer and output renderer as live jobs.
     window.SyndaMorphProductionReplay = Object.freeze({
         busy: () => running || replaying,
@@ -584,19 +602,8 @@
             run.disabled=true;
             if (reset) reset.disabled=true;
             text(operation,'Checking the saved Validator request');
-            const base=cfg.url.split('/ai/team-stream')[0];
-            const resume=async confirmUnknown=>readEvents(await fetch(base+'/history/'+encodeURIComponent(record.id)+'/resume',{
-                method:'POST',credentials:'same-origin',
-                headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,'Accept':'text/event-stream'},
-                body:JSON.stringify({confirmUnknown}),
-            }));
-            try {
-                try { await resume(false); }
-                catch(error) {
-                    if (error.code!=='sm_validation_confirmation') throw error;
-                    if (window.confirm(error.message)) await resume(true);
-                }
-            } catch(error) { text(notice,error.message); }
+            try { await resumeSavedJob(record.id); }
+            catch(error) { text(notice,error.message); }
             finally { running=false;run.disabled=false;if(reset)reset.disabled=false;setControls(false); }
         },
         async replay(record, animated = false) {
@@ -681,17 +688,13 @@
         running=true;paused=false;setControls(false);
         text(operation,'Connecting checkpoint continuation');
         try{
-            const base=cfg.url.split('/ai/team-stream')[0];
-            const response=await fetch(base+'/history/'+encodeURIComponent(currentIdentity.id)+'/resume',{
-                method:'POST',credentials:'same-origin',
-                headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,'Accept':'text/event-stream'},
-                body:'{}',
-            });
-            await readEvents(response);
+            if(!await resumeSavedJob(currentIdentity.id))paused=true;
         }catch(error){
-            paused=true;
-            text(notice,error.message);
-            setFeed('Resume blocked · checkpoint remains paused','error');
+            if(!error.reported){
+                paused=true;
+                text(notice,error.message);
+                setFeed('Resume blocked · checkpoint remains paused','error');
+            }
         }finally{running=false;setControls(false);}
     });
     stopControl?.addEventListener('click',()=>requestControl('stop'));

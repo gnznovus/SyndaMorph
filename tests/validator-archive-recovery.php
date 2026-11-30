@@ -49,6 +49,89 @@ function validator_audit_resume(array $fixture,array $calls,array $recovery,floa
     }
 }
 
+function validator_paused_archive_route(array $fixture,array $failure): void {
+    if(!function_exists('rest_do_request'))return;
+    global $wpdb;
+    $operator=get_users(array('role'=>'administrator','number'=>1,'fields'=>'ID'));
+    boss_audit_assert(count($operator)===1,'The offline WordPress archive audit needs its test administrator.');
+    $currentUser=get_current_user_id();
+    wp_set_current_user((int)$operator[0]);
+    $settings=syndamorph_models_settings()+array('pricingSource'=>'shared-backend-reference');
+    $record=boss_audit_ok(syndamorph_history_create('GEN','Offline Validator pause fixture',array(
+        'brief'=>$fixture['brief'],'outputType'=>'gutenberg','settings'=>$settings,
+    )));
+    $id=$record['id'];
+    $local='https://127.0.0.1:1';
+    $envelope=boss_audit_ok(syndamorph_internal_request('renderer','GET','/healthz',array('timeout'=>5)));
+    $enabled=static fn()=> '1';
+    $loopback=static fn()=> $local;
+    $fakeKey=static fn()=>syndamorph_ai_encrypt('offline-validator-transport-fixture-key');
+    $intercept=static function($pre,array $args,string $url)use($local,$envelope,$settings){
+        if($url===$local.'/api/capabilities/renderer/healthz')return $envelope;
+        if($url===$local.'/api/capabilities/ai/settings')return array(
+            'response'=>array('code'=>200),'body'=>wp_json_encode(array(
+                'provider'=>'anthropic','selectedModel'=>$settings['model'],'configured'=>true,'enabled'=>true,
+                'maxJobBudgetUsd'=>$settings['maxJobUsd'],
+                'pricing'=>array('input'=>$settings['inputPrice'],'output'=>$settings['outputPrice']),
+            )),
+        );
+        return new WP_Error('sm_offline_only','The pause fixture permits read-only renderer and model settings.');
+    };
+    add_filter('pre_option_syndamorph_shared_backend_enabled',$enabled);
+    add_filter('pre_option_syndamorph_shared_backend_url',$loopback);
+    add_filter('pre_option_syndamorph_shared_backend_key',$fakeKey);
+    add_filter('pre_http_request',$intercept,1,3);
+    try{
+        $config=boss_audit_ok(syndamorph_shared_backend_config());
+        boss_audit_assert($config['origin']===$local,'The pause regression requires a local-only shared backend.');
+        $ready=boss_audit_ok(syndamorph_inspection_ready(boss_audit_ok(syndamorph_collab_viewports($fixture['brief']))));
+        syndamorph_history_append($id,'renderer_ready',array('build'=>$ready['build']));
+        foreach($fixture['events'] as $event){
+            if(in_array($event['type'],array('job_error','renderer_ready'),true))continue;
+            syndamorph_history_append($id,$event['type'],$event['data']);
+        }
+        update_option('syndamorph_job_control_'.$id,'pause',false);
+        $GLOBALS['syndamorph_active_job_id']=$id;
+        try{
+            $transport=new WP_Error($failure['code'],$failure['message'],array(
+                'stage'=>'generation','role'=>'validator','task'=>'validation',
+            ));
+            $control=syndamorph_team_pending_control($transport,$id);
+            boss_audit_assert($control->get_error_code()==='sm_team_pause'&&
+                syndamorph_validation_recoverable(syndamorph_history_latest($id,'job_error')),
+                'Pausing during Validator failure discarded the recoverable transport evidence.');
+        }finally{unset($GLOBALS['syndamorph_active_job_id']);}
+        $pause=syndamorph_job_control_payload($id,'gutenberg','paused','Paused in the fixture.');
+        boss_audit_assert($pause['estimatedCostUsd']===0.009666&&abs($pause['unmeteredReserveUsd']-0.067015)<0.0000001,
+            'Pause conflated earlier estimated spend and the still-unmetered Validator reservation.');
+        update_option('syndamorph_job_resume_signature_'.$id,syndamorph_job_resume_signature(),false);
+        syndamorph_history_append($id,'job_complete',$pause);
+        $request=new WP_REST_Request('POST','/syndamorph/v1/history/'.$id.'/resume');
+        $request->set_header('Content-Type','application/json');
+        $request->set_body('{"confirmUnknown":false}');
+        $awaitingResponse=true;
+        register_shutdown_function(static function()use(&$awaitingResponse):void{
+            if($awaitingResponse){file_put_contents('php://stderr',"Paused Validator bypassed the confirmation response.\n");exit(1);}
+        });
+        try{$response=rest_do_request($request);}finally{$awaitingResponse=false;}
+        boss_audit_assert($response->get_status()===409&&$response->get_data()['code']==='sm_validation_confirmation'&&
+            syndamorph_history_latest($id,'validation_retry')===null,
+            'Paused Validator did not require explicit confirmation on the actual resume route: '.wp_json_encode($response->get_data()));
+    }finally{
+        remove_filter('pre_option_syndamorph_shared_backend_enabled',$enabled);
+        remove_filter('pre_option_syndamorph_shared_backend_url',$loopback);
+        remove_filter('pre_option_syndamorph_shared_backend_key',$fakeKey);
+        remove_filter('pre_http_request',$intercept,1);
+        delete_option('syndamorph_job_control_'.$id);
+        delete_option('syndamorph_job_resume_signature_'.$id);
+        list($jobs,$events)=syndamorph_history_tables();
+        $wpdb->delete($events,array('job_id'=>$id));
+        $wpdb->delete($jobs,array('id'=>$id));
+        wp_set_current_user($currentUser);
+    }
+    echo "PASS: paused Validator REST resume preserved the transport guard and separate reservation\n";
+}
+
 function validator_archive_recovery(string $directory): void {
     $fixture=json_decode(file_get_contents($directory.'/gen-000005-validator-recovery.json'),true,64,JSON_THROW_ON_ERROR);
     boss_audit_assert($fixture['sourceSha256']==='06d76e58bba73312e83cfc84fabc935cdc52d8ee6339a7824827d240bf487751',
@@ -58,6 +141,7 @@ function validator_archive_recovery(string $directory): void {
     $checkpoint=boss_audit_ok(syndamorph_validation_archive($rows));
     $calls=boss_audit_ok(syndamorph_job_resume_call_records($rows));
     $failure=$checkpoint['failure'];
+    validator_paused_archive_route($fixture,$failure);
     boss_audit_assert(array_column($calls,'task')===array('boss','designer','final_approval','developer')&&
         $failure['estimatedCostUsd']===0.009666&&$failure['unmeteredReserveUsd']===0.067015&&
         $failure['completedCalls']===4&&$failure['attemptedCalls']===5&&!$failure['meteringComplete'],

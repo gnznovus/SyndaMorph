@@ -374,15 +374,13 @@ function syndamorph_history_best_candidate(int $id) {
 /** Persist the last valid native artifact with operator termination, not only its transient ID. */
 function syndamorph_job_control_payload(int $id,string $format,string $status,string $message): array {
     $settings=syndamorph_models_settings();
-    $usage=array('inputTokens'=>0,'outputTokens'=>0,'cacheReadTokens'=>0,'cacheWriteTokens'=>0);
-    $metrics=array();$cost=0.0;$outputs=array();$artifact=null;
-    $calls=syndamorph_job_resume_calls($id);
-    if(is_array($calls))foreach($calls as $call){
-        $metric=(array)($call['metric']??array());
-        foreach($usage as $key=>$_)$usage[$key]+=(int)($metric[$key]??0);
-        $metrics[]=$metric;$cost+=(float)($metric['estimatedCostUsd']??0);
-        if($call['role']==='developer'&&$call['task']==='developer'&&$format==='html')
-            $outputs['developer']=$call['text'];
+    $account=syndamorph_history_account($id,true);
+    $outputs=array();$artifact=null;
+    if($format==='html'){
+        $calls=syndamorph_job_resume_calls($id);
+        if(is_array($calls))foreach($calls as $call){
+            if($call['role']==='developer'&&$call['task']==='developer')$outputs['developer']=$call['text'];
+        }
     }
     $referenceHtml=null;$quality=null;
     if($format==='gutenberg'){
@@ -419,8 +417,10 @@ function syndamorph_job_control_payload(int $id,string $format,string $status,st
         'artifact'=>$artifact,'referenceHtml'=>$referenceHtml,'outputs'=>$outputs,'checks'=>$artifact['checks']??array(),
         'quality'=>$quality,
         'stageStatus'=>array('browserQa'=>'pending','wordpressEditor'=>'pending'),
-        'usage'=>$usage,'agentMetrics'=>$metrics,
-        'estimatedCostUsd'=>round($cost,6),'elapsedMs'=>0,'published'=>false,
+        'usage'=>$account['usage'],'agentMetrics'=>$account['metrics'],
+        'estimatedCostUsd'=>$account['estimatedCostUsd'],'unmeteredReserveUsd'=>$account['unmeteredReserveUsd'],
+        'meteringComplete'=>$account['meteringComplete'],'completedCalls'=>$account['completedCalls'],
+        'attemptedCalls'=>$account['attemptedCalls'],'elapsedMs'=>0,'published'=>false,
         'resumeAvailable'=>$status==='paused');
 }
 function syndamorph_job_control_gate() {

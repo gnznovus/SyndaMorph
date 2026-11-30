@@ -594,9 +594,10 @@ expect(!str_contains($ui,'<div class="sm-stats" aria-label="Production overview"
     && str_contains($ui,'id="syndamorph-team-stop"')
     && str_contains($ui,'id="syndamorph-team-abort"'),
     'Production controls must replace summary cards inside the existing feed');
-expect(str_contains($client,"/history/'+encodeURIComponent(currentIdentity.id)+'/resume")
-    && str_contains($client,"/history/'+encodeURIComponent(currentIdentity.id)+'/control"),
-    'Client must use authenticated production-control and continuation endpoints');
+expect(str_contains($client,"/history/'+encodeURIComponent(id)+'/resume")
+    && str_contains($client,"/history/'+encodeURIComponent(currentIdentity.id)+'/control")
+    && str_contains($client,'resumeSavedJob(currentIdentity.id)') && str_contains($client,'resumeSavedJob(record.id)'),
+    'Client must use the same authenticated continuation endpoint for History and paused jobs');
 
 $archive = file_get_contents(dirname(__DIR__) . '/plugin/includes/production-history.php');
 expect(str_contains($archive, 'UNIQUE KEY category_sequence') && str_contains($archive, 'ORDER BY id ASC'), 'Job identity or event ordering missing');

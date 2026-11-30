@@ -88,8 +88,10 @@
         }
         detail.append(actions);
         const context=record.context||{};
-        const lastFailure=[...(record.events||[])].reverse().find(event=>event.type==='job_error')?.data;
-        if(record.status==='failed' && context.outputType==='gutenberg' && !context.scope &&
+        const events=record.events||[];
+        const lastFailure=[...events].reverse().find(event=>event.type==='job_error')?.data;
+        const receivedValidation=events.some(event=>['agent_complete','agent_reconciled'].includes(event.type)&&event.data?.task==='validation');
+        if(record.status==='failed' && context.outputType==='gutenberg' && !context.scope && !receivedValidation &&
             lastFailure?.code==='sm_generation_transport' && lastFailure.role==='validator' && lastFailure.task==='validation'){
             actions.prepend(button('Resume Validator',async()=>{
                 if(!clearDetail())return;
@@ -123,7 +125,7 @@
                 });detail.append(b);
             }
         }
-        const events=record.events||[], outputs=new Map();
+        const outputs=new Map();
         const inspectionRecord=[...events].reverse().find(event=>
             (event.type==='job_error'||event.type==='job_complete')&&event.data?.referenceCheckpoint);
         if(inspectionRecord) {
