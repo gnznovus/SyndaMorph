@@ -2,9 +2,9 @@
 
 **From design to editable.**
 
-## v0.12.74 integration candidate
+## v0.12.74 integration release
 
-The review branch joins the shared AI backend, Orchestrator and Validator recovery with the Native Gateway and Client Access Manager from v0.12.73. The public updater continues to use the published v0.12.73 release. See the [integration and verification record](docs/v0.12.74-integration.md).
+The review branch joins the shared AI backend, Orchestrator and Validator recovery with the Native Gateway and Client Access Manager from v0.12.73. The public updater tracks [the latest published release](https://github.com/gnznovus/SyndaMorph/releases/latest). See the [integration and verification record](docs/v0.12.74-integration.md).
 
 ## November 25 project checkpoint
 

@@ -6,7 +6,7 @@ version entry as the GitHub Release notes.
 
 This changelog describes implemented work, not acceptance or production readiness.
 
-## [0.12.74] - Unreleased
+## [0.12.74] - 2026-11-30
 
 ### Added
 
@@ -18,6 +18,11 @@ This changelog describes implemented work, not acceptance or production readines
 
 - Preserve bound handoffs and explicit Boss decision authority across collaboration, surgical repair, and Validator disputes.
 - Resume a failed initial Validator from the archived Designer reference and exact compiled Gutenberg artifact. Retain prior usage and unknown reservations separately and check the shared request outcome where the backend supports it.
+
+### Verified
+
+- Playground authenticated to the shared backend and verified framed Protocol v2 Chromium rendering using the installed 0.12.74 build. The connection reported Claude Haiku 5.5 and a $1.00 per-job budget. Verification used zero paid inference calls.
+- All four integration workflows passed. Capture on Playground still needs endpoint and credential configuration.
 
 ## [0.12.73] - 2026-11-30
 

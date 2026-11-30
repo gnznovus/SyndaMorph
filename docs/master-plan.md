@@ -15,7 +15,7 @@
 **November 25 hardening checkpoint:** [GEN-000019 through GEN-000021 findings, tests, and GEN-000022 gate](adaptive-surgery-hardening.md).
 
 **Adaptive Surgery v2 checkpoint:** [`54a1833`](https://github.com/gnznovus/SyndaMorph/commit/54a1833354081a04421138b6e993b2c347ccdc1e)  
-**Latest published producer release:** `v0.12.73`. Protect `main`, tags, release ZIPs and updater workflows unless explicitly authorized.
+**Producer releases** are listed in [GitHub Releases](https://github.com/gnznovus/SyndaMorph/releases). Protect `main`, tags, release ZIPs and updater workflows unless explicitly authorized.
 
 > **Status key:** DONE = implemented with specified evidence; VALIDATION NEEDED = implemented but representative live production performance unproven; PLANNED = agreed future work; RESEARCH = option not yet accepted. Historical POC docs are evidence of earlier stages, not always the current operational contract.
 

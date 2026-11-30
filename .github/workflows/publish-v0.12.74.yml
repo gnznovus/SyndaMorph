@@ -1,0 +1,79 @@
+name: Publish authorized SyndaMorph v0.12.74
+
+on:
+  push:
+    branches: [integration/v0.12.74]
+    paths:
+      - '.github/workflows/publish-v0.12.74.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-syndamorph-v0.12.74
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'gnznovus/SyndaMorph' && github.ref == 'refs/heads/integration/v0.12.74'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      RELEASE_TAG: v0.12.74
+      REVIEWED_SHA: f794d3d122950549ec3890b7c4910619acd43302
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify reviewed source and CI gates
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$REVIEWED_SHA"
+          diff <(git diff --name-only "$REVIEWED_SHA" HEAD | sort) <(printf '%s\n' \
+            .github/workflows/publish-v0.12.74.yml README.md docs/master-plan.md \
+            docs/v0.12.74-integration.md plugin/CHANGELOG.md | sort)
+          gh api "repos/$GH_REPO/actions/runs?head_sha=$REVIEWED_SHA&per_page=100" | jq -e '
+            .workflow_runs as $runs |
+            ["MVP autonomous pipeline checks","Native Gateway connectivity checks",
+             "Shared backend Playground integration","Native Updater and Release Package Checks"] |
+            all(.[]; . as $name | any($runs[]; .name == $name and
+              .head_branch == "integration/v0.12.74" and .event == "push" and .conclusion == "success"))
+          '
+      - name: Build and verify release artifacts
+        run: |
+          set -euo pipefail
+          php tests/updater-test.php
+          php tests/shared-backend-bridge-test.php
+          php tests/shared-backend-ui-test.php
+          python3 -m unittest discover -s tests -p 'test_release_plugin.py' -v
+          python3 scripts/release_plugin.py --tag "$RELEASE_TAG" --output release-build --require-release-date
+          (cd release-build && sha256sum --check syndamorph.zip.sha256)
+      - name: Verify the draft and publish it as latest
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.12.73
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -es --arg tag "$RELEASE_TAG" 'length > 0 and all(.[]; type == "array") and all(.[][]; .tag_name != $tag)'
+          test -z "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "SyndaMorph $RELEASE_TAG"
+          git push origin "refs/tags/$RELEASE_TAG"
+          test "$(git ls-remote origin "refs/tags/$RELEASE_TAG^{}" | cut -f1)" = "$GITHUB_SHA"
+          gh release create "$RELEASE_TAG" release-build/syndamorph.zip release-build/syndamorph.zip.sha256 \
+            --verify-tag --draft --title "SyndaMorph $RELEASE_TAG" --notes-file release-build/release-notes.md
+          gh release download "$RELEASE_TAG" --dir verified-assets --pattern syndamorph.zip --pattern syndamorph.zip.sha256
+          cmp release-build/syndamorph.zip.sha256 verified-assets/syndamorph.zip.sha256
+          (cd verified-assets && sha256sum --check syndamorph.zip.sha256)
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$RELEASE_TAG" '
+            .tag_name == $tag and .draft == false and .prerelease == false and
+            ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort) ==
+            ["syndamorph.zip","syndamorph.zip.sha256"]
+          '
