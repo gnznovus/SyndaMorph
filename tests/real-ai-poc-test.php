@@ -1086,6 +1086,13 @@ expect(($interrupted['decision']??null)==='escalated'&&$interrupted['reason']===
     end($interruptedEvents)['binding']['artifactSha256']===hash('sha256',$interruptedReference),
     'An interrupted authorized inspection lost its checkpoint or reran the model.');
 unset($GLOBALS['inspection_failures']);
+$inspectionHandle=$interrupted['referenceCheckpoint']??'';
+$inspectionDraft=get_transient('sm_inspection_'.$inspectionHandle);
+expect(($inspectionDraft['sha256']??null)===$interruptedBinding['artifactSha256'],
+    'The interrupted verification receipt did not save the exact artifact for offline reinspection.');
+$rechecked=syndamorph_inspection_recheck($inspectionHandle);
+expect(is_array($rechecked)&&$rechecked['aiCalls']===0&&$rechecked['widths']===array(375),
+    'A saved dispute inspection could not be retried independently of the original model calls.');
 
 foreach(array('developer','validator') as $challenger){
     $GLOBALS['downstream_challenge_test']=$challenger;

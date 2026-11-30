@@ -291,7 +291,9 @@
         const role = roles.includes(data.role) ? data.role : '';
         const generated = data.generationCompleted === true;
         const message = data.message || 'Production failed without a recorded explanation.';
-        const label = ({compilation:'Native block compilation',generation:'Model generation',budget:'Budget guard',context:'Context preparation',output_limit:'Output size validation',output_safety:'Output safety validation',preflight:'Production preflight',system:'Production system',connection:'Connection / stream'})[stage] || 'Unclassified failure';
+        const failureLabel={budget:'Budget guard',message_integrity:'Handoff integrity',
+            artifact_integrity:'Artifact integrity',infrastructure:'Model or browser transport'}[data.failureKind];
+        const label = failureLabel || ({compilation:'Native block compilation',generation:'Model generation',budget:'Budget guard',context:'Context preparation',output_limit:'Output size validation',output_safety:'Output safety validation',preflight:'Production preflight',system:'Production system',connection:'Connection / stream'})[stage] || 'Unclassified failure';
         const item = document.createElement('li');
         item.className = 'sm-team-step sm-team-failure';
         item.setAttribute('role','alert');

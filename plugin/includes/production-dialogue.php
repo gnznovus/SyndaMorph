@@ -77,11 +77,12 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
         $verified=syndamorph_production_tool_request('boss',$result['toolRequest'],$artifacts,$emit);
         if(is_wp_error($verified)){
             if(!str_starts_with($verified->get_error_code(),'sm_inspect_'))return $verified;
-            syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$binding,
-                array('challengeId'=>$message['id'],'status'=>'verification_interrupted',
-                    'inspection'=>syndamorph_inspection_diagnostic($verified)),$emit);
-            return array('decision'=>'escalated','reason'=>'verification_interrupted','challengeId'=>$message['id'],
-                'stage'=>$stage,'inspection'=>syndamorph_inspection_diagnostic($verified));
+            $diagnostic=syndamorph_inspection_diagnostic($verified);
+            $saved=syndamorph_inspection_checkpoint($verified,$artifacts[$result['toolRequest']['target']],$artifacts['viewports']);
+            $receipt=array('challengeId'=>$message['id'],'status'=>'verification_interrupted','inspection'=>$diagnostic)+
+                array_intersect_key((array)$saved->get_error_data(),array('referenceCheckpoint'=>true));
+            syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$binding,$receipt,$emit);
+            return array('decision'=>'escalated','reason'=>'verification_interrupted','stage'=>$stage)+$receipt;
         }
         $context['additionalEvidence']=$verified;
         $context['verificationBinding']=syndamorph_dialogue_evidence($binding,array($evidence,$verified['evidence']));

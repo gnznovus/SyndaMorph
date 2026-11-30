@@ -844,10 +844,10 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             array('reason'=>$reason,'resolution'=>$resolution),$on_event);
         return array('outputType'=>'gutenberg','provider'=>$provider,'model'=>$model,'status'=>'needs_review',
             'referenceHtml'=>$reference,'artifact'=>null,'outputs'=>$outputs,'handoffs'=>$handoffs,
-            'requirementLedger'=>$ledger,'agentMetrics'=>$metrics,'usage'=>$usage,'budgetUsd'=>$max,
+            'referenceCheckpoint'=>$resolution['referenceCheckpoint']??null,'requirementLedger'=>$ledger,'agentMetrics'=>$metrics,'usage'=>$usage,'budgetUsd'=>$max,
             'estimatedCostUsd'=>round(syndamorph_collab_cost($usage,$in,$out),6),
             'quality'=>array('terminationReason'=>$reason,'escalation'=>$resolution,'reviewPending'=>true,
-                'nativeEditorVerified'=>false),
+                'inspection'=>$resolution['inspection']??null,'nativeEditorVerified'=>false),
             'stageStatus'=>array('design'=>'needs_review','compilation'=>'pending','browserQa'=>'pending','wordpressEditor'=>'pending'));
     };
 
@@ -2285,7 +2285,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $cost=round(syndamorph_collab_cost($usage,$in,$out),6);
     return array('provider'=>$provider,'model'=>$model,'standardsVersion'=>syndamorph_production_standards()['version'],
         'outputType'=>'gutenberg','artifact'=>$artifact,'referenceHtml'=>$reference,'status'=>$status,
-        'referenceCheckpoint'=>$inspectionCheckpoint,'sourceQuality'=>$sourceQuality,'requirementLedger'=>$ledger,
+        'referenceCheckpoint'=>$reviewHold['referenceCheckpoint']??$inspectionCheckpoint,'sourceQuality'=>$sourceQuality,
+        'requirementLedger'=>$ledger,
         'events'=>$events,'outputs'=>$outputs,'checks'=>$artifact['checks'],
         'usage'=>$usage,'agentMetrics'=>$metrics,'estimatedCostUsd'=>$cost,'pricingSource'=>$settings['pricingSource']??'unknown',
         'elapsedMs'=>(int)((microtime(true)-$started)*1000),'budgetUsd'=>$max,'budgetIsEstimate'=>true,
@@ -2297,8 +2298,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'hostAccessibility'=>$hostNative['status']??'not_applicable',
             'blockerIds'=>array_values(array_unique(array_merge(array_column($best['issues'],'id'),
                 array_column($sourceQuality['issues']??array(),'id'),array_column($functional['blockers']??array(),'id'),$ledger['unresolved'])))),
-        'quality'=>array('escalation'=>$escalation,'inspection'=>$inspectionPending,'capabilityNotes'=>$capabilityNotes,
-            'independentObservations'=>$best['observations'],'issueRegistry'=>array_values($registry),'score'=>$best['score'],
+        'quality'=>array('escalation'=>$escalation,'inspection'=>$reviewHold['inspection']??$inspectionPending,
+            'capabilityNotes'=>$capabilityNotes,'independentObservations'=>$best['observations'],'issueRegistry'=>array_values($registry),'score'=>$best['score'],
             'bestCandidate'=>$best['identity'],'reviewPending'=>isset($reviewHold),'scoringVersion'=>3,'viewportWidths'=>$viewports,'issues'=>$best['issues'],'revisions'=>$revisions,
             'repairSummary'=>syndamorph_repair_summary($revisions,$metrics,$in,$out),'terminationReason'=>$terminationReason,'evidence'=>array(
             'reference'=>$evidenceSummary($inspectReference),'native'=>$evidenceSummary($best['evidence'],true)),
