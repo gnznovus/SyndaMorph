@@ -1,6 +1,6 @@
 # SyndaMorph — Master Plan & Progress Tracker
 
-**Updated:** 2026-11-24 (Asia/Bangkok)  
+**Updated:** 2026-11-30 (Asia/Bangkok)  
 **Repository:** https://github.com/gnznovus/SyndaMorph  
 **Experimental branch:** `feat/secure-gateway-leasing-v1`  
 **GEN-000025 progression:** [Best candidate baseline and outcome-aware repairs](adaptive-surgery-hardening.md#gen-000025-and-the-verified-best-candidate).
@@ -56,7 +56,7 @@ Original team architecture includes a **temporary freelance worker** option for 
 | GEN-000019 through GEN-000021 hardening | **DETERMINISTICALLY VERIFIED** | Scoped hybrid surgery, immutable handoffs, compiler rollback, native mappings, literal-copy QA and conservative metering. [Handoff and remaining limits](adaptive-surgery-hardening.md). |
 | Best Candidate Baseline and progressive repair eligibility | **DETERMINISTICALLY VERIFIED** | GEN-000025 replay, atomic promotion, rollback and duplicate detection. [Evidence](adaptive-surgery-hardening.md#gen-000025-and-the-verified-best-candidate). |
 | Surgery v2 with live AI across representative pages | **VALIDATION NEEDED — NEXT** | Deterministic benchmark success does not quantify live repair success or savings. |
-| Secure Gateway/client-key package leasing | **PARTIAL / EXPERIMENTAL** | Branch implementation and dedicated contract; not assumed production-accepted. |
+| Secure Gateway/client-key package leasing | **PARTIAL / EXPERIMENTAL** | Native WordPress client identity, revocable keys and lease metadata implemented; live Playground connectivity remains an acceptance gate. Native artifact publication/download and design-update automation deferred. |
 | AI Knowledge, full source+visual Boss discovery, custom block factory | **PLANNED** | Not part of Surgery v2 implementation. |
 | Campaigns, asynchronous agent queues and steering | **PLANNED** | Architecture agreed, not implemented. |
 | Full BKKGO conversion | **FUTURE ACCEPTANCE** | Site-wide end-to-end validation not yet performed. |
@@ -185,3 +185,7 @@ This order describes dependencies, **not promised release dates**. Do not expand
 - **Canonical source:** Update **this file in place** when a milestone changes; other documents link here and preserve historical POC procedures.
 - Record date, exact version/commit, tests/CI, actual limitations and acceptance class whenever moving a milestone.
 - **Next action:** obtain explicit approval for a follow-up Haiku 5.5 run after rebuilding the feature branch renderer and reviewing the GEN-000025 findings. AI Knowledge remains planned.
+
+### 2026-11-30 — Native Gateway connectivity redesign
+
+SyndaMorph is the producer and distribution endpoint; Unpacker is a one-way consumer using a unique, revocable client key. Native WordPress REST routes and registry replace the separate Node Gateway for hosted connectivity. Explicit legacy mode remains for archived test/deployment compatibility. Phase 1 preserves the released Unpacker root API contract and client/lease metadata; next acceptance is real Playground authentication. Review the existing portable exporter only after connectivity passes. No design-update listener or automatic application in this phase. See [Gateway contract](secure-gateway-leasing-v1.md).

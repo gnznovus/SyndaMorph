@@ -101,3 +101,5 @@
 @media (max-width: 1100px) {
     #syndamorph-gateway-admin .sm-gateway-workspace { grid-template-columns: 1fr; }
 }
+
+#syndamorph-gateway-admin .sm-gateway-native-status { margin-bottom: 20px; }

@@ -393,3 +393,7 @@ The team now uses shared versioned skills, techniques and nine default criteria,
 ## AI-first architecture decision
 
 AI Production is the primary development and workspace path. Deterministic Source Import is retained as an explicit, collapsed fallback, not removed. The Native Gutenberg workflow compiles an editable block plan against its approved HTML reference. [Current verification and limits](docs/adaptive-surgery-hardening.md). Retain capture, extraction, asset management, history, previews and save endpoints. Benchmark AI-native Gutenberg against the fallback on Fidelity > Editable > Reusable before considering retirement. No changes to the stable release.
+
+### Native Gateway connectivity (experimental branch)
+
+On hosted HTTPS WordPress, open **SyndaMorph → Client Access Manager**, register a client, issue a one-time client API key, and connect Unpacker 0.1.6 using the producer origin. Native connectivity requires no separate Gateway process or administrator token. The current phase supports client authentication and lease metadata only; native artifact publication/delivery remains gated pending exporter review. See [Gateway contract](docs/secure-gateway-leasing-v1.md#native-gateway--phase-1).

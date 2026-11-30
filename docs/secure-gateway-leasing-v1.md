@@ -1,9 +1,25 @@
-# Secure Gateway leasing V1 — isolated backend MVP
+# Secure Gateway leasing V1 — native WordPress connectivity
+
+> **2026-11-30 — connectivity redesign:** The default Gateway now lives inside the SyndaMorph producer plugin. No separate Node service, Docker deployment, administrator token, or Gateway wp-config values are required for the hosted WordPress deployment. The following original Node design is retained as an explicitly selected legacy compatibility/testing reference, not the default deployment.
+
+## Native Gateway — phase 1
+
+1. Install the patched SyndaMorph producer on the HTTPS WordPress site (target: `https://playground.syndacast.com`). Open **SyndaMorph → Client Access Manager**. The administrator-only page initializes the native WordPress database registry on first visit (including upgrades).
+2. Register a client and issue a unique `smup_` client credential. The complete randomly generated 256-bit token is shown once; only its SHA-256 digest and a short prefix are stored. Revoke compromised keys or suspend clients in the same manager.
+3. In Unpacker 0.1.6, enter the producer site's HTTPS origin and the client key. Existing `GET /v1/client/me` and `GET /v1/packages` contracts are preserved via exact WordPress REST aliases. The canonical REST routes are `/wp-json/syndamorph-gateway/v1/client/me` and `/wp-json/syndamorph-gateway/v1/packages`.
+4. The root aliases require normal WordPress front-controller routing / pretty permalinks, a root-installed WordPress site, and forwarding of the Authorization header to PHP. Production uses HTTPS; local loopback fixtures alone can use HTTP. Exclude these API paths from page/CDN caches.
+5. Package and lease metadata can be created and managed in the existing Client Access Manager. Listing is scoped to the authenticated customer and active, unexpired leases. **No versions are published in native phase 1.** The native publication control is disabled and publication requests fail closed. Native download grants/artifact storage are deferred until the existing exporter and package validation contract have been reviewed. No native package delivery, update listener, or installed-content migration is claimed.
+
+Native tables use the site's WordPress table prefix. No legacy Node registry, keys, or ZIP artifacts are silently imported; reissue native client credentials for this connectivity test. Existing installations and locally installed designs are unaffected. WordPress capabilities and nonce checks protect admin mutations; public client endpoints use bearer authentication, not WordPress accounts. Gateway administrator tokens are not used in native mode.
+
+The native HTTP acceptance workflow tests actual WordPress/MariaDB without starting a Node Gateway. The separate legacy fixtures remain available with explicit `SYNDAMORPH_GATEWAY_MODE=legacy` (constant or environment setting). Local Compose retains legacy mode for archived integration regressions; it is not required on Playground.
+
+## Archived legacy Node Gateway contract
 
 
 > **Current project status (2026-11-24):** This document remains the **specific experimental Gateway leasing V1 contract**. See [Master Plan](master-plan.md) for broader production architecture and roadmap. The [Surgery v2 milestone](https://github.com/gnznovus/SyndaMorph/commit/54a1833354081a04421138b6e993b2c347ccdc1e) does **not** constitute end-to-end acceptance of Gateway → package → WordPress Unpacker delivery. Planned Production Campaigns may produce multiple approved section artifacts, but their overall budget, package ownership and lease authorization must be enforced independently. **Already installed content must continue to function after lease expiry/revocation.**
 
-This service belongs to **SyndaMorph**, not the SyndaMorph Unpacker plugin. It is an independent Node HTTP server in `backend/gateway/`. It does not modify the current AI Production Team, WordPress plugin, or publishing pipeline.
+The legacy service belongs to **SyndaMorph**, not the SyndaMorph Unpacker plugin. It is an independent Node HTTP server in `backend/gateway/`. It does not modify the current AI Production Team, WordPress plugin, or publishing pipeline.
 
 ## Agreed access model
 
@@ -126,9 +142,10 @@ npm test --prefix backend
 
 The existing SyndaMorph WordPress plugin now includes **Tools → SyndaMorph → Client Access Manager**. Only users with `manage_options` can open the page or send management requests.
 
-Configure **server-side** in WordPress `wp-config.php`:
+For **explicit legacy mode only**, configure server-side in WordPress `wp-config.php`:
 
 ```php
+define( 'SYNDAMORPH_GATEWAY_MODE', 'legacy' );
 define( 'SYNDAMORPH_GATEWAY_URL', 'http://127.0.0.1:3200' );
 define( 'SYNDAMORPH_GATEWAY_ADMIN_TOKEN', getenv( 'SYNDAMORPH_GATEWAY_ADMIN_TOKEN' ) ?: '' );
 ```

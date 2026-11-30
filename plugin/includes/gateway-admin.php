@@ -2,17 +2,23 @@
 /**
  * SyndaMorph Secure Gateway administration.
  *
- * WordPress administrator -> nonce-checked AJAX -> same-site PHP proxy
- * -> configured Gateway. The Gateway administrator secret is never sent to JS.
+ * WordPress administrator -> nonce-checked AJAX -> native registry by default.
+ * The archived Node transport is used only in explicit legacy mode.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 function syndamorph_gateway_admin_configured(): bool {
-    return syndamorph_internal_configured( 'gateway' );
+    return syndamorph_gateway_native_enabled()
+        ? syndamorph_gateway_native_ready()
+        : syndamorph_internal_configured( 'gateway' );
 }
 
 function syndamorph_gateway_render_tab(): void {
     if ( ! current_user_can( 'manage_options' ) ) { return; }
+    $native = syndamorph_gateway_native_enabled();
+    if ( $native ) {
+        syndamorph_gateway_native_guard( static function() { return syndamorph_gateway_native_install(); } );
+    }
     wp_enqueue_script(
         'syndamorph-gateway-admin',
         plugin_dir_url( dirname( __DIR__ ) . '/syndamorph.php' ) . 'assets/gateway-admin.js',
@@ -24,6 +30,7 @@ function syndamorph_gateway_render_tab(): void {
         'ajaxUrl' => admin_url( 'admin-ajax.php' ),
         'nonce' => wp_create_nonce( 'syndamorph_gateway_admin' ),
         'configured' => syndamorph_gateway_admin_configured(),
+        'native' => $native,
         'maxArtifactBytes' => min( wp_max_upload_size(), 25 * 1024 * 1024 ),
     ) ) . ';', 'before' );
     ?>
@@ -51,8 +58,17 @@ function syndamorph_gateway_render_tab(): void {
                 <p class="sm-kicker">Secure distribution</p>
                 <h1 class="sm-page-title">Client Access Manager</h1>
                 <p class="sm-page-description">Manage customer-level API keys, private packages, and time-bound delivery leases.</p>
-                <?php if ( ! syndamorph_gateway_admin_configured() ) : ?>
-                    <div class="sm-gateway-alert" role="alert">Secure Gateway is not configured. Set its URL and administrator token in server-side WordPress configuration.</div>
+                <?php if ( $native && syndamorph_gateway_admin_configured() ) : ?>
+                    <section class="sm-card sm-gateway-panel sm-gateway-native-status">
+                        <h2 class="sm-card-title">Native Gateway</h2>
+                        <p>Registry ready. No separate service or administrator token required.</p>
+                        <p><strong>Unpacker Gateway URL:</strong> <code><?php echo esc_html( untrailingslashit( home_url( '/' ) ) ); ?></code></p>
+                        <p>Client keys authorize connections and lease discovery. Package publication and delivery will be enabled after the portable export contract is reviewed.</p>
+                    </section>
+                <?php elseif ( $native ) : ?>
+                    <div class="sm-gateway-alert" role="alert">The native Gateway registry could not be initialized. Check WordPress database permissions and reload this page.</div>
+                <?php elseif ( ! syndamorph_gateway_admin_configured() ) : ?>
+                    <div class="sm-gateway-alert" role="alert">Legacy Secure Gateway is not configured. The explicitly selected legacy mode requires its private endpoint and administrator token.</div>
                 <?php endif; ?>
                 <div class="sm-stats" id="syndamorph-gateway-stats" aria-label="Gateway summary">
                     <div class="sm-stat"><span class="sm-stat-label">Clients</span><strong class="sm-stat-value" data-stat="customers">—</strong></div>
@@ -73,14 +89,24 @@ function syndamorph_gateway_admin_ajax(): void {
         wp_send_json_error( array( 'error' => 'forbidden' ), 403 );
     }
     check_ajax_referer( 'syndamorph_gateway_admin', 'nonce' );
-    if ( ! syndamorph_gateway_admin_configured() ) {
-        wp_send_json_error( array( 'error' => 'gateway_not_configured' ), 503 );
-    }
+    nocache_headers();
     $operation = isset( $_POST['operation'] ) && is_string( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : '';
     $raw = isset( $_POST['payload'] ) && is_string( $_POST['payload'] ) ? wp_unslash( $_POST['payload'] ) : '{}';
     $body = json_decode( $raw, true );
     if ( ! is_array( $body ) || strlen( $raw ) > 8192 ) {
         wp_send_json_error( array( 'error' => 'invalid_request' ), 400 );
+    }
+    if ( syndamorph_gateway_native_enabled() ) {
+        $result = syndamorph_gateway_native_admin( $operation, $body );
+        if ( is_wp_error( $result ) ) {
+            $data = $result->get_error_data();
+            wp_send_json_error( array( 'error' => $result->get_error_code() ), (int) ( $data['status'] ?? 500 ) );
+        }
+        wp_send_json_success( $result );
+        return;
+    }
+    if ( ! syndamorph_gateway_admin_configured() ) {
+        wp_send_json_error( array( 'error' => 'gateway_not_configured' ), 503 );
     }
     $customer = isset( $body['customerId'] ) && is_string( $body['customerId'] ) && preg_match( '/^cus_[a-f0-9]{24}$/D', $body['customerId'] ) ? $body['customerId'] : '';
     $package = isset( $body['packageId'] ) && is_string( $body['packageId'] ) && preg_match( '/^pkg_[a-f0-9]{24}$/D', $body['packageId'] ) ? $body['packageId'] : '';

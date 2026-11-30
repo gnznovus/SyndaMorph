@@ -63,6 +63,12 @@
         artifact_receipt_mismatch: 'The publication response could not be verified. Refresh the package before retrying.',
         upload_busy: 'A publication is already running. Try again shortly.',
         gateway_unreachable: 'The private Gateway could not be reached. Check its status before retrying.',
+        gateway_storage_unavailable: 'The native Gateway database is unavailable. Check the registry and retry.',
+        native_publication_pending: 'Native package publication is not enabled yet.',
+        invalid_name: 'Enter a nonempty name (up to 120 bytes).',
+        invalid_dates: 'Enter a valid lease expiry after its start.',
+        lease_exists: 'This package already has a non-revoked lease.',
+        revoked_lease: 'A revoked lease cannot be resumed. Assign a new lease.',
     };
     const activityLabels = {
         authenticated: 'Authenticated',
@@ -238,7 +244,8 @@
             card.append(element('p', pkg.versions.length + ' published version(s) · ' + pkg.id));
             for (const version of pkg.versions) card.append(element('p', 'v' + version.version + ' · ' + version.status +
                 ' · ' + version.size.toLocaleString() + ' bytes · ' + timestamp(version.publishedAt)));
-            card.append(publicationForm(owner, pkg));
+            if (cfg.native) card.append(element('p', 'Package publication pending native export integration.'));
+            else card.append(publicationForm(owner, pkg));
             const lease = overview.leases.find(l => l.packageId === pkg.id && l.status !== 'revoked');
             if (!lease) {
                 const expiry = field('Lease expiry (optional)', '', 'date');

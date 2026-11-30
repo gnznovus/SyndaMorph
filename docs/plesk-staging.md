@@ -1,5 +1,7 @@
 # Plesk staging for host-installed WordPress
 
+> **Gateway redesign (2026-11-30):** For native connectivity on Playground, use the producer plugin directly over HTTPS; no Gateway container, Node service, private port, or administrator token is required. The Gateway-specific service instructions below describe the archived legacy deployment only. They require an explicit `SYNDAMORPH_GATEWAY_MODE=legacy` WordPress constant or environment value. Capture and renderer deployment instructions are unchanged. See [native Gateway phase 1](secure-gateway-leasing-v1.md#native-gateway--phase-1).
+
 `compose.plesk-staging.yaml` builds the capture backend, renderer, and Gateway. The existing WordPress and its database stay on the host. The Compose file binds only IPv4 loopback. The renderer and Gateway use separate bridges without outbound masquerading. Chromium stays offline, with synthetic fixtures fulfilled inside Playwright. Backend reference archives and Gateway state and artifacts use persistent volumes.
 
 | WordPress setting | Host-installed WordPress | Default Docker WordPress | Service credential |

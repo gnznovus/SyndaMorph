@@ -49,12 +49,18 @@ function syndamorph_transport_self_test(): array {
         }
     }
 
-    $gateway = syndamorph_internal_request( 'gateway', 'GET', '/admin/v1/healthz',
-        array( 'timeout' => 4, 'limit_response_size' => 2048 ) );
-    $gateway_status = syndamorph_transport_status( $gateway );
-    if ( 'Verified' === $gateway_status && json_decode( wp_remote_retrieve_body( $gateway ), true ) !==
-        array( 'service' => 'syndamorph-gateway', 'protocol' => 1 ) ) {
-        $gateway_status = 'The gateway protocol did not match.';
+    if ( syndamorph_gateway_native_enabled() ) {
+        $gateway_status = syndamorph_gateway_native_ready()
+            ? 'Native registry ready. Verify external HTTPS connectivity with Unpacker.'
+            : 'Open Client Access Manager to initialize the native registry.';
+    } else {
+        $gateway = syndamorph_internal_request( 'gateway', 'GET', '/admin/v1/healthz',
+            array( 'timeout' => 4, 'limit_response_size' => 2048 ) );
+        $gateway_status = syndamorph_transport_status( $gateway );
+        if ( 'Verified' === $gateway_status && json_decode( wp_remote_retrieve_body( $gateway ), true ) !==
+            array( 'service' => 'syndamorph-gateway', 'protocol' => 1 ) ) {
+            $gateway_status = 'The gateway protocol did not match.';
+        }
     }
 
     return array( 'Capture' => $backend_status, 'Renderer' => $renderer_status, 'Gateway' => $gateway_status );

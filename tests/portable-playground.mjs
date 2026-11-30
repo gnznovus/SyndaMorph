@@ -465,7 +465,7 @@ try {
     let draft;
     if (useDashboard) {
         publisher = await boot(9493, true, publisherPath, {
-            SYNDAMORPH_GATEWAY_URL: gatewayRoot, SYNDAMORPH_GATEWAY_ADMIN_TOKEN: adminToken,
+            SYNDAMORPH_GATEWAY_MODE: 'legacy', SYNDAMORPH_GATEWAY_URL: gatewayRoot, SYNDAMORPH_GATEWAY_ADMIN_TOKEN: adminToken,
         });
         assert.equal(await install(publisher, 'syndamorph/syndamorph.php'), true);
         browser = await chromium.launch({ headless: true, executablePath: process.env.SM_PORTABLE_CHROMIUM });
