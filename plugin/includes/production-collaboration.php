@@ -839,13 +839,15 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $assignmentBinding=syndamorph_dialogue_binding($specificationReceipt['briefSha256'],1,array('production-brief','work-order'),$requirementIds);
     $assignmentBinding=syndamorph_dialogue_evidence($assignmentBinding,array($brief,$bossBrief,$specificationReceipt));
     $reviewPending=static function(string $reason,array $binding,array $ledger,?array $resolution=null)use(
-        &$reference,&$metrics,&$usage,&$handoffs,&$outputs,$in,$out,$max,$provider,$model,$on_event):array {
+        &$reference,&$metrics,&$usage,&$handoffs,&$outputs,&$events,$in,$out,$max,$provider,$model,$on_event,$started,$settings):array {
         syndamorph_dialogue_message('escalation','orchestrator','boss',$resolution['stage']??'design_approval',$binding,
             array('reason'=>$reason,'resolution'=>$resolution),$on_event);
         return array('outputType'=>'gutenberg','provider'=>$provider,'model'=>$model,'status'=>'needs_review',
-            'referenceHtml'=>$reference,'artifact'=>null,'outputs'=>$outputs,'handoffs'=>$handoffs,
-            'referenceCheckpoint'=>$resolution['referenceCheckpoint']??null,'requirementLedger'=>$ledger,'agentMetrics'=>$metrics,'usage'=>$usage,'budgetUsd'=>$max,
+            'referenceHtml'=>$reference,'artifact'=>null,'outputs'=>$outputs,'handoffs'=>$handoffs,'events'=>$events,
+            'referenceCheckpoint'=>$resolution['referenceCheckpoint']??null,'requirementLedger'=>$ledger,
+            'agentMetrics'=>$metrics,'usage'=>$usage,'budgetUsd'=>$max,'budgetIsEstimate'=>true,
             'estimatedCostUsd'=>round(syndamorph_collab_cost($usage,$in,$out),6),
+            'pricingSource'=>$settings['pricingSource']??'unknown','elapsedMs'=>(int)((microtime(true)-$started)*1000),
             'quality'=>array('terminationReason'=>$reason,'escalation'=>$resolution,'reviewPending'=>true,
                 'inspection'=>$resolution['inspection']??null,'nativeEditorVerified'=>false),
             'stageStatus'=>array('design'=>'needs_review','compilation'=>'pending','browserQa'=>'pending','wordpressEditor'=>'pending'));
@@ -1699,7 +1701,9 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if($review->get_error_code()!=='sm_agent_review_pending')return $review;
         $artifact['contentSha256']=$nativeBinding['artifactSha256'];
         $pending=$reviewPending('validation_dispute_review',$nativeBinding,$ledger,$review->get_error_data()['resolution']);
-        $pending['artifact']=$artifact;$pending['stageStatus']['design']='approved';
+        $pending['artifact']=$artifact;$pending['checks']=$artifact['checks'];
+        $pending['outputs']['developer']=wp_json_encode($plan);
+        $pending['stageStatus']['design']='approved';
         $pending['stageStatus']['compilation']='passed';$pending['stageStatus']['browserQa']='needs_review';
         return $pending;
     }

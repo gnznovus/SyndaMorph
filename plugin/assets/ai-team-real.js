@@ -29,7 +29,7 @@
 
     const roles = ['boss', 'designer', 'developer', 'validator'];
     const taskRoles = {reference:'developer',validation:'validator',revision_validation:'validator'};
-    const taskLabels = {reference:'HTML reference',validation:'QA validation',validator:'QA validation',revision_validation:'Scoped QA validation',repair:'Technical repair',schema_repair:'Schema repair',final_approval:'Final approval'};
+    const taskLabels = {reference:'HTML reference',validation:'QA validation',validator:'QA validation',revision_validation:'Scoped QA validation',repair:'Technical repair',schema_repair:'Schema repair',final_approval:'Design approval',dispute_resolution:'Boss revalidation',delivery_decision:'Delivery review'};
     const initialRoles = () => roles;
     let legacyNativeReplay = false;
     const requiredTasks = () => activeFormat === 'gutenberg' ?
@@ -195,7 +195,7 @@
             details.open = role === 'developer';
             const heading = document.createElement('summary');
             const metric = (data.agentMetrics || []).find(item => (item.task || item.role) === role || (role==='validator' && item.task==='validation'));
-            heading.textContent = (role==='validator'?'Boss · QA validation':labels[role]) + (metric ? ' — ' + formatMetric(metric) : '');
+            heading.textContent = (role==='validator'?'QA · Implementation review':labels[role]) + (metric ? ' — ' + formatMetric(metric) : '');
             const body = document.createElement('div');
             const renderer = window.SyndaMorphRichContent.mount(body, role === 'reference' ? 'html' : role === 'developer' ? (data.outputType === 'gutenberg' ? 'json' : 'html') : 'markdown');
             renderer.update(data.outputs?.[role] || 'No output', true);
@@ -451,7 +451,7 @@
             entry.className='sm-team-step';
             const labels={challenge:'Challenge',dispute_resolution:'Boss revalidation',escalation:'Review needed'};
             const reason=data.payload?.reason || data.payload?.resolution?.reason;
-            entry.textContent=labels[data.type]+' ? '+data.sender+' ? '+data.receiver+(reason?' ? '+reason:'');
+            entry.textContent=labels[data.type]+' · '+data.sender+' → '+data.receiver+(reason?' · '+reason:'');
             timeline.append(entry);followLatest();
         } else if (type === 'job_error') {
             showFailure(data);
@@ -483,7 +483,8 @@
             text(job, data.status === 'uncompleted' ? 'Uncompleted' : data.status === 'needs_review' ? 'Review needed' : 'Generated');
             text(output, 'Review output');
             text(notice, 'Production finished. Review every agent output; nothing was published.');
-            setFeed(requiredTasks().length+' initial tasks finished · '+(data.status || 'review'), data.status === 'uncompleted' ? 'error' : 'success');
+            setFeed(humanReview?'Review needed':requiredTasks().length+' initial tasks finished · '+(data.status || 'review'),
+                humanReview?'idle':data.status==='uncompleted'?'error':'success');
             const stages=data.stageStatus;
             const qaBlocked=stages?.browserQa === 'blocked';
             const functionalBlocked=['pending','failed'].includes(stages?.functional);
@@ -504,8 +505,10 @@
                     '. Review the viewport evidence in History.'
                 : stages ? 'Design approved · Native compilation passed · Browser QA passed · WordPress editor review pending.'
                     : data.quality?'Browser and vision evidence recorded; WordPress editor validation pending.':'AI output available; visual fidelity unverified.';
-            setReview(data.status === 'uncompleted' ? 'Production uncompleted · QA needs work' : 'Generation complete · review required',detail);
-            text(notice,(qaPending||qaBlocked||functionalBlocked||responsiveBlocked)?detail:'Production finished. Review every agent output; nothing was published.');
+            setReview(humanReview?'Team decision pending':
+                data.status==='uncompleted'?'Production uncompleted · QA needs work':'Generation complete · review required',detail);
+            text(notice,(humanReview||qaPending||qaBlocked||functionalBlocked||responsiveBlocked)?detail:
+                'Production finished. Review every agent output; nothing was published.');
             appendReport(data);
             if (!replaying) tab('results');
         }
