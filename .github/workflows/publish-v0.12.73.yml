@@ -1,0 +1,82 @@
+name: Publish authorized SyndaMorph v0.12.73
+on:
+  push:
+    branches: [feat/client-access-manager-ux]
+    paths:
+      - '.github/workflows/publish-v0.12.73.yml'
+permissions:
+  contents: read
+concurrency:
+  group: publish-syndamorph-v0.12.73
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'gnznovus/SyndaMorph' && github.ref == 'refs/heads/feat/client-access-manager-ux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RELEASE_TAG: v0.12.73
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REVIEWED_SHA: f9b9a9aa4fad76611787bbba7de479d5216db196
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require reviewed source and successful native Gateway gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$REVIEWED_SHA"
+          diff <(git diff --name-only "$REVIEWED_SHA" HEAD | sort) <(printf '%s\n' .github/workflows/publish-v0.12.73.yml plugin/CHANGELOG.md plugin/syndamorph.php | sort)
+          test "$(git show "$REVIEWED_SHA:plugin/syndamorph.php" | sed 's/Version: 0.12.72/Version: 0.12.73/' | sha256sum | cut -d' ' -f1)" = "$(sha256sum plugin/syndamorph.php | cut -d' ' -f1)"
+          for attempt in $(seq 1 100); do
+            runs=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$REVIEWED_SHA&per_page=100")
+            if jq -e '
+              .workflow_runs as $runs |
+              ["Native Gateway connectivity checks"]
+              | all(.[]; . as $name | any($runs[]; .name == $name and .conclusion == "success"))
+            ' <<< "$runs" >/dev/null; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Required reviewed CI gates did not all pass.' >&2
+          exit 1
+      - name: Validate and package exact release commit
+        run: |
+          set -euo pipefail
+          find plugin tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          find plugin/assets renderer -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
+          php tests/updater-test.php
+          php tests/ai-credential-lifecycle-test.php
+          python3 -m unittest discover -s tests -p 'test_release_plugin.py' -v
+          python3 scripts/release_plugin.py --tag "$RELEASE_TAG" --output release-build --require-release-date
+          (cd release-build && sha256sum --check syndamorph.zip.sha256)
+      - name: Preserve validated artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: syndamorph-v0.12.73
+          path: release-build/*
+          if-no-files-found: error
+      - name: Publish authorized stable release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "refs/heads/feat/client-access-manager-ux" | cut -f1)" = "$GITHUB_SHA"
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" | jq -es --arg tag "$RELEASE_TAG" 'length > 0 and all(.[]; type == "array") and all(.[][]; .tag_name != $tag)'
+          test -z "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' tag -a "$RELEASE_TAG" "$GITHUB_SHA" -m "SyndaMorph $RELEASE_TAG"
+          git push origin "refs/tags/$RELEASE_TAG"
+          test "$(git ls-remote origin "refs/tags/$RELEASE_TAG^{}" | cut -f1)" = "$GITHUB_SHA"
+          gh release create "$RELEASE_TAG" release-build/syndamorph.zip release-build/syndamorph.zip.sha256 --verify-tag --draft --title "SyndaMorph $RELEASE_TAG" --notes-file release-build/release-notes.md
+          gh release download "$RELEASE_TAG" --dir verified-assets --pattern syndamorph.zip --pattern syndamorph.zip.sha256
+          cmp release-build/syndamorph.zip.sha256 verified-assets/syndamorph.zip.sha256
+          (cd verified-assets && sha256sum --check syndamorph.zip.sha256)
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and ([.assets[] | select(.state == "uploaded") | .name] | sort) == ["syndamorph.zip","syndamorph.zip.sha256"]'

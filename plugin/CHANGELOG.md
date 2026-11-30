@@ -6,6 +6,20 @@ version entry as the GitHub Release notes.
 
 This changelog describes implemented work, not acceptance or production readiness.
 
+## [0.12.73] - 2026-11-30
+
+### Changed
+
+- Redesign the native Client Access Manager with searchable client navigation, independent viewport-aware scrolling, Packages, API keys and Activity tabs, and shared contextual drawers.
+- Revoke credentials using a confirmed red X action; revoked rows remain visible for the current page only while server-side revocation is permanent.
+- Create package metadata and finite leases atomically. Use a 1–7 day duration slider (default 3 days) for creation and renewal, with server-side enforcement. Existing unlimited leases are not silently changed.
+- Show saved patterns in a preview-only selector; selection persistence, asset resolution and native publication/download remain on hold.
+
+### Verified
+
+- Native Gateway integration and lease-policy regression checks passed on real WordPress and MariaDB. Hosted browser UI validation remains pending.
+- No changes to AI orchestration or the protected main branch.
+
 ## [0.12.72] - 2026-11-30
 
 ### Added
