@@ -152,7 +152,7 @@ function boss_audit_work_order(array $baseline,bool $link): array {
 
 /** Run the production engine up to Developer handoff, supplying recorded audit inputs. */
 function boss_audit_run(array $case,array $settings,bool $live=false,?array $decision=null,string $fault=''): array {
-    $requestBody=null;$responseBody=null;$approvalCalls=0;$developerStarted=false;$gate=null;$events=array();
+    $requestBody=null;$responseBody=null;$developerContext=null;$approvalCalls=0;$developerStarted=false;$gate=null;$events=array();
     $nested=false;$renderRequests=0;$renderWidths=array();$reserved=0.0;$metric=null;
     $reviewTask=static function(array $args): string {
         $request=json_decode($args['body']??'',true);
@@ -171,7 +171,7 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
         return $args;
     };
     $intercept=static function($pre,array $args,string $url)use($case,$settings,$live,$decision,$fault,$reviewTask,
-        &$requestBody,&$approvalCalls,&$reserved,&$nested,&$renderRequests,&$renderWidths){
+        &$requestBody,&$developerContext,&$approvalCalls,&$reserved,&$nested,&$renderRequests,&$renderWidths){
         if($fault!==''&&$url==='http://renderer:3000/inspect'&&!$nested){
             $renderRequests++;
             $renderWidths[]=json_decode($args['body'],true)['viewports'];
@@ -191,6 +191,10 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
             $reply=array('data'=>array(array('id'=>$settings['model'],'display_name'=>$settings['model'])),'has_more'=>false);
         }elseif($url==='https://api.anthropic.com/v1/messages'){
             $task=$reviewTask($args);
+            if($task==='developer'){
+                $request=json_decode($args['body'],true);
+                $developerContext=json_decode($request['messages'][0]['content'][0]['text']??'{}',true);
+            }
             if($task==='final_approval'){
                 $approvalCalls++;
                 if($live&&$approvalCalls>1)return new WP_Error('sm_audit_boundary','First-pass review measured; follow-up paused.');
@@ -248,15 +252,24 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
     $context=$requestBody===null?array():json_decode($requestBody['messages'][0]['content'][0]['text'],true);
     $checkpoint=is_array($result)&&!empty($result['referenceCheckpoint']);
     if($checkpoint)delete_transient('sm_inspection_'.$result['referenceCheckpoint']);
+    $design=$developerContext['design']??array();
+    $ledger=$design['requirementLedger']??array();
     return array('handoff'=>$developerStarted,'gate'=>$gate,'code'=>is_wp_error($result)?$result->get_error_code():null,
         'outcome'=>is_array($result)?$result['status']:null,'checkpoint'=>$checkpoint,'approvalCalls'=>$approvalCalls,
         'renderRequests'=>$renderRequests,'renderWidths'=>$renderWidths,'events'=>$events,'reservedUsd'=>$reserved,
         'metering'=>$metric,'review'=>$rawDecision,'responseDigest'=>$rawText===''?null:hash('sha256',$rawText),
         'requestSha256'=>$requestBody===null?null:hash('sha256',wp_json_encode($requestBody)),
         'wireOutputCap'=>$requestBody['max_tokens']??null,
+        'developerEvidence'=>array('binding'=>$developerContext['challengeBinding']??null,
+            'referenceSha256'=>isset($developerContext['reference'])?hash('sha256',$developerContext['reference']):null,
+            'statuses'=>array_column($ledger['requirements']??array(),'status','id'),
+            'unresolved'=>$ledger['unresolved']??array(),'responsive'=>$design['continuousResponsive']??null,
+            'sourcePassed'=>$design['designFindings']['sourcePassed']??null,
+            'nativeConstraints'=>$design['designFindings']['nativeConstraints']??array()),
         'reviewEvidence'=>array('keys'=>array_keys($context??array()),'imageOrder'=>$context['imageOrder']??array(),
             'sourceImageOrder'=>$context['sourceImageOrder']??array(),
             'measurementWidths'=>array_column($context['measurements']??array(),'width'),
+            'applicationChecks'=>array_column($context['applicationChecks']??array(),'status','id'),
             'sourceVerification'=>$context['sourceVerification']??null,'sourceVisualCheck'=>$context['sourceVisualCheck']??null,
             'sourceCopy'=>$context['sourceCopyCheck']['status']??null));
 }
@@ -345,11 +358,34 @@ foreach($cases as $case){
         boss_audit_print(array('kind'=>'deterministic','case'=>$case['id'],'mode'=>$mode,'expected'=>$case['expected'],
             'artifactSha256'=>hash('sha256',$case['html']),'verifiedMutation'=>$case['evidence'],'measurement'=>$measured)+$result);
         if($case['expected']==='pass'&&!$result['handoff'])$failures[]=$case['id'].' unexpectedly blocked in '.$mode;
-        if(getenv('SM_BOSS_AUDIT_REQUIRE_FIXES')==='1'&&$result['handoff']&&$case['expected']==='block'&&
-            (isset($input['workOrder'])&&in_array($case['id'],array('font-family','tablet-alignment','missing-decoration','background',
-                'altered-copy','wrong-link','static-control','desktop-alignment','spacing'),true) || $case['id']==='mobile-wrap' ||
+        if(getenv('SM_BOSS_AUDIT_REQUIRE_FIXES')!=='1'||$case['expected']!=='block')continue;
+        if(!function_exists('syndamorph_dialogue_binding')){
+            if($result['handoff']&&(isset($input['workOrder'])&&in_array($case['id'],
+                array('font-family','tablet-alignment','missing-decoration','background','altered-copy','wrong-link',
+                    'static-control','desktop-alignment','spacing'),true)||$case['id']==='mobile-wrap'||
                 ($mode!=='brief'&&$case['id']!=='missing-decoration')))
-            $failures[]=$case['id'].' escaped mandatory validation in '.$mode;
+                $failures[]=$case['id'].' escaped mandatory validation in '.$mode;
+            continue;
+        }
+        $forwarded=$result['developerEvidence'];
+        $artifactSha=hash('sha256',trim($input['html']));
+        $failedRequirements=array(
+            'font-family'=>'headline-type','spacing'=>'upper-padding-375','tablet-alignment'=>'centered-layout',
+            'missing-decoration'=>'gold-marker','background'=>'navy-gradient','altered-copy'=>'headline',
+            'desktop-alignment'=>'centered-column');
+        $detected=match($case['id']){
+            'mobile-wrap'=>($forwarded['responsive']['passed']??null)===false&&
+                in_array(375,array_column($forwarded['responsive']['findings']??array(),'width'),true),
+            'bkkgo-mobile-wrap'=>$forwarded['sourcePassed']===false,
+            'wrong-link','static-control'=>($result['reviewEvidence']['applicationChecks']['rooms-link']??null)==='failed'&&
+                ($forwarded['statuses']['rooms-link']??null)==='uncertain'&&in_array('rooms-link',$forwarded['unresolved'],true),
+            'responsive-control-width'=>!empty($forwarded['nativeConstraints']),
+            default=>($forwarded['statuses'][$failedRequirements[$case['id']]??'']??null)==='failed',
+        };
+        if(!$result['handoff']||($result['gate']['executionStatus']??null)!=='ready'||
+            ($forwarded['binding']['artifactSha256']??null)!==$artifactSha||
+            ($forwarded['referenceSha256']??null)!==$artifactSha||!$detected)
+            $failures[]=$case['id'].' lost its approval, artifact identity or independent finding in '.$mode;
     }
 }
 $control=$cases['unchanged'];$control['source']=null;
