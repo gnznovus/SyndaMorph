@@ -16,6 +16,8 @@ WordPress records assignments, submissions, approvals, changes requested, verifi
 
 The requirement ledger retains the criterion, owner, dependencies, evidence, and observations across reference and native artifact versions. Boss-approved references reach Developer with open criteria and independent observations attached. Implementation-only criteria await native proofs. Source fidelity, compiler validity, evidence identity, functional checks, and WordPress editor validation govern completion of the exact native artifact. The configured job budget covers revalidation and delivery review along with the other provider calls.
 
+Historical work orders can contain untyped acceptance criteria. Those criteria retain their observations in the ledger. A current job using that format requires the artifact-bound Boss delivery decision and the independent editor and browser receipts. Structured work orders also require each mandatory criterion to be resolved.
+
 The shared backend continues to execute authenticated browser and inference capabilities for the optional migration integration. The plugin routes the team decisions and persists checkpoint history. See the [recovery runbook](v2-poc-runbook.md#native-production-disputes-and-recovery) for the incident regressions and status meanings.
 
 ## Historical contract

@@ -2224,7 +2224,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $ledger=syndamorph_dialogue_native_ledger($ledger,$specification,$finalBinding,$best['evidence'],
         $functional,$hostNative??array());
     if($on_event)$on_event('requirement_ledger',$ledger);
-    if($ledger['unresolved']&&$terminationReason==='quality_resolved')
+    if($ledger['format']==='structured'&&$ledger['unresolved']&&$terminationReason==='quality_resolved')
         $terminationReason='requirements_pending';
     $sourceQuality=null;
     if($source!==null){

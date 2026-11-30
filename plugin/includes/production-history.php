@@ -111,6 +111,19 @@ function syndamorph_history_latest(int $id,string $type): ?array {
     return is_array($data)?$data:null;
 }
 
+/** Older archives may lack a typed ledger. Current jobs require a bound Boss delivery decision. */
+function syndamorph_history_delivery_ready(array $final,string $checksum): bool {
+    if(!empty($final['quality']['reviewPending']))return false;
+    $ledger=$final['requirementLedger']??null;
+    if($ledger===null)return true;
+    $format=$ledger['format']??null;
+    // Legacy criteria have no typed verifier. Retain their observations and honor the Boss decision.
+    $checksReady=$format==='legacy'||($format==='structured'&&($ledger['unresolved']??null)===array());
+    $decision=$final['quality']['deliveryDecision']??array();
+    return $checksReady&&($ledger['deliveryArtifactSha256']??null)===$checksum&&
+        ($decision['decision']??null)==='approved'&&($decision['payload']['artifactSha256']??null)===$checksum;
+}
+
 /** Reinspection supplies supplemental evidence for the exact archived artifact and preview. */
 function syndamorph_history_responsive_result(int $id,array $final): array {
     $checksum=$final['artifact']['contentSha256']??null;
@@ -689,12 +702,7 @@ add_action( 'rest_api_init', static function (): void {
             $sourceEligible=$source===null || (is_array($sourceQa)&&isset($sourceQa['issues'])&&!$sourceQa['issues'] &&
                 ($sourceQa['artifactSha256']??null)===$checksum &&
                 ($sourceQa['identity']??null)===syndamorph_production_source_identity($source));
-            $ledger=$final['requirementLedger']??null;
-            $requirementsReady=$ledger===null ||
-                (empty($ledger['unresolved'])&&($ledger['deliveryArtifactSha256']??null)===$checksum &&
-                    ($final['quality']['deliveryDecision']['decision']??null)==='approved' &&
-                    ($final['quality']['deliveryDecision']['payload']['artifactSha256']??null)===$checksum);
-            $eligible=$sourceEligible && $requirementsReady && empty($final['quality']['reviewPending']) &&
+            $eligible=$sourceEligible && syndamorph_history_delivery_ready($final,$checksum) &&
                 syndamorph_functional_acceptance($final,$checksum) &&
                 syndamorph_design_host_acceptance($final,$checksum) &&
                 syndamorph_native_responsive_acceptance($final,$checksum) &&

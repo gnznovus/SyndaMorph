@@ -698,6 +698,10 @@ expect(!is_wp_error($reviewed)&&$reviewed['status']==='needs_review'&&
     str_contains($reviewed['referenceHtml'],'text-wrap:balance')&&
     count($GLOBALS['generations'])===5&&$reviewed['designApproval']['designFindings']['nativeConstraints'],
     'A native capability observation displaced the approved design handoff');
+expect($reviewed['requirementLedger']['format']==='legacy'&&$reviewed['requirementLedger']['unresolved']&&
+    syndamorph_history_delivery_ready($reviewed,$reviewed['artifact']['contentSha256'])&&
+    !syndamorph_history_delivery_ready($reviewed,str_repeat('a',64)),
+    'Legacy criteria blocked the original completion path or approval was accepted on another artifact.');
 $GLOBALS['scoped_receipt_test']=true;
 $GLOBALS['generations']=array();$probeReceipts=array();
 $repaired=syndamorph_collab_run('Repair the scoped heading.',false,
@@ -2257,6 +2261,8 @@ foreach(array('pass','false-approval') as $case){
             $result['designApproval']['requirementResults']['blocking']===array('exact-pinned-headline')&&
             $result['requirementLedger']['unresolved']===array('exact-pinned-headline')&&
             count($GLOBALS['generations'])===5,'A measured work-order failure disappeared or blocked Developer');
+        expect(!syndamorph_history_delivery_ready($result,$result['artifact']['contentSha256']),
+            'An unresolved structured requirement incorrectly became eligible for completion.');
     }
 }
 unset($GLOBALS['design_requirement_test'],$GLOBALS['source_fixture_copy']);

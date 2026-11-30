@@ -373,7 +373,7 @@ function syndamorph_scope_status(array $manifest): array {
                     $final=syndamorph_history_responsive_result($last['id'],$final);
                     if($last['status']==='uncompleted'&&($final['status']??null)==='needs_review')$region['status']='needs_review';
                     $region['reviewPending']=!empty($final['quality']['reviewPending'])||
-                        !empty($final['requirementLedger']['unresolved']);
+                        (($final['requirementLedger']['format']??null)==='structured'&&!empty($final['requirementLedger']['unresolved']));
                 }
                 $functional=$final['quality']['functionalChecks']['status']??null;
                 $responsive=$final['quality']['continuousResponsive']['status']??null;
@@ -1114,6 +1114,7 @@ function syndamorph_scope_candidate(array $manifest,string $key): ?array {
     return array('id'=>$attempt['id'],'content'=>$final['artifact']['content'],
         'checksum'=>$checksum,'sourceAcceptance'=>$final['sourceAcceptance']??null,'hostChecks'=>$hostChecks,
         'eligible'=>!empty($final['sourceAcceptance']['passed'])&&!empty($final['quality']['bossApproved'])&&
+            syndamorph_history_delivery_ready($final,$checksum)&&
             ($final['sourceAcceptance']['id']??null)===$key&&hash_equals((string)($final['sourceAcceptance']['artifactSha256']??''),$checksum)&&
             !empty($final['quality']['visionInspected'])&&!empty($final['quality']['browserInspected'])&&
             syndamorph_design_host_acceptance($final,$checksum)&&
