@@ -6,11 +6,13 @@ version entry as the GitHub Release notes.
 
 This changelog describes implemented work, not acceptance or production readiness.
 
-**Unreleased branch notes — native Gateway connectivity (not part of the current release)**
+## [0.12.72] - 2026-11-30
+
+### Added
 
 - Default to a native WordPress client registry and REST identity/lease discovery; remove the external Gateway configuration prerequisite for hosted WordPress.
 - Keep the existing Client Access Manager and Unpacker root identity/listing contract; raw client credentials are shown once and stored only as digests.
-- Keep archived Node integration opt-in for compatibility. Native package publication and download remain gated pending exporter review; no design-update automation or version bump.
+- Keep archived Node integration opt-in for compatibility. Native package publication and download remain gated pending exporter review; no design-update automation.
 
 ## [0.12.71] - 2026-11-28
 
