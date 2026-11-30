@@ -45,6 +45,13 @@ function wp_remote_request(string $url,array $args): array {
             'metering'=>'provider_reported',
             'usage'=>array('inputTokens'=>47,'outputTokens'=>$limited?128:12,
                 'cacheReadTokens'=>3,'cacheWriteTokens'=>8));
+    }elseif(str_starts_with($path,'/api/capabilities/ai/requests/')){
+        check_bridge($args['method']==='GET'&&!isset($args['body']),'read-only reconciliation request');
+        $id=basename($path);
+        if($id!==wp_generate_uuid4())return array('status'=>404,'body'=>'{}');
+        $payload=array('requestId'=>$id,'state'=>'completed','result'=>array(
+            'text'=>'Saved Validator decision','model'=>'claude-haiku-5-5','stopReason'=>'end_turn',
+            'usage'=>array('inputTokens'=>47,'outputTokens'=>12),'metering'=>'provider_reported'));
     }else {throw new RuntimeException('Unexpected route');}
     return array('status'=>200,'body'=>json_encode($payload));
 }
@@ -77,4 +84,19 @@ foreach($GLOBALS['backend_requests'] as $request){
     check_bridge($request['args']['headers']['X-Consumer-Key']===str_repeat('a',64),'consumer key only');
 }
 check_bridge(count($GLOBALS['backend_requests'])===4,'settings catalog and two generation calls');
-echo "PASS: opt-in shared backend preserves original generation contract and isolated credentials\n";
+$id=wp_generate_uuid4();
+$preflight=syndamorph_shared_stream_diagnostic($id,429,0,1100,0,'','generation_busy');
+$noConnection=syndamorph_shared_stream_diagnostic($id,0,7,0,0,'','');
+$uncertain=syndamorph_shared_stream_diagnostic($id,0,28,1100,0,'','');
+$interrupted=syndamorph_shared_stream_diagnostic($id,200,23,1100,12,'backend_stream_error','provider_incomplete');
+$sanitized=syndamorph_shared_stream_diagnostic($id,503,0,1100,0,'','untrusted backend prose');
+check_bridge($preflight['state']==='not_dispatched'&&$noConnection['state']==='not_dispatched'&&
+    $uncertain['state']==='unknown'&&$interrupted['state']==='partial'&&$interrupted['responseDeltaBytes']===12&&
+    $sanitized['reason']==='unexpected_http_status','transport states and diagnostic allowlist');
+check_bridge(syndamorph_shared_observed_usage(array('inputTokens'=>13,'outputTokens'=>0,'other'=>'private'))===
+    array('usage'=>array('inputTokens'=>13,'outputTokens'=>0),'metering'=>'partial'),'partial usage retains observed counts only');
+$receipt=syndamorph_shared_backend_reconcile($id);
+check_bridge($receipt['state']==='completed'&&$receipt['result']['text']==='Saved Validator decision'&&
+    syndamorph_shared_backend_reconcile('12345678-1234-4234-8234-123456789abd')===array('state'=>'unknown'),
+    'lost acknowledgment reconciliation does not dispatch a model request');
+echo "PASS: opt-in shared backend preserves generation, bounded transport diagnostics and lost acknowledgment recovery\n";

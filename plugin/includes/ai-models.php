@@ -285,10 +285,10 @@ function syndamorph_anthropic_sse_request( string $key, array $payload, ?callabl
 }
 
 /** Provider-neutral generation boundary; optional server-side streaming. */
-function syndamorph_models_generate( string $provider, string $model, string $system, string $input, int $max_tokens = 1200, bool $stream = false, ?callable $on_delta = null, array $images = array(), string $cache_prefix = '' ) {
+function syndamorph_models_generate( string $provider, string $model, string $system, string $input, int $max_tokens = 1200, bool $stream = false, ?callable $on_delta = null, array $images = array(), string $cache_prefix = '', ?string $request_id = null ) {
     if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
         return syndamorph_shared_backend_generate( $provider, $model, $system, $input, $max_tokens,
-            $stream, $on_delta, $images, $cache_prefix );
+            $stream, $on_delta, $images, $cache_prefix, $request_id );
     }
     if ( 'anthropic' !== $provider ) {
         return new WP_Error( 'sm_provider_unsupported', 'This provider has no generation adapter yet.', array( 'status' => 501 ) );

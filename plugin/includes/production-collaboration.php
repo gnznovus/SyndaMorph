@@ -606,6 +606,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $activeJob=(int)($GLOBALS['syndamorph_active_job_id']??0);
     $learningSource='job:'.($activeJob>0?(string)$activeJob:bin2hex(random_bytes(8)));
     $started=microtime(true);$calls=0;$cutoff=$max*0.8;$unmeteredReserve=0.0;$memory=new SyndaMorph_Job_Memory($brief);
+    $validatorRecovery=$resume['validatorRecovery']??null;
+    $validationPending=$validatorRecovery!==null;
     if($workingLimit!==null)$cutoff=min($cutoff,$workingLimit);
     if(isset($resume['account'])){
         $account=$resume['account'];
@@ -616,7 +618,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $prefix=syndamorph_production_cached_contract();
     if($source!==null)$prefix=str_replace('Use a heading and meaningful CTA.','Keep the source headings and any existing CTA.',$prefix);
     $call=static function(string $role,string $instruction,array $context,int $cap,array $images=array(),string $stage='',
-        float $nextAllowance=0.0,array $toolArtifacts=array()) use (&$call,$verifyResumeBaseline,&$usage,&$metrics,&$events,&$calls,&$unmeteredReserve,$provider,$model,$in,$out,$max,$cutoff,$stream,$on_event,$prefix,$viewports,$scopeRegion) {
+        float $nextAllowance=0.0,array $toolArtifacts=array()) use (&$call,$verifyResumeBaseline,&$usage,&$metrics,&$events,&$calls,&$unmeteredReserve,$provider,$model,$in,$out,$max,$cutoff,$stream,$on_event,$prefix,$viewports,$scopeRegion,$validatorRecovery,&$validationPending) {
         $stage=$stage ?: $role;
         $control=syndamorph_job_control_gate();
         if(is_wp_error($control))return $control;
@@ -636,6 +638,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         }
         $baselineError=$verifyResumeBaseline();
         if($baselineError)return $baselineError;
+        if($validationPending&&($role!=='validator'||$stage!=='validation'))
+            return new WP_Error('sm_resume_validation_stage','The saved call prefix diverged before the Validator handoff.');
         if(!syndamorph_agent_scope($role,$stage))return new WP_Error('sm_agent_scope','Task outside agent scope.');
         // Retain the legacy cap parameter for tool-followup call compatibility.
         $providerLimit=syndamorph_collab_output_cap($provider,$model);
@@ -648,18 +652,36 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             "\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
             '{"action":"tool_request","toolRequest":{"name":"registered tool name","target":"authorized artifact","reason":"specific measurable question"}}. '.
             'The orchestrator will return measured or cached evidence; then complete the original assignment. Never request a tool merely to defer work and never request write permissions.';
-        $spent=syndamorph_collab_cost($usage,$in,$out)+$unmeteredReserve;
-        $ceiling=in_array($stage,array('scope_resolution','delivery_decision'),true)?$max:$cutoff;
-        $cap=syndamorph_collab_budget_output_cap(strlen($encoded)+strlen($prefix)+strlen($system),
-            count($images),$ceiling-$spent-$nextAllowance,$in,$out,$providerLimit);
-        $allowance=syndamorph_collab_allowance(strlen($encoded)+strlen($prefix)+strlen($system),count($images),$cap,$in,$out);
-        if ($cap<1 || $spent+$allowance+$nextAllowance>$ceiling)
-            return new WP_Error('sm_team_budget','No safe budget for another model call.',array('stage'=>'budget','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
-        if ($on_event) $on_event('agent_start',array('role'=>$role,'task'=>$stage,'reservedCostUsd'=>round($allowance,6)));
-        $start=microtime(true);
-        $result=syndamorph_models_generate($provider,$model,
-            $system,
-            $encoded,$cap,$stream,$on_event?static function(string $delta)use($on_event,$role,$stage){$on_event('agent_delta',array('role'=>$role,'task'=>$stage,'text'=>$delta));}:null,$images,$prefix);
+        $restored=$validationPending&&$validatorRecovery['mode']==='reconcile';
+        $requestId=null;$start=microtime(true);
+        if($restored){
+            $requestId=$validatorRecovery['requestId'];
+            $prior=$validatorRecovery['attemptMetric']??array();
+            $allowance=(float)($prior['reservedCostUsd']??0);
+            $cap=(int)($prior['outputCap']??0);
+            $result=$validatorRecovery['result'];
+        }else{
+            $spent=syndamorph_collab_cost($usage,$in,$out)+$unmeteredReserve;
+            $ceiling=in_array($stage,array('scope_resolution','delivery_decision'),true)?$max:$cutoff;
+            $cap=syndamorph_collab_budget_output_cap(strlen($encoded)+strlen($prefix)+strlen($system),
+                count($images),$ceiling-$spent-$nextAllowance,$in,$out,$providerLimit);
+            $allowance=syndamorph_collab_allowance(strlen($encoded)+strlen($prefix)+strlen($system),count($images),$cap,$in,$out);
+            if($cap<1||$spent+$allowance+$nextAllowance>$ceiling)
+                return new WP_Error($validationPending?'sm_resume_validation_budget':'sm_team_budget',
+                    'No safe budget for another model call.',array('stage'=>'budget','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
+            $shared=$stream&&function_exists('syndamorph_shared_backend_enabled')&&syndamorph_shared_backend_enabled();
+            $requestId=$shared?wp_generate_uuid4():null;
+            if($on_event&&$validationPending)$on_event('validation_retry',array(
+                'previousRequestId'=>$validatorRecovery['previousRequestId'],'requestId'=>$requestId,
+                'confirmedUnknown'=>$validatorRecovery['confirmedUnknown'],'identity'=>$validatorRecovery['identity']));
+            if($on_event)$on_event('agent_start',array('role'=>$role,'task'=>$stage,'reservedCostUsd'=>round($allowance,6))+
+                ($requestId===null?array():array('requestId'=>$requestId)));
+            $result=syndamorph_models_generate($provider,$model,$system,$encoded,$cap,$stream,
+                $on_event?static function(string $delta)use($on_event,$role,$stage){
+                    $on_event('agent_delta',array('role'=>$role,'task'=>$stage,'text'=>$delta));
+                }:null,$images,$prefix,$requestId);
+        }
+        $validationPending=false;
         $error=is_wp_error($result);
         $errorData=$error?(array)$result->get_error_data():array();
         $reported=$error?($errorData['usage']??null):$result['usage'];
@@ -670,7 +692,10 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         }
         $metering=$error?(isset($reported['inputTokens'],$reported['outputTokens'])?'provider_reported':
             ($reported?'partial':'unavailable')):$result['metering'];
-        $reserve=$metering==='provider_reported'?0.0:max(0.0,$allowance-syndamorph_collab_cost($charged,$in,$out));
+        if($error&&($errorData['metering']??null)==='partial')$metering='partial';
+        if($error&&($errorData['transport']['state']??null)==='not_dispatched')$metering='not_dispatched';
+        $reserve=in_array($metering,array('provider_reported','not_dispatched'),true)?0.0:
+            max(0.0,$allowance-syndamorph_collab_cost($charged,$in,$out));
         $unmeteredReserve+=$reserve;
         $metric=array_merge($charged,array('role'=>$role,'task'=>$stage,'status'=>$error?'failed':'completed',
             'metering'=>$metering,'unmeteredReserveUsd'=>$reserve,
@@ -678,15 +703,22 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'reservedCostUsd'=>round($allowance,6),'outputCap'=>$cap,'contextBytes'=>strlen($encoded),
             'imageBytes'=>array_sum(array_map(static fn($img)=>strlen($img['data']??''),$images)),
             'responseBytes'=>$error?null:strlen($result['text'])));
+        $identity=$requestId===null?array():array('requestId'=>$requestId);
+        $metric+=$identity;
         $metrics[]=$metric;
         if($error) {
-            if($on_event)$on_event('agent_failure',array('role'=>$role,'task'=>$stage,'metric'=>$metric));
+            if($on_event)$on_event('agent_failure',array('role'=>$role,'task'=>$stage,'metric'=>$metric)+$identity+
+                array_intersect_key($errorData,array('transport'=>true)));
             return new WP_Error($result->get_error_code(),$result->get_error_message(),
                 array_merge($errorData,array('stage'=>'generation','role'=>$role,'task'=>$stage,'completedCalls'=>$calls)));
         }
         $calls++;
         $events[]=array('role'=>$role,'task'=>$stage,'status'=>'completed','model'=>$result['model']);
-        if ($on_event) $on_event('agent_complete',array('role'=>$role,'task'=>$stage,'metric'=>$metric));
+        if($on_event){
+            $receipt=array('role'=>$role,'task'=>$stage,'metric'=>$metric)+$identity;
+            if($restored)$on_event('agent_reconciled',$receipt+array('text'=>$result['text']));
+            else $on_event('agent_complete',$receipt);
+        }
         $followup=syndamorph_production_tool_followup($result['text'],$role,$stage,
             $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
         return $followup===null?$result['text']:$followup;
@@ -1593,12 +1625,32 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     if($on_event)$on_event('handoff',$implementationHandoff);
     $memory->remember($plan);
 
-    $inspectNative=syndamorph_production_tool('developer','playwright.inspect',array('html'=>$artifact['preview'],'viewports'=>$viewports));
+    $validationIdentity=array('referenceSha256'=>hash('sha256',$reference),
+        'sourcePlanSha256'=>$implementationHandoff['sourcePlanSha256'],'compiledPlanSha256'=>$implementationHandoff['compiledPlanSha256'],
+        'artifactSha256'=>hash('sha256',$artifact['content']));
+    $retainedValidation=$validatorRecovery['retained']??null;
+    if($validatorRecovery!==null){
+        if($validationIdentity!==$validatorRecovery['identity']||
+            ($designMemo['specificationReceipt']['specificationSha256']??null)!==$specificationReceipt['specificationSha256'])
+            return new WP_Error('sm_resume_validation_binding','Rebuilt reference or native artifact differs from the saved Validator handoff.');
+        $ledger=$validatorRecovery['ledger'];
+        $designBinding=$ledger['binding'];
+        $agentLedger=$ledger;
+        $agentLedger['requirements']=array_map(static fn($row)=>array_diff_key($row,array('history'=>true)),$ledger['requirements']);
+        if($retainedValidation!==null){
+            $designMemo=$retainedValidation['design'];
+            $inspectReference=$retainedValidation['reference'];
+            syndamorph_production_tool_seed($reference,$viewports,$inspectReference);
+        }else $designMemo['requirementLedger']=$ledger;
+    }
+    $inspectNative=$retainedValidation['native']??syndamorph_production_tool('developer','playwright.inspect',
+        array('html'=>$artifact['preview'],'viewports'=>$viewports));
     if(is_wp_error($inspectNative))
         return $deferInspection($inspectNative,$artifact['preview'],'implementation_inspection','developer',$capabilityNotes,
             $artifact,$surgery,$designMemo);
     syndamorph_production_tool_seed($artifact['preview'],$viewports,$inspectNative);
-    $comparison=syndamorph_production_tool('boss','playwright.compare',array('reference'=>$inspectReference,'native'=>$inspectNative));
+    $comparison=$retainedValidation['comparison']??syndamorph_production_tool('boss','playwright.compare',
+        array('reference'=>$inspectReference,'native'=>$inspectNative));
     if(is_wp_error($comparison)) return $comparison;
     $referenceHash=hash('sha256',$reference);
     $visualMetrics=syndamorph_visual_metrics($inspectReference,$inspectNative,$plan);
@@ -1684,8 +1736,18 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $nativeBinding=syndamorph_dialogue_binding(hash('sha256',$artifact['content']),1,
         array('literal-copy','native-browser','compiler','reference-browser'),$requirementIds);
     $nativeBinding=syndamorph_dialogue_evidence($nativeBinding,array($designBinding,$inspectNative,$comparison,$artifact['checks']));
+    if($retainedValidation!==null&&$nativeBinding!==$retainedValidation['binding'])
+        return new WP_Error('sm_resume_validation_evidence','The retained Validator evidence no longer matches its binding.');
+    if($validatorRecovery!==null)unset($GLOBALS['syndamorph_resume_suppress']);
     syndamorph_dialogue_message('submission','developer','validator','implementation_qa',$nativeBinding,
         array('referenceBinding'=>$designBinding,'unresolved'=>$ledger['unresolved']),$on_event);
+    if($on_event&&($validatorRecovery!==null||($stream&&function_exists('syndamorph_shared_backend_enabled')&&
+        syndamorph_shared_backend_enabled()))){
+        $retained=array('binding'=>$nativeBinding,'ledger'=>$ledger,'design'=>$designMemo,
+            'reference'=>$inspectReference,'native'=>$inspectNative,'comparison'=>$comparison);
+        $on_event('validation_checkpoint',array('identity'=>$validationIdentity,'retained'=>$retained,
+            'retainedSha256'=>hash('sha256',wp_json_encode($retained))));
+    }
     $review=$collaborate('validator','Assess the frozen design and browser evidence for the implementation. Return JSON {"decision":"approved|changes_requested","issues":[{"id":"stable id","component":"existing id","category":"alignment|spacing|height|typography|wrapping|other","scope":"section|component","severity":"high|medium|low","detail":"measurable defect and suggested correction","kind":"implementation","status":"open","repairStrategy":"optional: style|structure|hybrid"}],"summary":"..."}. Use category content for literal copy disputes and consult copyComparison. Reuse deterministic issue IDs where applicable. Compiler checks are authoritative. Put host responsibilities, unsupported capabilities and pending editor verification in notes. Approve only with no actionable defects.'.
         ($nativeReview===null?'':' When reporting tile paint or order, compare the browser rectangles and fill colors, sorted by y then x, and cite the exact width and position. Component IDs are stable edit targets and do not encode visual positions. Use computedTextStyles as authority for matching text at the measured width. A CSS declaration overridden in the browser is not a measured difference. Use explicit compiledLayout attributes for layout exceptions. Treat retainedBrowserObservations as archived evidence and reassess any prior issues independently against the current rendering and work order. Distinguish preservation of an observed source element from addition of new content or fill.'),
         array('brief'=>$brief,'design'=>array_replace($designMemo,array('requirementLedger'=>$agentLedger)),

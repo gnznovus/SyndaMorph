@@ -125,3 +125,9 @@ php tests/shared-renderer-transport-test.php
 The WordPress design audit also replays GEN-000004 and GEN-000060 from production-dialogue-archives.json. The fixture contains the original completed model responses, archived reference HTML, reference checksums, responsive widths, and relevant terminal receipts. Each export and response has a recorded SHA-256. The export includes screenshot receipts, so the replay renders the retained reference in Chromium and measures fresh evidence. The scripted Boss revalidation supplies the decision after the point where GEN-000060 originally stopped.
 
 The archive regressions verify the corrected CTA handoff with deferred native criteria, the initial GEN-000060 approval with its capability observations, and revalidation of the complete introduction on the exact retained artifact. The repeated challenge also exercises the operator review state. The broader offline PHP suite covers later compilation, QA and editor eligibility with fixture responses.
+
+## Validator transport recovery
+
+For a failed standalone native GEN, select **Resume Validator** in History. The route checks any saved shared request ID, replays the archived upstream responses locally, and verifies the native artifact before using a recovered reply or starting an authorized retry. Active requests stay pending. An unknown or partial attempt requires explicit confirmation for one replacement within the existing budget.
+
+See the [GEN-000005 investigation](gen-000005-transport-investigation.md) for the original evidence, the remaining root-cause uncertainty, and the diagnostic fields to collect on future failures.

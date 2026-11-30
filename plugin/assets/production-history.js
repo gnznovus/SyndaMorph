@@ -88,6 +88,15 @@
         }
         detail.append(actions);
         const context=record.context||{};
+        const lastFailure=[...(record.events||[])].reverse().find(event=>event.type==='job_error')?.data;
+        if(record.status==='failed' && context.outputType==='gutenberg' && !context.scope &&
+            lastFailure?.code==='sm_generation_transport' && lastFailure.role==='validator' && lastFailure.task==='validation'){
+            actions.prepend(button('Resume Validator',async()=>{
+                if(!clearDetail())return;
+                try { await window.SyndaMorphProductionReplay.resumeValidator(record); }
+                catch(error){ status.textContent=error.message; }
+            }));
+        }
         if(context.workflow==='source-scope-v1') {
             actions.prepend(button('Open scope checkpoint',()=>window.SyndaMorphScope.open(record.id)));
             const manifest=[...(record.events||[])].reverse().find(event=>event.type==='scope_manifest');

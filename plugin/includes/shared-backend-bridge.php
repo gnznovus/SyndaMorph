@@ -188,14 +188,14 @@ function syndamorph_shared_backend_catalog( string $provider ) {
 /** Preserve all SyndaMorph agent calls and their original signature. */
 function syndamorph_shared_backend_generate( string $provider, string $model, string $system,
     string $input, int $max_tokens, bool $stream, ?callable $on_delta,
-    array $images, string $cache_prefix ) {
+    array $images, string $cache_prefix, ?string $request_id = null ) {
     if ( 'anthropic' !== $provider ) {
         return new WP_Error( 'sm_provider_unsupported', 'Shared backend provider unsupported.' );
     }
     $payload = array( 'provider' => $provider, 'model' => $model, 'system' => $system,
         'input' => $input, 'maxTokens' => $max_tokens, 'stream' => $stream,
         'images' => $images, 'cachePrefix' => $cache_prefix );
-    if ( $stream ) { return syndamorph_shared_backend_stream( $payload, $on_delta ); }
+    if ( $stream ) { return syndamorph_shared_backend_stream( $payload, $on_delta, $request_id ); }
     $reply = syndamorph_shared_backend_request( 'POST', '/api/capabilities/ai/generate', $payload );
     return is_wp_error( $reply ) ? $reply : syndamorph_shared_backend_result( $reply );
 }
@@ -230,69 +230,146 @@ function syndamorph_shared_backend_result( array $reply ) {
             ? 'provider_reported' : 'unavailable' );
 }
 
-function syndamorph_shared_backend_stream( array $payload, ?callable $on_delta = null ) {
+function syndamorph_shared_request_id( $id ): bool {
+    return is_string( $id ) && preg_match( '/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iD', $id ) === 1;
+}
+
+/** Read back the outcome of the exact authenticated request. Never initiate generation here. */
+function syndamorph_shared_backend_reconcile( string $id ): array {
+    if ( ! syndamorph_shared_request_id( $id ) ) { return array( 'state' => 'unknown' ); }
+    $config = syndamorph_shared_backend_config();
+    if ( is_wp_error( $config ) ) { return array( 'state' => 'unknown' ); }
+    $response = wp_remote_request( $config['origin'] . '/api/capabilities/ai/requests/' . $id, array(
+        'method' => 'GET', 'timeout' => 10, 'redirection' => 0, 'sslverify' => true,
+        'limit_response_size' => 740000, 'headers' => array( 'X-Consumer-Key' => $config['key'],
+            'Accept' => 'application/json' ),
+    ) );
+    if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+        return array( 'state' => 'unknown' );
+    }
+    $reply = json_decode( wp_remote_retrieve_body( $response ), true );
+    if ( ( $reply['requestId'] ?? null ) !== $id ||
+        ! in_array( $reply['state'] ?? null, array( 'not_dispatched', 'in_progress', 'interrupted', 'completed' ), true ) ) {
+        return array( 'state' => 'unknown' );
+    }
+    return array_intersect_key( $reply, array( 'state' => true, 'result' => true, 'accounting' => true ) );
+}
+
+function syndamorph_shared_stream_diagnostic( string $id, int $status, int $errno, int $sent,
+    int $received, string $frame_error, string $backend_error ): array {
+    $preflight = array( 'capability_forbidden', 'generation_busy', 'json_required', 'too_large',
+        'invalid_json', 'invalid_request_identity', 'invalid_inference_request', 'invalid_generation_request',
+        'model_not_enabled', 'job_budget_exceeded', 'consumer_quota_exceeded', 'quota_lock_unavailable',
+        'quota_storage_unavailable', 'invalid_quota_reservation', 'paid_ai_disabled', 'provider_not_configured',
+        'model_pricing_unavailable', 'config_unavailable' );
+    $not_sent = $status === 0 && $sent === 0 && in_array( $errno, array( 5, 6, 7 ), true );
+    $state = $not_sent || ( $status >= 400 && in_array( $backend_error, $preflight, true ) )
+        ? 'not_dispatched' : ( $received > 0 ? 'partial' : 'unknown' );
+    $known = array_merge( $preflight, array( 'request_already_claimed', 'request_already_reserved',
+        'request_claim_unavailable', 'provider_rate_limited', 'provider_timeout', 'provider_transport_failed',
+        'provider_invalid_request', 'provider_authentication_failed', 'provider_billing_required',
+        'provider_permission_denied', 'provider_model_not_found', 'provider_unavailable',
+        'provider_request_failed', 'provider_response_invalid', 'provider_incomplete', 'usage_logging_unavailable' ) );
+    $provider_error = in_array( $backend_error, $known, true ) ? $backend_error : '';
+    $reason = $provider_error ?: ( $frame_error ?: ( $errno ? 'connection_interrupted' :
+        ( $status !== 200 ? 'unexpected_http_status' : 'missing_final' ) ) );
+    return array( 'requestId' => $id, 'state' => $state, 'reason' => $reason,
+        'httpStatus' => $status, 'curlErrno' => $errno, 'responseDeltaBytes' => $received );
+}
+
+function syndamorph_shared_backend_stream( array $payload, ?callable $on_delta = null, ?string $request_id = null ) {
+    $id = $request_id ?? wp_generate_uuid4();
+    if ( ! syndamorph_shared_request_id( $id ) ) {
+        return new WP_Error( 'sm_stream_unavailable', 'Invalid shared streaming request identity.' );
+    }
     if ( ! function_exists( 'curl_init' ) ) {
         return new WP_Error( 'sm_stream_unavailable', 'PHP cURL is required for shared streaming.' );
     }
     $config = syndamorph_shared_backend_config();
     if ( is_wp_error( $config ) ) { return $config; }
     $h = curl_init( $config['origin'] . '/api/capabilities/ai/generate-stream' );
-    if ( false === $h ) { return new WP_Error( 'sm_generation_transport', 'Cannot initialize streaming.' ); }
-    $pending = ''; $bytes = 0; $deltaBytes = 0; $error = false; $complete = false; $result = null;
-    $process = static function ( string $frame ) use ( &$complete, &$result, &$error, &$deltaBytes, $on_delta ): void {
+    if ( false === $h ) { return new WP_Error( 'sm_generation_transport', 'Cannot initialize streaming.',
+        array( 'transport' => array( 'requestId' => $id, 'state' => 'not_dispatched', 'reason' => 'curl_initialize' ) ) ); }
+    $pending = ''; $bytes = 0; $deltaBytes = 0; $frameError = ''; $backendError = ''; $observed = array(); $result = null; $status = 0;
+    $process = static function ( string $frame ) use ( &$result, &$frameError, &$backendError, &$deltaBytes, &$observed, $on_delta ): void {
         $lines = preg_split( '/\r?\n/', $frame ); $data = array();
         foreach ( $lines as $line ) {
             if ( str_starts_with( $line, 'data:' ) ) { $data[] = ltrim( substr( $line, 5 ), ' ' ); }
         }
         if ( ! $data ) { return; }
         $event = json_decode( implode( "\n", $data ), true );
-        if ( ! is_array( $event ) ) { $error = true; return; }
-        if ( 'delta' === ( $event['type'] ?? '' ) && is_string( $event['text'] ?? null ) && ! $complete ) {
+        if ( ! is_array( $event ) ) { $frameError = 'invalid_event_json'; return; }
+        if ( 'delta' === ( $event['type'] ?? '' ) && is_string( $event['text'] ?? null ) && $result === null ) {
             $deltaBytes += strlen( $event['text'] );
-            if ( $deltaBytes > 120000 ) { $error = true; return; }
+            if ( $deltaBytes > 120000 ) { $frameError = 'text_limit'; return; }
             if ( $on_delta ) { $on_delta( $event['text'] ); }
-        } elseif ( 'final' === ( $event['type'] ?? '' ) && ! $complete &&
-            is_array( $event['result'] ?? null ) ) {
-            $complete = true; $result = $event['result'];
-        } else { $error = true; }
+        } elseif ( 'final' === ( $event['type'] ?? '' ) && $result === null && is_array( $event['result'] ?? null ) ) {
+            $result = $event['result'];
+        } elseif ( 'error' === ( $event['type'] ?? '' ) && $result === null ) {
+            $backendError = is_string( $event['error'] ?? null ) ? $event['error'] : '';
+            $observed = is_array( $event['usage'] ?? null ) ? $event['usage'] : array();
+            $frameError = 'backend_stream_error';
+        } else { $frameError = 'unexpected_stream_event'; }
     };
-    $writer = static function ( $curl, string $chunk ) use ( &$pending, &$bytes, &$error, $process ): int {
+    $writer = static function ( $curl, string $chunk ) use ( &$pending, &$bytes, &$status, &$frameError, $process ): int {
         $length = strlen( $chunk ); $bytes += $length;
-        if ( $bytes > 1000000 ) { $error = true; return 0; }
-        // CRLF can be split across arbitrary cURL writes; parse accumulated raw bytes.
+        if ( $bytes > 1000000 ) { $frameError = 'response_limit'; return 0; }
         $pending .= $chunk;
-        if ( strlen( $pending ) > 65536 ) { $error = true; return 0; }
-        while ( preg_match( '/\\r?\\n\\r?\\n/', $pending, $match, PREG_OFFSET_CAPTURE ) ) {
+        if ( $status >= 400 ) {
+            if ( strlen( $pending ) > 8192 ) { $frameError = 'http_error_body_limit'; return 0; }
+            return $length;
+        }
+        while ( preg_match( '/\r?\n\r?\n/', $pending, $match, PREG_OFFSET_CAPTURE ) ) {
             $pos = $match[0][1];
             $width = strlen( $match[0][0] );
+            if ( $pos > 740000 ) { $frameError = 'frame_limit'; return 0; }
             $frame = substr( $pending, 0, $pos );
             $pending = substr( $pending, $pos + $width );
             $process( $frame );
-            if ( $error ) { return 0; }
+            if ( $frameError ) { return 0; }
         }
+        if ( strlen( $pending ) > 740000 ) { $frameError = 'frame_limit'; return 0; }
         return $length;
     };
     $ready = curl_setopt_array( $h, array(
         CURLOPT_POST => true, CURLOPT_POSTFIELDS => wp_json_encode( $payload ),
-        CURLOPT_HTTPHEADER => array(
-            'X-Consumer-Key: ' . $config['key'],
-            'X-Request-Id: ' . wp_generate_uuid4(),
-            'Content-Type: application/json', 'Accept: text/event-stream',
-        ),
+        CURLOPT_HTTPHEADER => array( 'X-Consumer-Key: ' . $config['key'], 'X-Request-Id: ' . $id,
+            'X-SyndaMorph-Reconcile: 1', 'Content-Type: application/json', 'Accept: text/event-stream' ),
         CURLOPT_RETURNTRANSFER => true, CURLOPT_WRITEFUNCTION => $writer,
+        CURLOPT_HEADERFUNCTION => static function ( $curl, string $line ) use ( &$status ): int {
+            if ( preg_match( '~^HTTP/\S+ (\d{3})~', $line, $match ) ) { $status = (int) $match[1]; }
+            return strlen( $line );
+        },
         CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_TIMEOUT => 250,
-        CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => true,
-        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
     ) );
     if ( ! $ready ) { curl_close( $h ); return new WP_Error( 'sm_stream_unavailable', 'Cannot configure stream.' ); }
-    if ( ! $on_delta ) { ob_start(); }
-    try { $ok = curl_exec( $h ); }
-    finally { if ( ! $on_delta ) { ob_end_clean(); } }
-    $status = (int) curl_getinfo( $h, CURLINFO_HTTP_CODE );
-    curl_close( $h );
-    if ( false === $ok || $error || ! $complete || 200 !== $status ) {
-        return new WP_Error( 'sm_generation_transport', 'Shared streaming failed or did not finish.',
-            array( 'status' => 502 ) );
+    try {
+        curl_exec( $h );
+        $status = (int) curl_getinfo( $h, CURLINFO_HTTP_CODE );
+        $errno = curl_errno( $h );
+        $sent = (int) curl_getinfo( $h, CURLINFO_REQUEST_SIZE );
+    } finally { curl_close( $h ); }
+    if ( 200 === $status && $result !== null && $frameError === '' ) {
+        // The complete application frame is authoritative even if TCP closes badly after it.
+        return syndamorph_shared_backend_result( $result );
     }
-    return syndamorph_shared_backend_result( $result );
+    if ( $status >= 400 ) {
+        $reply = json_decode( $pending, true );
+        $backendError = is_string( $reply['error'] ?? null ) ? $reply['error'] : '';
+        $observed = is_array( $reply['usage'] ?? null ) ? $reply['usage'] : array();
+    }
+    $diagnostic = syndamorph_shared_stream_diagnostic( $id, $status, $errno, $sent, $deltaBytes, $frameError, $backendError );
+    return new WP_Error( 'sm_generation_transport', 'Shared streaming failed or did not finish.',
+        array( 'status' => 502, 'transport' => $diagnostic ) +
+        syndamorph_shared_observed_usage( $observed ) );
+}
+
+function syndamorph_shared_observed_usage( array $observed ): array {
+    $usage = array();
+    foreach ( array( 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens' ) as $key ) {
+        $value = $observed[$key] ?? null;
+        if ( is_int( $value ) && $value >= 0 ) { $usage[$key] = $value; }
+    }
+    return $usage ? array( 'usage' => $usage, 'metering' => 'partial' ) : array();
 }

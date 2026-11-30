@@ -339,9 +339,21 @@
         setReview(label+' failed',message + (data.field ? ' Field: '+data.field+'.' : '')+' Inspect History before retrying.');
         timeline.scrollTop = timeline.scrollHeight;
     }
+    const attemptCosts = new Map();
     function onEvent(type, data) {
+        if(type==='agent_reconciled'){
+            onEvent('agent_start', data);
+            onEvent('agent_delta', {...data,text:data.text});
+            onEvent('agent_complete', data);
+            return;
+        }
         if(type==='agent_complete' || type==='agent_failure'){
-            liveCost += Math.max(0,Number(data.metric?.estimatedCostUsd)||0);
+            const cost=Math.max(0,Number(data.metric?.estimatedCostUsd)||0);
+            if(data.requestId){
+                liveCost -= attemptCosts.get(data.requestId) || 0;
+                attemptCosts.set(data.requestId,cost);
+            }
+            liveCost += cost;
             showCost();
         }
         const task=data.task || data.role;
@@ -516,8 +528,9 @@
     async function readEvents(response) {
         if (!response.ok) {
             let message = 'Production request failed (HTTP ' + response.status + ').';
-            try { const data = await response.json(); message = data.message || message; } catch (_) {}
-            throw new Error(message);
+            let code;
+            try { const data = await response.json(); message = data.message || message; code = data.code; } catch (_) {}
+            throw Object.assign(new Error(message), {code});
         }
         if (!response.body) throw new Error('This browser cannot read the streaming response.');
         const reader = response.body.getReader();
@@ -565,6 +578,27 @@
     // History uses the exact same event consumer and output renderer as live jobs.
     window.SyndaMorphProductionReplay = Object.freeze({
         busy: () => running || replaying,
+        async resumeValidator(record) {
+            await this.replay(record);
+            running=true;
+            run.disabled=true;
+            if (reset) reset.disabled=true;
+            text(operation,'Checking the saved Validator request');
+            const base=cfg.url.split('/ai/team-stream')[0];
+            const resume=async confirmUnknown=>readEvents(await fetch(base+'/history/'+encodeURIComponent(record.id)+'/resume',{
+                method:'POST',credentials:'same-origin',
+                headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,'Accept':'text/event-stream'},
+                body:JSON.stringify({confirmUnknown}),
+            }));
+            try {
+                try { await resume(false); }
+                catch(error) {
+                    if (error.code!=='sm_validation_confirmation') throw error;
+                    if (window.confirm(error.message)) await resume(true);
+                }
+            } catch(error) { text(notice,error.message); }
+            finally { running=false;run.disabled=false;if(reset)reset.disabled=false;setControls(false); }
+        },
         async replay(record, animated = false) {
             if (running || replaying || exportControl?.busy()) throw new Error('A production job is already active.');
             replaying = true;
@@ -572,7 +606,7 @@
             if (reset) reset.disabled = true;
             try {
                 clearMessages(); clearReports(); timeline.replaceChildren();
-                liveCost=0;showCost();paused=false;setControls(false);
+                liveCost=0;attemptCosts.clear();showCost();paused=false;setControls(false);
                 results.hidden = true; completed = 0; completedRoles.clear();
                 activeFormat = record.context?.outputType || 'html';
                 syncRoster();
@@ -591,7 +625,7 @@
                     const event = events[i];
                     if (event.type === 'job_error') {
                         showFailure(event.data || {});
-                        break;
+                        continue;
                     }
                     onEvent(event.type, event.data);
                     if (animated && event.type !== 'agent_delta') await new Promise(resolve => setTimeout(resolve, 300));

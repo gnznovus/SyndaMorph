@@ -367,6 +367,9 @@ if($live){
 if(function_exists('syndamorph_dialogue_binding'))
     require is_file(__DIR__.'/production-archive-dialogue.php')?__DIR__.'/production-archive-dialogue.php':
         $fixtureDirectory.'/production-archive-dialogue.php';
+if(function_exists('syndamorph_validation_archive'))
+    require is_file(__DIR__.'/validator-archive-recovery.php')?__DIR__.'/validator-archive-recovery.php':
+        $fixtureDirectory.'/validator-archive-recovery.php';
 
 $failures=array();
 foreach($cases as $case){
