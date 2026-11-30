@@ -603,7 +603,12 @@
             if (reset) reset.disabled=true;
             text(operation,'Checking the saved Validator request');
             try { await resumeSavedJob(record.id); }
-            catch(error) { text(notice,error.message); }
+            catch(error) {
+                if(!error.reported){
+                    text(operation,error.message);
+                    setFeed('Validator recovery blocked','error');
+                }
+            }
             finally { running=false;run.disabled=false;if(reset)reset.disabled=false;setControls(false); }
         },
         async replay(record, animated = false) {
@@ -692,7 +697,7 @@
         }catch(error){
             if(!error.reported){
                 paused=true;
-                text(notice,error.message);
+                text(operation,error.message);
                 setFeed('Resume blocked · checkpoint remains paused','error');
             }
         }finally{running=false;setControls(false);}
