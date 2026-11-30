@@ -1,0 +1,3138 @@
+{
+  "sourceSha256": "06d76e58bba73312e83cfc84fabc935cdc52d8ee6339a7824827d240bf487751",
+  "jobId": "GEN-000005",
+  "brief": "Create a responsive, premium hotel hero section with a welcoming headline, short introduction, and clear call-to-action. Use a self-contained layout without external assets.",
+  "events": [
+    {
+      "type": "renderer_ready",
+      "data": {
+        "protocol": 2,
+        "build": "e30d5f87c8cdf57834ece66207a478fca50684ec90fb0893adbce6aa2ef9a5b9",
+        "expectedWidths": [
+          1440,
+          768,
+          375
+        ]
+      },
+      "at": "2026-11-30 04:52:20Z"
+    },
+    {
+      "type": "agent_start",
+      "data": {
+        "role": "boss",
+        "task": "boss",
+        "reservedCostUsd": 0.06455
+      },
+      "at": "2026-11-30 04:52:20Z"
+    },
+    {
+      "type": "agent_delta",
+      "data": {
+        "role": "boss",
+        "task": "boss",
+        "text": "{\"version\":1,\"title\":\"Premium hotel hero section\",\"sections\":[{\"id\":\"hero\",\"label\":\"Hero\",\"parent\":null},{\"id\":\"hero-content\",\"label\":\"Hero content\",\"parent\":\"hero\"},{\"id\":\"hero-actions\",\"label\":\"Hero actions\",\"parent\":\"hero\"}],\"requirements\":[{\"id\":\"hero-heading\",\"target\":\"hero-content\",\"dimension\":\"content\",\"basis\":\"brief\",\"requirement\":\"One welcoming headline as the section's level-2 heading, since the host owns the page h1.\",\"acceptance\":\"Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.\",\"check\":{\"kind\":\"element\",\"selector\":\"h2\",\"widths\":[1440,768,375]}},{\"id\":\"hero-intro\",\"target\":\"hero-content\",\"dimension\":\"content\",\"basis\":\"brief\",\"requirement\":\"One short introduction paragraph of one to two sentences of generic hospitality copy.\",\"acceptance\":\"One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees.\"},{\"id\":\"hero-cta\",\"target\":\"hero-actions\",\"dimension\":\"functional\",\"basis\":\"brief\",\"requirement\":\"One clear call-to-action button linking to a provisional local fragment such as #rooms.\",\"acceptance\":\"Button text is a short action phrase; href is a local #fragment; no external URL or script.\"},{\"id\":\"hero-visual\",\"target\":\"hero\",\"dimension\":\"visual\",\"basis\":\"brief\",\"requirement\":\"Premium feel using a self-contained background color or gradient, restrained palette and generous spacing; no external images.\",\"acceptance\":\"Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced.\"},{\"id\":\"hero-responsive\",\"target\":\"hero\",\"dimension\":\"responsive\",\"basis\":\"brief\",\"requirement\":\"Layout works at 1440, 768 and 375 CSS px.\",\"acceptance\":\"No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.\",\"check\":{\"kind\":\"element\",\"selector\":\"section\",\"widths\":[1440,768,375]}},{\"id\":\"hero-fluid\",\"target\":\"hero\",\"dimension\":\"responsive\",\"basis\":\"standard\",\"requirement\":\"Fluid heading size and section padding using clamp(); no fluid blockGap.\",\"acceptance\":\"Heading and padding scale smoothly between 375 and 1440 px without fixed widths.\"},{\"id\":\"hero-cta-width\",\"target\":\"hero-actions\",\"dimension\":\"responsive\",\"basis\":\"standard\",\"requirement\":\"CTA keeps its natural width at all viewports; no mobile-only full-width variant unless the design is approved.\",\"acceptance\":\"CTA width is content-driven at 1440, 768 and 375 px.\"},{\"id\":\"hero-contrast\",\"target\":\"hero\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"Heading, intro and CTA text meet WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text) against their backgrounds.\",\"acceptance\":\"Contrast ratios pass on the compiled artifact; unverified until measured.\"},{\"id\":\"hero-focus\",\"target\":\"hero-actions\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"CTA uses native link or button semantics and shows a visible keyboard focus indicator.\",\"acceptance\":\"Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser.\"},{\"id\":\"hero-fragment\",\"target\":\"hero\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.\",\"acceptance\":\"Fragment contains one section and one scoped style element; no executable or remote references.\"},{\"id\":\"hero-host-scope\",\"target\":\"page\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Document language, title, metadata, viewport and page-level structured data stay with the host.\",\"acceptance\":\"Not required in fragment review; host responsibility.\"},{\"id\":\"hero-editability\",\"target\":\"hero\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Gutenberg editability of the hero is a verification need until conversion and editor checks run.\",\"acceptance\":\"Recorded as unverified until the native block conversion is tested in the editor.\"}]}"
+      },
+      "at": "2026-11-30 04:52:31Z"
+    },
+    {
+      "type": "agent_complete",
+      "data": {
+        "role": "boss",
+        "task": "boss",
+        "metric": {
+          "inputTokens": 1581,
+          "outputTokens": 3363,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 2920,
+          "role": "boss",
+          "task": "boss",
+          "status": "completed",
+          "metering": "provider_reported",
+          "unmeteredReserveUsd": 0,
+          "elapsedMs": 14977,
+          "estimatedCostUsd": 0.002205,
+          "reservedCostUsd": 0.06455,
+          "outputCap": 128000,
+          "contextBytes": 2448,
+          "imageBytes": 0,
+          "responseBytes": 3920
+        }
+      },
+      "at": "2026-11-30 04:52:35Z"
+    },
+    {
+      "type": "handoff",
+      "data": {
+        "from": "boss",
+        "to": "designer",
+        "type": "assignment",
+        "requirements": {
+          "title": "Premium hotel hero section",
+          "sections": [
+            "Hero",
+            "Hero content",
+            "Hero actions"
+          ],
+          "constraints": [
+            "Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.",
+            "Document language, title, metadata, viewport and page-level structured data stay with the host.",
+            "Gutenberg editability of the hero is a verification need until conversion and editor checks run."
+          ],
+          "acceptance": [
+            "Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.",
+            "One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees.",
+            "Button text is a short action phrase; href is a local #fragment; no external URL or script.",
+            "Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced.",
+            "No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.",
+            "Heading and padding scale smoothly between 375 and 1440 px without fixed widths.",
+            "CTA width is content-driven at 1440, 768 and 375 px.",
+            "Contrast ratios pass on the compiled artifact; unverified until measured.",
+            "Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser.",
+            "Fragment contains one section and one scoped style element; no executable or remote references.",
+            "Not required in fragment review; host responsibility.",
+            "Recorded as unverified until the native block conversion is tested in the editor."
+          ],
+          "specification": {
+            "version": 1,
+            "format": "structured",
+            "title": "Premium hotel hero section",
+            "sections": [
+              {
+                "id": "hero",
+                "label": "Hero",
+                "parent": null
+              },
+              {
+                "id": "hero-content",
+                "label": "Hero content",
+                "parent": "hero"
+              },
+              {
+                "id": "hero-actions",
+                "label": "Hero actions",
+                "parent": "hero"
+              }
+            ],
+            "requirements": [
+              {
+                "id": "hero-heading",
+                "target": "hero-content",
+                "dimension": "content",
+                "basis": "brief",
+                "requirement": "One welcoming headline as the section's level-2 heading, since the host owns the page h1.",
+                "acceptance": "Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.",
+                "check": {
+                  "kind": "element",
+                  "selector": "h2",
+                  "widths": [
+                    1440,
+                    768,
+                    375
+                  ]
+                }
+              },
+              {
+                "id": "hero-intro",
+                "target": "hero-content",
+                "dimension": "content",
+                "basis": "brief",
+                "requirement": "One short introduction paragraph of one to two sentences of generic hospitality copy.",
+                "acceptance": "One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees."
+              },
+              {
+                "id": "hero-cta",
+                "target": "hero-actions",
+                "dimension": "functional",
+                "basis": "brief",
+                "requirement": "One clear call-to-action button linking to a provisional local fragment such as #rooms.",
+                "acceptance": "Button text is a short action phrase; href is a local #fragment; no external URL or script."
+              },
+              {
+                "id": "hero-visual",
+                "target": "hero",
+                "dimension": "visual",
+                "basis": "brief",
+                "requirement": "Premium feel using a self-contained background color or gradient, restrained palette and generous spacing; no external images.",
+                "acceptance": "Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced."
+              },
+              {
+                "id": "hero-responsive",
+                "target": "hero",
+                "dimension": "responsive",
+                "basis": "brief",
+                "requirement": "Layout works at 1440, 768 and 375 CSS px.",
+                "acceptance": "No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.",
+                "check": {
+                  "kind": "element",
+                  "selector": "section",
+                  "widths": [
+                    1440,
+                    768,
+                    375
+                  ]
+                }
+              },
+              {
+                "id": "hero-fluid",
+                "target": "hero",
+                "dimension": "responsive",
+                "basis": "standard",
+                "requirement": "Fluid heading size and section padding using clamp(); no fluid blockGap.",
+                "acceptance": "Heading and padding scale smoothly between 375 and 1440 px without fixed widths."
+              },
+              {
+                "id": "hero-cta-width",
+                "target": "hero-actions",
+                "dimension": "responsive",
+                "basis": "standard",
+                "requirement": "CTA keeps its natural width at all viewports; no mobile-only full-width variant unless the design is approved.",
+                "acceptance": "CTA width is content-driven at 1440, 768 and 375 px."
+              },
+              {
+                "id": "hero-contrast",
+                "target": "hero",
+                "dimension": "accessibility",
+                "basis": "standard",
+                "requirement": "Heading, intro and CTA text meet WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text) against their backgrounds.",
+                "acceptance": "Contrast ratios pass on the compiled artifact; unverified until measured."
+              },
+              {
+                "id": "hero-focus",
+                "target": "hero-actions",
+                "dimension": "accessibility",
+                "basis": "standard",
+                "requirement": "CTA uses native link or button semantics and shows a visible keyboard focus indicator.",
+                "acceptance": "Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser."
+              },
+              {
+                "id": "hero-fragment",
+                "target": "hero",
+                "dimension": "implementation",
+                "basis": "standard",
+                "requirement": "Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.",
+                "acceptance": "Fragment contains one section and one scoped style element; no executable or remote references."
+              },
+              {
+                "id": "hero-host-scope",
+                "target": "page",
+                "dimension": "implementation",
+                "basis": "standard",
+                "requirement": "Document language, title, metadata, viewport and page-level structured data stay with the host.",
+                "acceptance": "Not required in fragment review; host responsibility."
+              },
+              {
+                "id": "hero-editability",
+                "target": "hero",
+                "dimension": "implementation",
+                "basis": "standard",
+                "requirement": "Gutenberg editability of the hero is a verification need until conversion and editor checks run.",
+                "acceptance": "Recorded as unverified until the native block conversion is tested in the editor."
+              }
+            ]
+          }
+        },
+        "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+        "specificationReceipt": {
+          "version": 1,
+          "format": "structured",
+          "specificationSha256": "c9200eef74e29f764a9d1f36109565b38c4236bd6063ebf46a4f64ab8a78d819",
+          "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+          "sourceEvidenceSha256": null,
+          "referenceArchiveId": null,
+          "viewportWidths": [
+            1440,
+            768,
+            375
+          ]
+        }
+      },
+      "at": "2026-11-30 04:52:35Z"
+    },
+    {
+      "type": "agent_message",
+      "data": {
+        "type": "assignment",
+        "sender": "boss",
+        "receiver": "designer",
+        "jobId": 5,
+        "stage": "designer",
+        "binding": {
+          "artifactSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "production-brief",
+            "work-order"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "ae2e1e0cb52ebb9ac384208c27ae644f558cab0d009055e4a58576e1f569829b"
+        },
+        "payload": {
+          "priorDecision": {
+            "from": "boss",
+            "to": "designer",
+            "type": "assignment",
+            "requirements": {
+              "title": "Premium hotel hero section",
+              "sections": [
+                "Hero",
+                "Hero content",
+                "Hero actions"
+              ],
+              "constraints": [
+                "Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.",
+                "Document language, title, metadata, viewport and page-level structured data stay with the host.",
+                "Gutenberg editability of the hero is a verification need until conversion and editor checks run."
+              ],
+              "acceptance": [
+                "Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.",
+                "One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees.",
+                "Button text is a short action phrase; href is a local #fragment; no external URL or script.",
+                "Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced.",
+                "No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.",
+                "Heading and padding scale smoothly between 375 and 1440 px without fixed widths.",
+                "CTA width is content-driven at 1440, 768 and 375 px.",
+                "Contrast ratios pass on the compiled artifact; unverified until measured.",
+                "Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser.",
+                "Fragment contains one section and one scoped style element; no executable or remote references.",
+                "Not required in fragment review; host responsibility.",
+                "Recorded as unverified until the native block conversion is tested in the editor."
+              ],
+              "specification": {
+                "version": 1,
+                "format": "structured",
+                "title": "Premium hotel hero section",
+                "sections": [
+                  {
+                    "id": "hero",
+                    "label": "Hero",
+                    "parent": null
+                  },
+                  {
+                    "id": "hero-content",
+                    "label": "Hero content",
+                    "parent": "hero"
+                  },
+                  {
+                    "id": "hero-actions",
+                    "label": "Hero actions",
+                    "parent": "hero"
+                  }
+                ],
+                "requirements": [
+                  {
+                    "id": "hero-heading",
+                    "target": "hero-content",
+                    "dimension": "content",
+                    "basis": "brief",
+                    "requirement": "One welcoming headline as the section's level-2 heading, since the host owns the page h1.",
+                    "acceptance": "Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.",
+                    "check": {
+                      "kind": "element",
+                      "selector": "h2",
+                      "widths": [
+                        1440,
+                        768,
+                        375
+                      ]
+                    }
+                  },
+                  {
+                    "id": "hero-intro",
+                    "target": "hero-content",
+                    "dimension": "content",
+                    "basis": "brief",
+                    "requirement": "One short introduction paragraph of one to two sentences of generic hospitality copy.",
+                    "acceptance": "One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees."
+                  },
+                  {
+                    "id": "hero-cta",
+                    "target": "hero-actions",
+                    "dimension": "functional",
+                    "basis": "brief",
+                    "requirement": "One clear call-to-action button linking to a provisional local fragment such as #rooms.",
+                    "acceptance": "Button text is a short action phrase; href is a local #fragment; no external URL or script."
+                  },
+                  {
+                    "id": "hero-visual",
+                    "target": "hero",
+                    "dimension": "visual",
+                    "basis": "brief",
+                    "requirement": "Premium feel using a self-contained background color or gradient, restrained palette and generous spacing; no external images.",
+                    "acceptance": "Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced."
+                  },
+                  {
+                    "id": "hero-responsive",
+                    "target": "hero",
+                    "dimension": "responsive",
+                    "basis": "brief",
+                    "requirement": "Layout works at 1440, 768 and 375 CSS px.",
+                    "acceptance": "No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.",
+                    "check": {
+                      "kind": "element",
+                      "selector": "section",
+                      "widths": [
+                        1440,
+                        768,
+                        375
+                      ]
+                    }
+                  },
+                  {
+                    "id": "hero-fluid",
+                    "target": "hero",
+                    "dimension": "responsive",
+                    "basis": "standard",
+                    "requirement": "Fluid heading size and section padding using clamp(); no fluid blockGap.",
+                    "acceptance": "Heading and padding scale smoothly between 375 and 1440 px without fixed widths."
+                  },
+                  {
+                    "id": "hero-cta-width",
+                    "target": "hero-actions",
+                    "dimension": "responsive",
+                    "basis": "standard",
+                    "requirement": "CTA keeps its natural width at all viewports; no mobile-only full-width variant unless the design is approved.",
+                    "acceptance": "CTA width is content-driven at 1440, 768 and 375 px."
+                  },
+                  {
+                    "id": "hero-contrast",
+                    "target": "hero",
+                    "dimension": "accessibility",
+                    "basis": "standard",
+                    "requirement": "Heading, intro and CTA text meet WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text) against their backgrounds.",
+                    "acceptance": "Contrast ratios pass on the compiled artifact; unverified until measured."
+                  },
+                  {
+                    "id": "hero-focus",
+                    "target": "hero-actions",
+                    "dimension": "accessibility",
+                    "basis": "standard",
+                    "requirement": "CTA uses native link or button semantics and shows a visible keyboard focus indicator.",
+                    "acceptance": "Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser."
+                  },
+                  {
+                    "id": "hero-fragment",
+                    "target": "hero",
+                    "dimension": "implementation",
+                    "basis": "standard",
+                    "requirement": "Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.",
+                    "acceptance": "Fragment contains one section and one scoped style element; no executable or remote references."
+                  },
+                  {
+                    "id": "hero-host-scope",
+                    "target": "page",
+                    "dimension": "implementation",
+                    "basis": "standard",
+                    "requirement": "Document language, title, metadata, viewport and page-level structured data stay with the host.",
+                    "acceptance": "Not required in fragment review; host responsibility."
+                  },
+                  {
+                    "id": "hero-editability",
+                    "target": "hero",
+                    "dimension": "implementation",
+                    "basis": "standard",
+                    "requirement": "Gutenberg editability of the hero is a verification need until conversion and editor checks run.",
+                    "acceptance": "Recorded as unverified until the native block conversion is tested in the editor."
+                  }
+                ]
+              }
+            },
+            "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+            "specificationReceipt": {
+              "version": 1,
+              "format": "structured",
+              "specificationSha256": "c9200eef74e29f764a9d1f36109565b38c4236bd6063ebf46a4f64ab8a78d819",
+              "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+              "sourceEvidenceSha256": null,
+              "referenceArchiveId": null,
+              "viewportWidths": [
+                1440,
+                768,
+                375
+              ]
+            }
+          }
+        },
+        "id": "30649d91feefa66f7248fe033cf848e02bb6a1a53675b7ae4a406066a56d7992"
+      },
+      "at": "2026-11-30 04:52:35Z"
+    },
+    {
+      "type": "agent_start",
+      "data": {
+        "role": "designer",
+        "task": "designer",
+        "reservedCostUsd": 0.064689
+      },
+      "at": "2026-11-30 04:52:35Z"
+    },
+    {
+      "type": "agent_delta",
+      "data": {
+        "role": "designer",
+        "task": "designer",
+        "text": "<section class=\"hero-premium\" aria-labelledby=\"hero-premium-title\">\n  <style>\n    .hero-premium {\n      --hp-ink: #18283a;\n      --hp-ink-deep: #0f1a27;\n      --hp-cream: #f7f2e8;\n      --hp-gold: #f2c36b;\n      --hp-text-soft: #e6dfd2;\n      box-sizing: border-box;\n      display: flex;\n      align-items: center;\n      width: 100%;\n      max-width: 100%;\n      overflow-wrap: break-word;\n      padding: clamp(3rem, 8vw, 6.5rem) clamp(1.25rem, 5vw, 4rem);\n      background: linear-gradient(135deg, var(--hp-ink) 0%, var(--hp-ink-deep) 100%);\n      color: var(--hp-cream);\n      font-family: inherit;\n    }\n\n    .hero-premium *,\n    .hero-premium *::before,\n    .hero-premium *::after {\n      box-sizing: border-box;\n    }\n\n    .hero-premium__content {\n      display: flex;\n      flex-direction: column;\n      align-items: flex-start;\n      gap: clamp(1.25rem, 3vw, 2rem);\n      max-width: 40rem;\n      min-width: 0;\n    }\n\n    .hero-premium__eyebrow {\n      margin: 0;\n      font-size: clamp(0.8rem, 0.75rem + 0.3vw, 0.95rem);\n      font-weight: 600;\n      letter-spacing: 0.14em;\n      text-transform: uppercase;\n      color: var(--hp-gold);\n    }\n\n    .hero-premium__title {\n      margin: 0;\n      font-size: clamp(2.25rem, 1.2rem + 4.2vw, 4.5rem);\n      font-weight: 500;\n      line-height: 1.08;\n      letter-spacing: -0.01em;\n      color: var(--hp-cream);\n      text-wrap: balance;\n    }\n\n    .hero-premium__intro {\n      margin: 0;\n      max-width: 34ch;\n      font-size: clamp(1.05rem, 0.98rem + 0.35vw, 1.25rem);\n      line-height: 1.6;\n      color: var(--hp-text-soft);\n    }\n\n    .hero-premium__actions {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 1rem;\n      margin-top: clamp(0.25rem, 1vw, 0.5rem);\n    }\n\n    .hero-premium__cta {\n      display: inline-flex;\n      align-items: center;\n      justify-content: center;\n      min-height: 2.75rem;\n      padding: 0.75rem clamp(1.25rem, 2.5vw, 2rem);\n      border: 0;\n      border-radius: 999px;\n      background: var(--hp-cream);\n      color: var(--hp-ink);\n      font-size: 1rem;\n      font-weight: 600;\n      line-height: 1.2;\n      text-decoration: none;\n      white-space: nowrap;\n      transition: background-color 0.2s ease;\n    }\n\n    .hero-premium__cta:hover {\n      background: #ffffff;\n    }\n\n    .hero-premium__cta:focus-visible {\n      outline: 3px solid var(--hp-gold);\n      outline-offset: 3px;\n    }\n\n    @media (prefers-reduced-motion: reduce) {\n      .hero-premium__cta {\n        transition: none;\n      }\n    }\n  </style>\n\n  <div class=\"hero-premium__content\">\n    <p class=\"hero-premium__eyebrow\">Welcome</p>\n    <h2 id=\"hero-premium-title\" class=\"hero-premium__title\">A calm place to rest and unwind</h2>\n    <p class=\"hero-premium__intro\">Settle into thoughtfully prepared spaces designed for comfort and quiet. Take a look at our rooms and plan a stay that suits you.</p>\n    <div class=\"hero-premium__actions\">\n      <a class=\"hero-premium__cta\" href=\"#rooms\">Explore rooms</a>\n    </div>\n  </div>\n</section>"
+      },
+      "at": "2026-11-30 04:52:40Z"
+    },
+    {
+      "type": "agent_complete",
+      "data": {
+        "role": "designer",
+        "task": "designer",
+        "metric": {
+          "inputTokens": 2881,
+          "outputTokens": 2060,
+          "cacheReadTokens": 2920,
+          "cacheWriteTokens": 0,
+          "role": "designer",
+          "task": "designer",
+          "status": "completed",
+          "metering": "provider_reported",
+          "unmeteredReserveUsd": 0,
+          "elapsedMs": 9137,
+          "estimatedCostUsd": 0.001347,
+          "reservedCostUsd": 0.064689,
+          "outputCap": 128000,
+          "contextBytes": 6364,
+          "imageBytes": 0,
+          "responseBytes": 3003
+        }
+      },
+      "at": "2026-11-30 04:52:45Z"
+    },
+    {
+      "type": "design_candidate",
+      "data": {
+        "round": 1,
+        "referenceSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+        "referenceHtml": "<section class=\"hero-premium\" aria-labelledby=\"hero-premium-title\">\n  <style>\n    .hero-premium {\n      --hp-ink: #18283a;\n      --hp-ink-deep: #0f1a27;\n      --hp-cream: #f7f2e8;\n      --hp-gold: #f2c36b;\n      --hp-text-soft: #e6dfd2;\n      box-sizing: border-box;\n      display: flex;\n      align-items: center;\n      width: 100%;\n      max-width: 100%;\n      overflow-wrap: break-word;\n      padding: clamp(3rem, 8vw, 6.5rem) clamp(1.25rem, 5vw, 4rem);\n      background: linear-gradient(135deg, var(--hp-ink) 0%, var(--hp-ink-deep) 100%);\n      color: var(--hp-cream);\n      font-family: inherit;\n    }\n\n    .hero-premium *,\n    .hero-premium *::before,\n    .hero-premium *::after {\n      box-sizing: border-box;\n    }\n\n    .hero-premium__content {\n      display: flex;\n      flex-direction: column;\n      align-items: flex-start;\n      gap: clamp(1.25rem, 3vw, 2rem);\n      max-width: 40rem;\n      min-width: 0;\n    }\n\n    .hero-premium__eyebrow {\n      margin: 0;\n      font-size: clamp(0.8rem, 0.75rem + 0.3vw, 0.95rem);\n      font-weight: 600;\n      letter-spacing: 0.14em;\n      text-transform: uppercase;\n      color: var(--hp-gold);\n    }\n\n    .hero-premium__title {\n      margin: 0;\n      font-size: clamp(2.25rem, 1.2rem + 4.2vw, 4.5rem);\n      font-weight: 500;\n      line-height: 1.08;\n      letter-spacing: -0.01em;\n      color: var(--hp-cream);\n      text-wrap: balance;\n    }\n\n    .hero-premium__intro {\n      margin: 0;\n      max-width: 34ch;\n      font-size: clamp(1.05rem, 0.98rem + 0.35vw, 1.25rem);\n      line-height: 1.6;\n      color: var(--hp-text-soft);\n    }\n\n    .hero-premium__actions {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 1rem;\n      margin-top: clamp(0.25rem, 1vw, 0.5rem);\n    }\n\n    .hero-premium__cta {\n      display: inline-flex;\n      align-items: center;\n      justify-content: center;\n      min-height: 2.75rem;\n      padding: 0.75rem clamp(1.25rem, 2.5vw, 2rem);\n      border: 0;\n      border-radius: 999px;\n      background: var(--hp-cream);\n      color: var(--hp-ink);\n      font-size: 1rem;\n      font-weight: 600;\n      line-height: 1.2;\n      text-decoration: none;\n      white-space: nowrap;\n      transition: background-color 0.2s ease;\n    }\n\n    .hero-premium__cta:hover {\n      background: #ffffff;\n    }\n\n    .hero-premium__cta:focus-visible {\n      outline: 3px solid var(--hp-gold);\n      outline-offset: 3px;\n    }\n\n    @media (prefers-reduced-motion: reduce) {\n      .hero-premium__cta {\n        transition: none;\n      }\n    }\n  </style>\n\n  <div class=\"hero-premium__content\">\n    <p class=\"hero-premium__eyebrow\">Welcome</p>\n    <h2 id=\"hero-premium-title\" class=\"hero-premium__title\">A calm place to rest and unwind</h2>\n    <p class=\"hero-premium__intro\">Settle into thoughtfully prepared spaces designed for comfort and quiet. Take a look at our rooms and plan a stay that suits you.</p>\n    <div class=\"hero-premium__actions\">\n      <a class=\"hero-premium__cta\" href=\"#rooms\">Explore rooms</a>\n    </div>\n  </div>\n</section>",
+        "responsive": {
+          "widths": [
+            1440,
+            1350,
+            1200,
+            900,
+            768,
+            600,
+            450,
+            375
+          ],
+          "findings": [],
+          "passed": true,
+          "screenshotSha256ByWidth": {
+            "375": "7c8d8d466969eded9e0c63452ea2b42699c6997319d8822f6bbb47b60dd5646d",
+            "450": "2d90ef2905c883953e1b2246eb9b6d67ab559353225d25b7a390d2343f43788e",
+            "600": "993fd2c9b7f3361571b5d91c59ee3707acc7395068e41aaffc30f02548f4fad2",
+            "768": "f3fb0281c3256bfb85aca471d505a5ef4cf17edb4866b76c139a37f838c28d0a",
+            "900": "51ce0fefa1a45031021f817cf874c069edf1042c4a0a07b0d17c92857a800c5a",
+            "1200": "0e8b1c07b60b32cc5b3a330e780d619cff5e45da87cdd1b2d954f4b43263fc78",
+            "1350": "15ed934a21f4e2cd182e4361a06ed036d37885db18d7f5a5b2a6bde7f42c30fc",
+            "1440": "8befa3b28acc541837061d94493941baf8bb17db72b05ad3bcb688ec02f08343"
+          }
+        },
+        "pinnedSourcePassed": null
+      },
+      "at": "2026-11-30 04:52:50Z"
+    },
+    {
+      "type": "agent_message",
+      "data": {
+        "type": "submission",
+        "sender": "designer",
+        "receiver": "boss",
+        "jobId": 5,
+        "stage": "design_approval",
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "payload": {
+          "specificationReceipt": {
+            "version": 1,
+            "format": "structured",
+            "specificationSha256": "c9200eef74e29f764a9d1f36109565b38c4236bd6063ebf46a4f64ab8a78d819",
+            "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+            "sourceEvidenceSha256": null,
+            "referenceArchiveId": null,
+            "viewportWidths": [
+              1440,
+              768,
+              375
+            ]
+          }
+        },
+        "id": "37e8dbf5fa792de9b5acd124af4eb75e012d3251cce1f09d04493ad76da788a9"
+      },
+      "at": "2026-11-30 04:52:50Z"
+    },
+    {
+      "type": "agent_start",
+      "data": {
+        "role": "boss",
+        "task": "final_approval",
+        "reservedCostUsd": 0.065921
+      },
+      "at": "2026-11-30 04:52:50Z"
+    },
+    {
+      "type": "agent_delta",
+      "data": {
+        "role": "boss",
+        "task": "final_approval",
+        "text": "{\"decision\":\"approved\",\"issues\":[],\"acceptedCapabilityDeviations\":[{\"capability\":\"text-wrap\",\"target\":\"hero-heading (A calm place to rest and unwind)\",\"requestedView\":\"768\",\"reason\":\"The native contract supports text-wrap only on paragraphs (pretty or wrap). Balance on the level-2 heading cannot be converted. The brief does not require balanced wrapping. The measured default wrap at 768 is two lines, with no overflow or clipping (view-768-element-3).\"}],\"requirementChecks\":[{\"id\":\"hero-heading\",\"status\":\"verified\",\"evidence\":[\"view-1440-element-3\",\"view-768-element-3\",\"view-375-element-3\",\"literal-copy\"],\"reason\":\"Exactly one H2 headline at all three widths, with welcoming copy and no invented facts.\"},{\"id\":\"hero-intro\",\"status\":\"verified\",\"evidence\":[\"view-1440-element-4\",\"literal-copy\"],\"reason\":\"One paragraph of two sentences follows the heading, with generic copy and no prices, ratings, awards or guarantees.\"},{\"id\":\"hero-cta\",\"status\":\"verified\",\"evidence\":[\"view-1440-element-6\",\"view-768-element-6\",\"view-375-element-6\"],\"reason\":\"One CTA with short action text 'Explore rooms' and a local href of #rooms; no external URL or script.\"},{\"id\":\"hero-visual\",\"status\":\"verified\",\"evidence\":[\"view-1440-element-0\",\"view-768-element-0\",\"view-375-element-0\"],\"reason\":\"Self-contained two-color linear gradient with a restrained cream and navy palette and no external images.\"},{\"id\":\"hero-responsive\",\"status\":\"verified\",\"evidence\":[\"responsive\",\"view-1440\",\"view-768\",\"view-375\"],\"reason\":\"No overflow at 1440, 768 or 375, and the continuous width sweep passed with no findings.\"},{\"id\":\"hero-fluid\",\"status\":\"verified\",\"evidence\":[\"responsive\",\"view-1440-element-3\",\"view-768-element-3\",\"view-375-element-3\"],\"reason\":\"Heading and padding scale between widths (72px, 51.46px, 36px headings; 64px, 38.4px, 20px horizontal padding) without fixed widths. Continuous sweep passed.\"},{\"id\":\"hero-cta-width\",\"status\":\"verified\",\"evidence\":[\"view-1440-element-6\",\"view-768-element-6\",\"view-375-element-6\"],\"reason\":\"CTA width is content-driven (194px, 170px, 170px) with no mobile-only full-width variant.\"},{\"id\":\"hero-contrast\",\"status\":\"uncertain\",\"evidence\":[\"view-1440-element-3\",\"view-1440-element-4\",\"view-1440-element-6\"],\"reason\":\"Colors are listed, but no measured contrast ratios are in the evidence. Unverified until a browser contrast measurement is taken.\"},{\"id\":\"hero-focus\",\"status\":\"uncertain\",\"evidence\":[\"view-1440-element-6\"],\"reason\":\"The CTA is a keyboard-reachable link. Focus indicator visibility is browser-dependent and unverified until tested.\"},{\"id\":\"hero-fragment\",\"status\":\"verified\",\"evidence\":[\"view-1440-element-0\",\"view-1440\"],\"reason\":\"The projection shows one SECTION root with no scripts, iframes, forms or external references. Full source inspection is still an implementation check.\"},{\"id\":\"hero-host-scope\",\"status\":\"not_applicable\",\"evidence\":[],\"reason\":\"Document language, title and metadata are host responsibilities. The document-title and html-has-lang findings are not fragment defects.\"},{\"id\":\"hero-editability\",\"status\":\"uncertain\",\"evidence\":[],\"reason\":\"Gutenberg editability is unverified until native block conversion and editor checks are run. Carry to the implementation owner.\"}],\"summary\":\"Approved for the fragment design. All three widths render without overflow, and the heading, intro, CTA and responsive checks are verified. The 768 heading balance request is accepted as a deviation because the native contract does not support heading text-wrap. Contrast, focus and editability remain unverified and are handed off to browser and editor QA. Document-level accessibility findings belong to the host.\"}"
+      },
+      "at": "2026-11-30 04:53:00Z"
+    },
+    {
+      "type": "agent_complete",
+      "data": {
+        "role": "boss",
+        "task": "final_approval",
+        "metric": {
+          "inputTokens": 14681,
+          "outputTokens": 3194,
+          "cacheReadTokens": 2920,
+          "cacheWriteTokens": 0,
+          "role": "boss",
+          "task": "final_approval",
+          "status": "completed",
+          "metering": "provider_reported",
+          "unmeteredReserveUsd": 0,
+          "elapsedMs": 15212,
+          "estimatedCostUsd": 0.003094,
+          "reservedCostUsd": 0.065921,
+          "outputCap": 128000,
+          "contextBytes": 25023,
+          "imageBytes": 75048,
+          "responseBytes": 3678
+        }
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "design_requirements",
+      "data": {
+        "referenceSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+        "checks": [
+          {
+            "id": "hero-heading",
+            "dimension": "content",
+            "owner": "browser",
+            "status": "verified",
+            "evidence": [
+              {
+                "id": "view-1440",
+                "status": "verified"
+              },
+              {
+                "id": "view-768",
+                "status": "verified"
+              },
+              {
+                "id": "view-375",
+                "status": "verified"
+              }
+            ]
+          },
+          {
+            "id": "hero-intro",
+            "dimension": "content",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "view-1440-element-4"
+            ]
+          },
+          {
+            "id": "hero-cta",
+            "dimension": "functional",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence."
+          },
+          {
+            "id": "hero-visual",
+            "dimension": "visual",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "view-1440-element-0",
+              "view-768-element-0",
+              "view-375-element-0"
+            ]
+          },
+          {
+            "id": "hero-responsive",
+            "dimension": "responsive",
+            "owner": "browser",
+            "status": "verified",
+            "evidence": [
+              {
+                "id": "view-1440",
+                "status": "verified"
+              },
+              {
+                "id": "view-768",
+                "status": "verified"
+              },
+              {
+                "id": "view-375",
+                "status": "verified"
+              }
+            ]
+          },
+          {
+            "id": "hero-fluid",
+            "dimension": "responsive",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "responsive",
+              "view-1440-element-3",
+              "view-768-element-3",
+              "view-375-element-3"
+            ]
+          },
+          {
+            "id": "hero-cta-width",
+            "dimension": "responsive",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "view-1440-element-6",
+              "view-768-element-6",
+              "view-375-element-6"
+            ]
+          },
+          {
+            "id": "hero-contrast",
+            "dimension": "accessibility",
+            "owner": "boss",
+            "status": "uncertain",
+            "evidence": []
+          },
+          {
+            "id": "hero-focus",
+            "dimension": "accessibility",
+            "owner": "boss",
+            "status": "uncertain",
+            "evidence": []
+          },
+          {
+            "id": "hero-fragment",
+            "dimension": "implementation",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence."
+          },
+          {
+            "id": "hero-host-scope",
+            "dimension": "implementation",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence."
+          },
+          {
+            "id": "hero-editability",
+            "dimension": "implementation",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence."
+          }
+        ],
+        "blocking": [
+          "hero-contrast",
+          "hero-focus"
+        ]
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "requirement_ledger",
+      "data": {
+        "format": "structured",
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "requirements": [
+          {
+            "id": "hero-heading",
+            "dimension": "content",
+            "owner": "browser",
+            "status": "verified",
+            "evidence": [
+              {
+                "id": "view-1440",
+                "status": "verified"
+              },
+              {
+                "id": "view-768",
+                "status": "verified"
+              },
+              {
+                "id": "view-375",
+                "status": "verified"
+              }
+            ],
+            "requirement": {
+              "id": "hero-heading",
+              "target": "hero-content",
+              "dimension": "content",
+              "basis": "brief",
+              "requirement": "One welcoming headline as the section's level-2 heading, since the host owns the page h1.",
+              "acceptance": "Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.",
+              "check": {
+                "kind": "element",
+                "selector": "h2",
+                "widths": [
+                  1440,
+                  768,
+                  375
+                ]
+              }
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "browser",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "id": "view-1440",
+                    "status": "verified"
+                  },
+                  {
+                    "id": "view-768",
+                    "status": "verified"
+                  },
+                  {
+                    "id": "view-375",
+                    "status": "verified"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero-intro",
+            "dimension": "content",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "view-1440-element-4"
+            ],
+            "requirement": {
+              "id": "hero-intro",
+              "target": "hero-content",
+              "dimension": "content",
+              "basis": "brief",
+              "requirement": "One short introduction paragraph of one to two sentences of generic hospitality copy.",
+              "acceptance": "One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees."
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "boss",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-4"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero-cta",
+            "dimension": "functional",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence.",
+            "requirement": {
+              "id": "hero-cta",
+              "target": "hero-actions",
+              "dimension": "functional",
+              "basis": "brief",
+              "requirement": "One clear call-to-action button linking to a provisional local fragment such as #rooms.",
+              "acceptance": "Button text is a short action phrase; href is a local #fragment; no external URL or script."
+            },
+            "dependencies": [
+              "compiled_native",
+              "implementation_qa"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "implementation_qa",
+                "status": "uncertain",
+                "evidence": []
+              }
+            ]
+          },
+          {
+            "id": "hero-visual",
+            "dimension": "visual",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "view-1440-element-0",
+              "view-768-element-0",
+              "view-375-element-0"
+            ],
+            "requirement": {
+              "id": "hero-visual",
+              "target": "hero",
+              "dimension": "visual",
+              "basis": "brief",
+              "requirement": "Premium feel using a self-contained background color or gradient, restrained palette and generous spacing; no external images.",
+              "acceptance": "Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced."
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "boss",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-768-element-0",
+                  "view-375-element-0"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero-responsive",
+            "dimension": "responsive",
+            "owner": "browser",
+            "status": "verified",
+            "evidence": [
+              {
+                "id": "view-1440",
+                "status": "verified"
+              },
+              {
+                "id": "view-768",
+                "status": "verified"
+              },
+              {
+                "id": "view-375",
+                "status": "verified"
+              }
+            ],
+            "requirement": {
+              "id": "hero-responsive",
+              "target": "hero",
+              "dimension": "responsive",
+              "basis": "brief",
+              "requirement": "Layout works at 1440, 768 and 375 CSS px.",
+              "acceptance": "No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.",
+              "check": {
+                "kind": "element",
+                "selector": "section",
+                "widths": [
+                  1440,
+                  768,
+                  375
+                ]
+              }
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "browser",
+                "status": "verified",
+                "evidence": [
+                  {
+                    "id": "view-1440",
+                    "status": "verified"
+                  },
+                  {
+                    "id": "view-768",
+                    "status": "verified"
+                  },
+                  {
+                    "id": "view-375",
+                    "status": "verified"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero-fluid",
+            "dimension": "responsive",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "responsive",
+              "view-1440-element-3",
+              "view-768-element-3",
+              "view-375-element-3"
+            ],
+            "requirement": {
+              "id": "hero-fluid",
+              "target": "hero",
+              "dimension": "responsive",
+              "basis": "standard",
+              "requirement": "Fluid heading size and section padding using clamp(); no fluid blockGap.",
+              "acceptance": "Heading and padding scale smoothly between 375 and 1440 px without fixed widths."
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "boss",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero-cta-width",
+            "dimension": "responsive",
+            "owner": "boss",
+            "status": "verified",
+            "evidence": [
+              "view-1440-element-6",
+              "view-768-element-6",
+              "view-375-element-6"
+            ],
+            "requirement": {
+              "id": "hero-cta-width",
+              "target": "hero-actions",
+              "dimension": "responsive",
+              "basis": "standard",
+              "requirement": "CTA keeps its natural width at all viewports; no mobile-only full-width variant unless the design is approved.",
+              "acceptance": "CTA width is content-driven at 1440, 768 and 375 px."
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "boss",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "hero-contrast",
+            "dimension": "accessibility",
+            "owner": "boss",
+            "status": "uncertain",
+            "evidence": [],
+            "requirement": {
+              "id": "hero-contrast",
+              "target": "hero",
+              "dimension": "accessibility",
+              "basis": "standard",
+              "requirement": "Heading, intro and CTA text meet WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text) against their backgrounds.",
+              "acceptance": "Contrast ratios pass on the compiled artifact; unverified until measured."
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "boss",
+                "status": "uncertain",
+                "evidence": []
+              }
+            ]
+          },
+          {
+            "id": "hero-focus",
+            "dimension": "accessibility",
+            "owner": "boss",
+            "status": "uncertain",
+            "evidence": [],
+            "requirement": {
+              "id": "hero-focus",
+              "target": "hero-actions",
+              "dimension": "accessibility",
+              "basis": "standard",
+              "requirement": "CTA uses native link or button semantics and shows a visible keyboard focus indicator.",
+              "acceptance": "Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser."
+            },
+            "dependencies": [
+              "reference_browser"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "boss",
+                "status": "uncertain",
+                "evidence": []
+              }
+            ]
+          },
+          {
+            "id": "hero-fragment",
+            "dimension": "implementation",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence.",
+            "requirement": {
+              "id": "hero-fragment",
+              "target": "hero",
+              "dimension": "implementation",
+              "basis": "standard",
+              "requirement": "Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.",
+              "acceptance": "Fragment contains one section and one scoped style element; no executable or remote references."
+            },
+            "dependencies": [
+              "compiled_native",
+              "implementation_qa"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "implementation_qa",
+                "status": "uncertain",
+                "evidence": []
+              }
+            ]
+          },
+          {
+            "id": "hero-host-scope",
+            "dimension": "implementation",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence.",
+            "requirement": {
+              "id": "hero-host-scope",
+              "target": "page",
+              "dimension": "implementation",
+              "basis": "standard",
+              "requirement": "Document language, title, metadata, viewport and page-level structured data stay with the host.",
+              "acceptance": "Not required in fragment review; host responsibility."
+            },
+            "dependencies": [
+              "compiled_native",
+              "implementation_qa"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "implementation_qa",
+                "status": "uncertain",
+                "evidence": []
+              }
+            ]
+          },
+          {
+            "id": "hero-editability",
+            "dimension": "implementation",
+            "owner": "implementation_qa",
+            "status": "uncertain",
+            "evidence": [],
+            "reason": "Requires independent implementation evidence.",
+            "requirement": {
+              "id": "hero-editability",
+              "target": "hero",
+              "dimension": "implementation",
+              "basis": "standard",
+              "requirement": "Gutenberg editability of the hero is a verification need until conversion and editor checks run.",
+              "acceptance": "Recorded as unverified until the native block conversion is tested in the editor."
+            },
+            "dependencies": [
+              "compiled_native",
+              "implementation_qa"
+            ],
+            "history": [
+              {
+                "stage": "design_approval",
+                "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                "artifactVersion": 1,
+                "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                "owner": "implementation_qa",
+                "status": "uncertain",
+                "evidence": []
+              }
+            ]
+          }
+        ],
+        "unresolved": [
+          "hero-cta",
+          "hero-contrast",
+          "hero-focus",
+          "hero-fragment",
+          "hero-host-scope",
+          "hero-editability"
+        ]
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "agent_message",
+      "data": {
+        "type": "approval",
+        "sender": "boss",
+        "receiver": "designer",
+        "jobId": 5,
+        "stage": "design_approval",
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "payload": {
+          "decision": {
+            "decision": "approved",
+            "issues": [],
+            "acceptedCapabilityDeviations": [
+              {
+                "capability": "text-wrap",
+                "target": "hero-heading (A calm place to rest and unwind)",
+                "requestedView": "768",
+                "reason": "The native contract supports text-wrap only on paragraphs (pretty or wrap). Balance on the level-2 heading cannot be converted. The brief does not require balanced wrapping. The measured default wrap at 768 is two lines, with no overflow or clipping (view-768-element-3)."
+              }
+            ],
+            "requirementChecks": [
+              {
+                "id": "hero-heading",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3",
+                  "literal-copy"
+                ],
+                "reason": "Exactly one H2 headline at all three widths, with welcoming copy and no invented facts."
+              },
+              {
+                "id": "hero-intro",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-4",
+                  "literal-copy"
+                ],
+                "reason": "One paragraph of two sentences follows the heading, with generic copy and no prices, ratings, awards or guarantees."
+              },
+              {
+                "id": "hero-cta",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ],
+                "reason": "One CTA with short action text 'Explore rooms' and a local href of #rooms; no external URL or script."
+              },
+              {
+                "id": "hero-visual",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-768-element-0",
+                  "view-375-element-0"
+                ],
+                "reason": "Self-contained two-color linear gradient with a restrained cream and navy palette and no external images."
+              },
+              {
+                "id": "hero-responsive",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440",
+                  "view-768",
+                  "view-375"
+                ],
+                "reason": "No overflow at 1440, 768 or 375, and the continuous width sweep passed with no findings."
+              },
+              {
+                "id": "hero-fluid",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3"
+                ],
+                "reason": "Heading and padding scale between widths (72px, 51.46px, 36px headings; 64px, 38.4px, 20px horizontal padding) without fixed widths. Continuous sweep passed."
+              },
+              {
+                "id": "hero-cta-width",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ],
+                "reason": "CTA width is content-driven (194px, 170px, 170px) with no mobile-only full-width variant."
+              },
+              {
+                "id": "hero-contrast",
+                "status": "uncertain",
+                "evidence": [
+                  "view-1440-element-3",
+                  "view-1440-element-4",
+                  "view-1440-element-6"
+                ],
+                "reason": "Colors are listed, but no measured contrast ratios are in the evidence. Unverified until a browser contrast measurement is taken."
+              },
+              {
+                "id": "hero-focus",
+                "status": "uncertain",
+                "evidence": [
+                  "view-1440-element-6"
+                ],
+                "reason": "The CTA is a keyboard-reachable link. Focus indicator visibility is browser-dependent and unverified until tested."
+              },
+              {
+                "id": "hero-fragment",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-1440"
+                ],
+                "reason": "The projection shows one SECTION root with no scripts, iframes, forms or external references. Full source inspection is still an implementation check."
+              },
+              {
+                "id": "hero-host-scope",
+                "status": "not_applicable",
+                "evidence": [],
+                "reason": "Document language, title and metadata are host responsibilities. The document-title and html-has-lang findings are not fragment defects."
+              },
+              {
+                "id": "hero-editability",
+                "status": "uncertain",
+                "evidence": [],
+                "reason": "Gutenberg editability is unverified until native block conversion and editor checks are run. Carry to the implementation owner."
+              }
+            ],
+            "summary": "Approved for the fragment design. All three widths render without overflow, and the heading, intro, CTA and responsive checks are verified. The 768 heading balance request is accepted as a deviation because the native contract does not support heading text-wrap. Contrast, focus and editability remain unverified and are handed off to browser and editor QA. Document-level accessibility findings belong to the host."
+          },
+          "unresolved": [
+            "hero-cta",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "findings": {
+            "nativeConstraints": [
+              {
+                "capability": "text-wrap",
+                "target": "A calm place to rest and unwind",
+                "views": {
+                  "768": "balance"
+                }
+              }
+            ],
+            "continuousResponsive": {
+              "widths": [
+                1440,
+                1350,
+                1200,
+                900,
+                768,
+                600,
+                450,
+                375
+              ],
+              "findings": [],
+              "passed": true,
+              "screenshotSha256ByWidth": {
+                "375": "7c8d8d466969eded9e0c63452ea2b42699c6997319d8822f6bbb47b60dd5646d",
+                "450": "2d90ef2905c883953e1b2246eb9b6d67ab559353225d25b7a390d2343f43788e",
+                "600": "993fd2c9b7f3361571b5d91c59ee3707acc7395068e41aaffc30f02548f4fad2",
+                "768": "f3fb0281c3256bfb85aca471d505a5ef4cf17edb4866b76c139a37f838c28d0a",
+                "900": "51ce0fefa1a45031021f817cf874c069edf1042c4a0a07b0d17c92857a800c5a",
+                "1200": "0e8b1c07b60b32cc5b3a330e780d619cff5e45da87cdd1b2d954f4b43263fc78",
+                "1350": "15ed934a21f4e2cd182e4361a06ed036d37885db18d7f5a5b2a6bde7f42c30fc",
+                "1440": "8befa3b28acc541837061d94493941baf8bb17db72b05ad3bcb688ec02f08343"
+              }
+            },
+            "sourcePassed": null,
+            "sourceCopy": null
+          }
+        },
+        "id": "e356646c283cfe823bc787424d29f4e8e8eeaa4079ec3e466b01a6a8a17eef70"
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "handoff",
+      "data": {
+        "from": "boss",
+        "to": "designer",
+        "type": "design_review",
+        "decision": "approved",
+        "referenceSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+        "acceptedCapabilityDeviations": [],
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "unresolvedRequirementIds": [
+          "hero-cta",
+          "hero-contrast",
+          "hero-focus",
+          "hero-fragment",
+          "hero-host-scope",
+          "hero-editability"
+        ],
+        "issues": []
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "handoff",
+      "data": {
+        "from": "boss",
+        "to": "developer",
+        "type": "approved_design",
+        "referenceSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+        "reviewRounds": 1,
+        "agentPayload": {
+          "decision": "approved",
+          "issues": [],
+          "acceptedCapabilityDeviations": [
+            {
+              "capability": "text-wrap",
+              "target": "hero-heading (A calm place to rest and unwind)",
+              "requestedView": "768",
+              "reason": "The native contract supports text-wrap only on paragraphs (pretty or wrap). Balance on the level-2 heading cannot be converted. The brief does not require balanced wrapping. The measured default wrap at 768 is two lines, with no overflow or clipping (view-768-element-3)."
+            }
+          ],
+          "requirementChecks": [
+            {
+              "id": "hero-heading",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-3",
+                "view-768-element-3",
+                "view-375-element-3",
+                "literal-copy"
+              ],
+              "reason": "Exactly one H2 headline at all three widths, with welcoming copy and no invented facts."
+            },
+            {
+              "id": "hero-intro",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-4",
+                "literal-copy"
+              ],
+              "reason": "One paragraph of two sentences follows the heading, with generic copy and no prices, ratings, awards or guarantees."
+            },
+            {
+              "id": "hero-cta",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-6",
+                "view-768-element-6",
+                "view-375-element-6"
+              ],
+              "reason": "One CTA with short action text 'Explore rooms' and a local href of #rooms; no external URL or script."
+            },
+            {
+              "id": "hero-visual",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-0",
+                "view-768-element-0",
+                "view-375-element-0"
+              ],
+              "reason": "Self-contained two-color linear gradient with a restrained cream and navy palette and no external images."
+            },
+            {
+              "id": "hero-responsive",
+              "status": "verified",
+              "evidence": [
+                "responsive",
+                "view-1440",
+                "view-768",
+                "view-375"
+              ],
+              "reason": "No overflow at 1440, 768 or 375, and the continuous width sweep passed with no findings."
+            },
+            {
+              "id": "hero-fluid",
+              "status": "verified",
+              "evidence": [
+                "responsive",
+                "view-1440-element-3",
+                "view-768-element-3",
+                "view-375-element-3"
+              ],
+              "reason": "Heading and padding scale between widths (72px, 51.46px, 36px headings; 64px, 38.4px, 20px horizontal padding) without fixed widths. Continuous sweep passed."
+            },
+            {
+              "id": "hero-cta-width",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-6",
+                "view-768-element-6",
+                "view-375-element-6"
+              ],
+              "reason": "CTA width is content-driven (194px, 170px, 170px) with no mobile-only full-width variant."
+            },
+            {
+              "id": "hero-contrast",
+              "status": "uncertain",
+              "evidence": [
+                "view-1440-element-3",
+                "view-1440-element-4",
+                "view-1440-element-6"
+              ],
+              "reason": "Colors are listed, but no measured contrast ratios are in the evidence. Unverified until a browser contrast measurement is taken."
+            },
+            {
+              "id": "hero-focus",
+              "status": "uncertain",
+              "evidence": [
+                "view-1440-element-6"
+              ],
+              "reason": "The CTA is a keyboard-reachable link. Focus indicator visibility is browser-dependent and unverified until tested."
+            },
+            {
+              "id": "hero-fragment",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-0",
+                "view-1440"
+              ],
+              "reason": "The projection shows one SECTION root with no scripts, iframes, forms or external references. Full source inspection is still an implementation check."
+            },
+            {
+              "id": "hero-host-scope",
+              "status": "not_applicable",
+              "evidence": [],
+              "reason": "Document language, title and metadata are host responsibilities. The document-title and html-has-lang findings are not fragment defects."
+            },
+            {
+              "id": "hero-editability",
+              "status": "uncertain",
+              "evidence": [],
+              "reason": "Gutenberg editability is unverified until native block conversion and editor checks are run. Carry to the implementation owner."
+            }
+          ],
+          "summary": "Approved for the fragment design. All three widths render without overflow, and the heading, intro, CTA and responsive checks are verified. The 768 heading balance request is accepted as a deviation because the native contract does not support heading text-wrap. Contrast, focus and editability remain unverified and are handed off to browser and editor QA. Document-level accessibility findings belong to the host."
+        },
+        "specificationReceipt": {
+          "version": 1,
+          "format": "structured",
+          "specificationSha256": "c9200eef74e29f764a9d1f36109565b38c4236bd6063ebf46a4f64ab8a78d819",
+          "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+          "sourceEvidenceSha256": null,
+          "referenceArchiveId": null,
+          "viewportWidths": [
+            1440,
+            768,
+            375
+          ]
+        },
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "requirementLedger": {
+          "format": "structured",
+          "binding": {
+            "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+            "artifactVersion": 1,
+            "evidenceIds": [
+              "literal-copy",
+              "responsive",
+              "responsive-receipt",
+              "view-1440",
+              "view-375",
+              "view-768",
+              "view-1440-element-0",
+              "view-1440-element-3",
+              "view-1440-element-6",
+              "view-1440-element-2",
+              "view-1440-element-4",
+              "view-768-element-0",
+              "view-768-element-3",
+              "view-768-element-6",
+              "view-768-element-2",
+              "view-768-element-4",
+              "view-375-element-0",
+              "view-375-element-3",
+              "view-375-element-6",
+              "view-375-element-2",
+              "view-375-element-4"
+            ],
+            "requirementIds": [
+              "hero-heading",
+              "hero-intro",
+              "hero-cta",
+              "hero-visual",
+              "hero-responsive",
+              "hero-fluid",
+              "hero-cta-width",
+              "hero-contrast",
+              "hero-focus",
+              "hero-fragment",
+              "hero-host-scope",
+              "hero-editability"
+            ],
+            "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+          },
+          "requirements": [
+            {
+              "id": "hero-heading",
+              "dimension": "content",
+              "owner": "browser",
+              "status": "verified",
+              "evidence": [
+                {
+                  "id": "view-1440",
+                  "status": "verified"
+                },
+                {
+                  "id": "view-768",
+                  "status": "verified"
+                },
+                {
+                  "id": "view-375",
+                  "status": "verified"
+                }
+              ],
+              "requirement": {
+                "id": "hero-heading",
+                "target": "hero-content",
+                "dimension": "content",
+                "basis": "brief",
+                "requirement": "One welcoming headline as the section's level-2 heading, since the host owns the page h1.",
+                "acceptance": "Exactly one h2 in the hero; text is welcoming and contains no invented hotel name or facts.",
+                "check": {
+                  "kind": "element",
+                  "selector": "h2",
+                  "widths": [
+                    1440,
+                    768,
+                    375
+                  ]
+                }
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "browser",
+                  "status": "verified",
+                  "evidence": [
+                    {
+                      "id": "view-1440",
+                      "status": "verified"
+                    },
+                    {
+                      "id": "view-768",
+                      "status": "verified"
+                    },
+                    {
+                      "id": "view-375",
+                      "status": "verified"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero-intro",
+              "dimension": "content",
+              "owner": "boss",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-4"
+              ],
+              "requirement": {
+                "id": "hero-intro",
+                "target": "hero-content",
+                "dimension": "content",
+                "basis": "brief",
+                "requirement": "One short introduction paragraph of one to two sentences of generic hospitality copy.",
+                "acceptance": "One paragraph follows the heading; no invented prices, ratings, awards, locations or guarantees."
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "boss",
+                  "status": "verified",
+                  "evidence": [
+                    "view-1440-element-4"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero-cta",
+              "dimension": "functional",
+              "owner": "implementation_qa",
+              "status": "uncertain",
+              "evidence": [],
+              "reason": "Requires independent implementation evidence.",
+              "requirement": {
+                "id": "hero-cta",
+                "target": "hero-actions",
+                "dimension": "functional",
+                "basis": "brief",
+                "requirement": "One clear call-to-action button linking to a provisional local fragment such as #rooms.",
+                "acceptance": "Button text is a short action phrase; href is a local #fragment; no external URL or script."
+              },
+              "dependencies": [
+                "compiled_native",
+                "implementation_qa"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "implementation_qa",
+                  "status": "uncertain",
+                  "evidence": []
+                }
+              ]
+            },
+            {
+              "id": "hero-visual",
+              "dimension": "visual",
+              "owner": "boss",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-0",
+                "view-768-element-0",
+                "view-375-element-0"
+              ],
+              "requirement": {
+                "id": "hero-visual",
+                "target": "hero",
+                "dimension": "visual",
+                "basis": "brief",
+                "requirement": "Premium feel using a self-contained background color or gradient, restrained palette and generous spacing; no external images.",
+                "acceptance": "Styling uses only inline colors, gradients and tokens; no remote assets or fonts are referenced."
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "boss",
+                  "status": "verified",
+                  "evidence": [
+                    "view-1440-element-0",
+                    "view-768-element-0",
+                    "view-375-element-0"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero-responsive",
+              "dimension": "responsive",
+              "owner": "browser",
+              "status": "verified",
+              "evidence": [
+                {
+                  "id": "view-1440",
+                  "status": "verified"
+                },
+                {
+                  "id": "view-768",
+                  "status": "verified"
+                },
+                {
+                  "id": "view-375",
+                  "status": "verified"
+                }
+              ],
+              "requirement": {
+                "id": "hero-responsive",
+                "target": "hero",
+                "dimension": "responsive",
+                "basis": "brief",
+                "requirement": "Layout works at 1440, 768 and 375 CSS px.",
+                "acceptance": "No unintended horizontal overflow and no clipped heading, intro or CTA at any of the three widths.",
+                "check": {
+                  "kind": "element",
+                  "selector": "section",
+                  "widths": [
+                    1440,
+                    768,
+                    375
+                  ]
+                }
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "browser",
+                  "status": "verified",
+                  "evidence": [
+                    {
+                      "id": "view-1440",
+                      "status": "verified"
+                    },
+                    {
+                      "id": "view-768",
+                      "status": "verified"
+                    },
+                    {
+                      "id": "view-375",
+                      "status": "verified"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero-fluid",
+              "dimension": "responsive",
+              "owner": "boss",
+              "status": "verified",
+              "evidence": [
+                "responsive",
+                "view-1440-element-3",
+                "view-768-element-3",
+                "view-375-element-3"
+              ],
+              "requirement": {
+                "id": "hero-fluid",
+                "target": "hero",
+                "dimension": "responsive",
+                "basis": "standard",
+                "requirement": "Fluid heading size and section padding using clamp(); no fluid blockGap.",
+                "acceptance": "Heading and padding scale smoothly between 375 and 1440 px without fixed widths."
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "boss",
+                  "status": "verified",
+                  "evidence": [
+                    "responsive",
+                    "view-1440-element-3",
+                    "view-768-element-3",
+                    "view-375-element-3"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero-cta-width",
+              "dimension": "responsive",
+              "owner": "boss",
+              "status": "verified",
+              "evidence": [
+                "view-1440-element-6",
+                "view-768-element-6",
+                "view-375-element-6"
+              ],
+              "requirement": {
+                "id": "hero-cta-width",
+                "target": "hero-actions",
+                "dimension": "responsive",
+                "basis": "standard",
+                "requirement": "CTA keeps its natural width at all viewports; no mobile-only full-width variant unless the design is approved.",
+                "acceptance": "CTA width is content-driven at 1440, 768 and 375 px."
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "boss",
+                  "status": "verified",
+                  "evidence": [
+                    "view-1440-element-6",
+                    "view-768-element-6",
+                    "view-375-element-6"
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "hero-contrast",
+              "dimension": "accessibility",
+              "owner": "boss",
+              "status": "uncertain",
+              "evidence": [],
+              "requirement": {
+                "id": "hero-contrast",
+                "target": "hero",
+                "dimension": "accessibility",
+                "basis": "standard",
+                "requirement": "Heading, intro and CTA text meet WCAG 2.2 AA contrast (4.5:1 body, 3:1 large text) against their backgrounds.",
+                "acceptance": "Contrast ratios pass on the compiled artifact; unverified until measured."
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "boss",
+                  "status": "uncertain",
+                  "evidence": []
+                }
+              ]
+            },
+            {
+              "id": "hero-focus",
+              "dimension": "accessibility",
+              "owner": "boss",
+              "status": "uncertain",
+              "evidence": [],
+              "requirement": {
+                "id": "hero-focus",
+                "target": "hero-actions",
+                "dimension": "accessibility",
+                "basis": "standard",
+                "requirement": "CTA uses native link or button semantics and shows a visible keyboard focus indicator.",
+                "acceptance": "Keyboard focus is visible on the CTA; browser-dependent, unverified until tested in a browser."
+              },
+              "dependencies": [
+                "reference_browser"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "boss",
+                  "status": "uncertain",
+                  "evidence": []
+                }
+              ]
+            },
+            {
+              "id": "hero-fragment",
+              "dimension": "implementation",
+              "owner": "implementation_qa",
+              "status": "uncertain",
+              "evidence": [],
+              "reason": "Requires independent implementation evidence.",
+              "requirement": {
+                "id": "hero-fragment",
+                "target": "hero",
+                "dimension": "implementation",
+                "basis": "standard",
+                "requirement": "Deliver one semantic section with one scoped style element; no document wrapper, scripts, iframes, forms or external assets.",
+                "acceptance": "Fragment contains one section and one scoped style element; no executable or remote references."
+              },
+              "dependencies": [
+                "compiled_native",
+                "implementation_qa"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "implementation_qa",
+                  "status": "uncertain",
+                  "evidence": []
+                }
+              ]
+            },
+            {
+              "id": "hero-host-scope",
+              "dimension": "implementation",
+              "owner": "implementation_qa",
+              "status": "uncertain",
+              "evidence": [],
+              "reason": "Requires independent implementation evidence.",
+              "requirement": {
+                "id": "hero-host-scope",
+                "target": "page",
+                "dimension": "implementation",
+                "basis": "standard",
+                "requirement": "Document language, title, metadata, viewport and page-level structured data stay with the host.",
+                "acceptance": "Not required in fragment review; host responsibility."
+              },
+              "dependencies": [
+                "compiled_native",
+                "implementation_qa"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "implementation_qa",
+                  "status": "uncertain",
+                  "evidence": []
+                }
+              ]
+            },
+            {
+              "id": "hero-editability",
+              "dimension": "implementation",
+              "owner": "implementation_qa",
+              "status": "uncertain",
+              "evidence": [],
+              "reason": "Requires independent implementation evidence.",
+              "requirement": {
+                "id": "hero-editability",
+                "target": "hero",
+                "dimension": "implementation",
+                "basis": "standard",
+                "requirement": "Gutenberg editability of the hero is a verification need until conversion and editor checks run.",
+                "acceptance": "Recorded as unverified until the native block conversion is tested in the editor."
+              },
+              "dependencies": [
+                "compiled_native",
+                "implementation_qa"
+              ],
+              "history": [
+                {
+                  "stage": "design_approval",
+                  "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+                  "artifactVersion": 1,
+                  "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110",
+                  "owner": "implementation_qa",
+                  "status": "uncertain",
+                  "evidence": []
+                }
+              ]
+            }
+          ],
+          "unresolved": [
+            "hero-cta",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ]
+        }
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "agent_message",
+      "data": {
+        "type": "approval",
+        "sender": "boss",
+        "receiver": "developer",
+        "jobId": 5,
+        "stage": "implementation",
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "payload": {
+          "decision": {
+            "decision": "approved",
+            "issues": [],
+            "acceptedCapabilityDeviations": [
+              {
+                "capability": "text-wrap",
+                "target": "hero-heading (A calm place to rest and unwind)",
+                "requestedView": "768",
+                "reason": "The native contract supports text-wrap only on paragraphs (pretty or wrap). Balance on the level-2 heading cannot be converted. The brief does not require balanced wrapping. The measured default wrap at 768 is two lines, with no overflow or clipping (view-768-element-3)."
+              }
+            ],
+            "requirementChecks": [
+              {
+                "id": "hero-heading",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3",
+                  "literal-copy"
+                ],
+                "reason": "Exactly one H2 headline at all three widths, with welcoming copy and no invented facts."
+              },
+              {
+                "id": "hero-intro",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-4",
+                  "literal-copy"
+                ],
+                "reason": "One paragraph of two sentences follows the heading, with generic copy and no prices, ratings, awards or guarantees."
+              },
+              {
+                "id": "hero-cta",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ],
+                "reason": "One CTA with short action text 'Explore rooms' and a local href of #rooms; no external URL or script."
+              },
+              {
+                "id": "hero-visual",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-768-element-0",
+                  "view-375-element-0"
+                ],
+                "reason": "Self-contained two-color linear gradient with a restrained cream and navy palette and no external images."
+              },
+              {
+                "id": "hero-responsive",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440",
+                  "view-768",
+                  "view-375"
+                ],
+                "reason": "No overflow at 1440, 768 or 375, and the continuous width sweep passed with no findings."
+              },
+              {
+                "id": "hero-fluid",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3"
+                ],
+                "reason": "Heading and padding scale between widths (72px, 51.46px, 36px headings; 64px, 38.4px, 20px horizontal padding) without fixed widths. Continuous sweep passed."
+              },
+              {
+                "id": "hero-cta-width",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ],
+                "reason": "CTA width is content-driven (194px, 170px, 170px) with no mobile-only full-width variant."
+              },
+              {
+                "id": "hero-contrast",
+                "status": "uncertain",
+                "evidence": [
+                  "view-1440-element-3",
+                  "view-1440-element-4",
+                  "view-1440-element-6"
+                ],
+                "reason": "Colors are listed, but no measured contrast ratios are in the evidence. Unverified until a browser contrast measurement is taken."
+              },
+              {
+                "id": "hero-focus",
+                "status": "uncertain",
+                "evidence": [
+                  "view-1440-element-6"
+                ],
+                "reason": "The CTA is a keyboard-reachable link. Focus indicator visibility is browser-dependent and unverified until tested."
+              },
+              {
+                "id": "hero-fragment",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-1440"
+                ],
+                "reason": "The projection shows one SECTION root with no scripts, iframes, forms or external references. Full source inspection is still an implementation check."
+              },
+              {
+                "id": "hero-host-scope",
+                "status": "not_applicable",
+                "evidence": [],
+                "reason": "Document language, title and metadata are host responsibilities. The document-title and html-has-lang findings are not fragment defects."
+              },
+              {
+                "id": "hero-editability",
+                "status": "uncertain",
+                "evidence": [],
+                "reason": "Gutenberg editability is unverified until native block conversion and editor checks are run. Carry to the implementation owner."
+              }
+            ],
+            "summary": "Approved for the fragment design. All three widths render without overflow, and the heading, intro, CTA and responsive checks are verified. The 768 heading balance request is accepted as a deviation because the native contract does not support heading text-wrap. Contrast, focus and editability remain unverified and are handed off to browser and editor QA. Document-level accessibility findings belong to the host."
+          },
+          "unresolved": [
+            "hero-cta",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "findings": {
+            "nativeConstraints": [
+              {
+                "capability": "text-wrap",
+                "target": "A calm place to rest and unwind",
+                "views": {
+                  "768": "balance"
+                }
+              }
+            ],
+            "continuousResponsive": {
+              "widths": [
+                1440,
+                1350,
+                1200,
+                900,
+                768,
+                600,
+                450,
+                375
+              ],
+              "findings": [],
+              "passed": true,
+              "screenshotSha256ByWidth": {
+                "375": "7c8d8d466969eded9e0c63452ea2b42699c6997319d8822f6bbb47b60dd5646d",
+                "450": "2d90ef2905c883953e1b2246eb9b6d67ab559353225d25b7a390d2343f43788e",
+                "600": "993fd2c9b7f3361571b5d91c59ee3707acc7395068e41aaffc30f02548f4fad2",
+                "768": "f3fb0281c3256bfb85aca471d505a5ef4cf17edb4866b76c139a37f838c28d0a",
+                "900": "51ce0fefa1a45031021f817cf874c069edf1042c4a0a07b0d17c92857a800c5a",
+                "1200": "0e8b1c07b60b32cc5b3a330e780d619cff5e45da87cdd1b2d954f4b43263fc78",
+                "1350": "15ed934a21f4e2cd182e4361a06ed036d37885db18d7f5a5b2a6bde7f42c30fc",
+                "1440": "8befa3b28acc541837061d94493941baf8bb17db72b05ad3bcb688ec02f08343"
+              }
+            },
+            "sourcePassed": null,
+            "sourceCopy": null
+          }
+        },
+        "id": "dac7ce8ccc479047cba97803a9e8c3efb446843f6a8ea12cc37406625be7e85e"
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "agent_message",
+      "data": {
+        "type": "assignment",
+        "sender": "boss",
+        "receiver": "developer",
+        "jobId": 5,
+        "stage": "developer",
+        "binding": {
+          "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "literal-copy",
+            "responsive",
+            "responsive-receipt",
+            "view-1440",
+            "view-375",
+            "view-768",
+            "view-1440-element-0",
+            "view-1440-element-3",
+            "view-1440-element-6",
+            "view-1440-element-2",
+            "view-1440-element-4",
+            "view-768-element-0",
+            "view-768-element-3",
+            "view-768-element-6",
+            "view-768-element-2",
+            "view-768-element-4",
+            "view-375-element-0",
+            "view-375-element-3",
+            "view-375-element-6",
+            "view-375-element-2",
+            "view-375-element-4"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+        },
+        "payload": {
+          "priorDecision": {
+            "decision": "approved",
+            "issues": [],
+            "acceptedCapabilityDeviations": [
+              {
+                "capability": "text-wrap",
+                "target": "hero-heading (A calm place to rest and unwind)",
+                "requestedView": "768",
+                "reason": "The native contract supports text-wrap only on paragraphs (pretty or wrap). Balance on the level-2 heading cannot be converted. The brief does not require balanced wrapping. The measured default wrap at 768 is two lines, with no overflow or clipping (view-768-element-3)."
+              }
+            ],
+            "requirementChecks": [
+              {
+                "id": "hero-heading",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3",
+                  "literal-copy"
+                ],
+                "reason": "Exactly one H2 headline at all three widths, with welcoming copy and no invented facts."
+              },
+              {
+                "id": "hero-intro",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-4",
+                  "literal-copy"
+                ],
+                "reason": "One paragraph of two sentences follows the heading, with generic copy and no prices, ratings, awards or guarantees."
+              },
+              {
+                "id": "hero-cta",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ],
+                "reason": "One CTA with short action text 'Explore rooms' and a local href of #rooms; no external URL or script."
+              },
+              {
+                "id": "hero-visual",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-768-element-0",
+                  "view-375-element-0"
+                ],
+                "reason": "Self-contained two-color linear gradient with a restrained cream and navy palette and no external images."
+              },
+              {
+                "id": "hero-responsive",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440",
+                  "view-768",
+                  "view-375"
+                ],
+                "reason": "No overflow at 1440, 768 or 375, and the continuous width sweep passed with no findings."
+              },
+              {
+                "id": "hero-fluid",
+                "status": "verified",
+                "evidence": [
+                  "responsive",
+                  "view-1440-element-3",
+                  "view-768-element-3",
+                  "view-375-element-3"
+                ],
+                "reason": "Heading and padding scale between widths (72px, 51.46px, 36px headings; 64px, 38.4px, 20px horizontal padding) without fixed widths. Continuous sweep passed."
+              },
+              {
+                "id": "hero-cta-width",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-6",
+                  "view-768-element-6",
+                  "view-375-element-6"
+                ],
+                "reason": "CTA width is content-driven (194px, 170px, 170px) with no mobile-only full-width variant."
+              },
+              {
+                "id": "hero-contrast",
+                "status": "uncertain",
+                "evidence": [
+                  "view-1440-element-3",
+                  "view-1440-element-4",
+                  "view-1440-element-6"
+                ],
+                "reason": "Colors are listed, but no measured contrast ratios are in the evidence. Unverified until a browser contrast measurement is taken."
+              },
+              {
+                "id": "hero-focus",
+                "status": "uncertain",
+                "evidence": [
+                  "view-1440-element-6"
+                ],
+                "reason": "The CTA is a keyboard-reachable link. Focus indicator visibility is browser-dependent and unverified until tested."
+              },
+              {
+                "id": "hero-fragment",
+                "status": "verified",
+                "evidence": [
+                  "view-1440-element-0",
+                  "view-1440"
+                ],
+                "reason": "The projection shows one SECTION root with no scripts, iframes, forms or external references. Full source inspection is still an implementation check."
+              },
+              {
+                "id": "hero-host-scope",
+                "status": "not_applicable",
+                "evidence": [],
+                "reason": "Document language, title and metadata are host responsibilities. The document-title and html-has-lang findings are not fragment defects."
+              },
+              {
+                "id": "hero-editability",
+                "status": "uncertain",
+                "evidence": [],
+                "reason": "Gutenberg editability is unverified until native block conversion and editor checks are run. Carry to the implementation owner."
+              }
+            ],
+            "summary": "Approved for the fragment design. All three widths render without overflow, and the heading, intro, CTA and responsive checks are verified. The 768 heading balance request is accepted as a deviation because the native contract does not support heading text-wrap. Contrast, focus and editability remain unverified and are handed off to browser and editor QA. Document-level accessibility findings belong to the host."
+          }
+        },
+        "id": "36e9a7a79c6f9cd844cc4eebc0cb3a40fd4f7ac13b427cabcf4288bbedc871d5"
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "agent_start",
+      "data": {
+        "role": "developer",
+        "task": "developer",
+        "reservedCostUsd": 0.065855
+      },
+      "at": "2026-11-30 04:53:05Z"
+    },
+    {
+      "type": "agent_delta",
+      "data": {
+        "role": "developer",
+        "task": "developer",
+        "text": "{\"version\":1,\"blocks\":[{\"type\":\"group\",\"id\":\"hero-premium\",\"style\":{\"gradient\":\"linear-gradient(135deg,#18283a,#0f1a27)\",\"padding\":{\"top\":\"clamp(3rem,8vw,6.5rem)\",\"right\":\"clamp(1.25rem,5vw,4rem)\",\"bottom\":\"clamp(3rem,8vw,6.5rem)\",\"left\":\"clamp(1.25rem,5vw,4rem)\"}},\"children\":[{\"type\":\"group\",\"id\":\"hero-content\",\"style\":{\"gap\":\"1.5rem\"},\"contentWidth\":\"40rem\",\"contentAlignment\":\"left\",\"children\":[{\"type\":\"paragraph\",\"id\":\"hero-eyebrow\",\"text\":\"Welcome\",\"style\":{\"color\":\"#f2c36b\",\"fontSize\":\"clamp(0.8rem,0.75rem + 0.3vw,0.95rem)\",\"fontWeight\":600,\"letterSpacing\":\"0.14em\",\"textTransform\":\"uppercase\",\"align\":\"left\"}},{\"type\":\"heading\",\"id\":\"hero-title\",\"level\":2,\"text\":\"A calm place to rest and unwind\",\"style\":{\"color\":\"#f7f2e8\",\"fontSize\":\"clamp(2.25rem,1.2rem + 4.2vw,4.5rem)\",\"fontWeight\":500,\"lineHeight\":1.08,\"letterSpacing\":\"-0.01em\",\"align\":\"left\"}},{\"type\":\"group\",\"id\":\"hero-intro-measure\",\"contentWidth\":\"34ch\",\"contentAlignment\":\"left\",\"children\":[{\"type\":\"paragraph\",\"id\":\"hero-intro\",\"text\":\"Settle into thoughtfully prepared spaces designed for comfort and quiet. Take a look at our rooms and plan a stay that suits you.\",\"style\":{\"color\":\"#e6dfd2\",\"fontSize\":\"clamp(1.05rem,0.98rem + 0.35vw,1.25rem)\",\"lineHeight\":1.6,\"align\":\"left\"}}]},{\"type\":\"buttons\",\"id\":\"hero-actions\",\"style\":{\"gap\":\"1rem\"},\"justifyContent\":\"left\",\"children\":[{\"type\":\"button\",\"id\":\"hero-cta\",\"text\":\"Explore rooms\",\"href\":\"#rooms\",\"style\":{\"borderRadius\":\"999px\",\"gradient\":\"linear-gradient(135deg,#f7f2e8,#f7f2e8)\"}}]}]}]}]}"
+      },
+      "at": "2026-11-30 04:53:17Z"
+    },
+    {
+      "type": "agent_complete",
+      "data": {
+        "role": "developer",
+        "task": "developer",
+        "metric": {
+          "inputTokens": 12968,
+          "outputTokens": 3388,
+          "cacheReadTokens": 2920,
+          "cacheWriteTokens": 0,
+          "role": "developer",
+          "task": "developer",
+          "status": "completed",
+          "metering": "provider_reported",
+          "unmeteredReserveUsd": 0,
+          "elapsedMs": 14635,
+          "estimatedCostUsd": 0.00302,
+          "reservedCostUsd": 0.065855,
+          "outputCap": 128000,
+          "contextBytes": 24793,
+          "imageBytes": 75048,
+          "responseBytes": 1522
+        }
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "compiler_auto_repair",
+      "data": {
+        "field": "blocks[0].children[0].contentWidth",
+        "reason": "Native block plan rejected: Unsupported node field.",
+        "changedProperty": "contentWidth",
+        "normalization": {
+          "operation": "move_style_key",
+          "component": "hero-content",
+          "from": "contentWidth",
+          "to": "style.contentWidth",
+          "preservedValue": "40rem"
+        },
+        "candidateSha256": "9ea451a09b28149c4e30d129c32fec4059a44bceb99a06df6f7c742db6a191c7",
+        "owner": "compiler",
+        "status": "accepted",
+        "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+        "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+        "compiled": true,
+        "requiresVisualQa": true
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "compiler_auto_repair",
+      "data": {
+        "field": "blocks[0].children[0].contentAlignment",
+        "reason": "Native block plan rejected: Unsupported node field.",
+        "changedProperty": "contentAlignment",
+        "normalization": {
+          "operation": "move_style_key",
+          "component": "hero-content",
+          "from": "contentAlignment",
+          "to": "style.contentAlignment",
+          "preservedValue": "left"
+        },
+        "candidateSha256": "085ad474772fd3b6a514ce07b99090240058d17766ae4de5a721d88f20eb0997",
+        "owner": "compiler",
+        "status": "accepted",
+        "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+        "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+        "compiled": true,
+        "requiresVisualQa": true
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "compiler_auto_repair",
+      "data": {
+        "field": "blocks[0].children[0].children[2].contentWidth",
+        "reason": "Native block plan rejected: Unsupported node field.",
+        "changedProperty": "contentWidth",
+        "normalization": {
+          "operation": "move_style_key",
+          "component": "hero-intro-measure",
+          "from": "contentWidth",
+          "to": "style.contentWidth",
+          "preservedValue": "34ch"
+        },
+        "candidateSha256": "9ed6a9961737c997cd26bd62bbb1770acbb160353c2cc4a0832d90c829952fbc",
+        "owner": "compiler",
+        "status": "accepted",
+        "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+        "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+        "compiled": true,
+        "requiresVisualQa": true
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "compiler_auto_repair",
+      "data": {
+        "field": "blocks[0].children[0].children[2].contentAlignment",
+        "reason": "Native block plan rejected: Unsupported node field.",
+        "changedProperty": "contentAlignment",
+        "normalization": {
+          "operation": "move_style_key",
+          "component": "hero-intro-measure",
+          "from": "contentAlignment",
+          "to": "style.contentAlignment",
+          "preservedValue": "left"
+        },
+        "candidateSha256": "11e5d598cafc76607d8daf84e0e18e5a5e38d65930b8b94dcada062e713a70a7",
+        "owner": "compiler",
+        "status": "accepted",
+        "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+        "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+        "compiled": true,
+        "requiresVisualQa": true
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "compiler_auto_repair",
+      "data": {
+        "field": "blocks[0].children[0].children[3].justifyContent",
+        "reason": "Native block plan rejected: Unsupported node field.",
+        "changedProperty": "justifyContent",
+        "normalization": {
+          "operation": "move_style_key",
+          "component": "hero-actions",
+          "from": "justifyContent",
+          "to": "style.justifyContent",
+          "preservedValue": "left"
+        },
+        "candidateSha256": "e66c956422f0d06d9ae3c32aeeafd8ddfcc635c465d405222f463e7ea022afc7",
+        "owner": "compiler",
+        "status": "accepted",
+        "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+        "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+        "compiled": true,
+        "requiresVisualQa": true
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "handoff",
+      "data": {
+        "from": "developer",
+        "to": "validator",
+        "type": "implementation_candidate",
+        "sourcePlanSha256": "8ad85c476fcfec202e39874c0aca9418c07956b248fc1d0c560e7baa332a9792",
+        "compiledPlanSha256": "e66c956422f0d06d9ae3c32aeeafd8ddfcc635c465d405222f463e7ea022afc7",
+        "compilerCorrections": [
+          {
+            "field": "blocks[0].children[0].contentWidth",
+            "reason": "Native block plan rejected: Unsupported node field.",
+            "changedProperty": "contentWidth",
+            "normalization": {
+              "operation": "move_style_key",
+              "component": "hero-content",
+              "from": "contentWidth",
+              "to": "style.contentWidth",
+              "preservedValue": "40rem"
+            },
+            "candidateSha256": "9ea451a09b28149c4e30d129c32fec4059a44bceb99a06df6f7c742db6a191c7",
+            "owner": "compiler",
+            "status": "accepted",
+            "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+            "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+            "compiled": true,
+            "requiresVisualQa": true
+          },
+          {
+            "field": "blocks[0].children[0].contentAlignment",
+            "reason": "Native block plan rejected: Unsupported node field.",
+            "changedProperty": "contentAlignment",
+            "normalization": {
+              "operation": "move_style_key",
+              "component": "hero-content",
+              "from": "contentAlignment",
+              "to": "style.contentAlignment",
+              "preservedValue": "left"
+            },
+            "candidateSha256": "085ad474772fd3b6a514ce07b99090240058d17766ae4de5a721d88f20eb0997",
+            "owner": "compiler",
+            "status": "accepted",
+            "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+            "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+            "compiled": true,
+            "requiresVisualQa": true
+          },
+          {
+            "field": "blocks[0].children[0].children[2].contentWidth",
+            "reason": "Native block plan rejected: Unsupported node field.",
+            "changedProperty": "contentWidth",
+            "normalization": {
+              "operation": "move_style_key",
+              "component": "hero-intro-measure",
+              "from": "contentWidth",
+              "to": "style.contentWidth",
+              "preservedValue": "34ch"
+            },
+            "candidateSha256": "9ed6a9961737c997cd26bd62bbb1770acbb160353c2cc4a0832d90c829952fbc",
+            "owner": "compiler",
+            "status": "accepted",
+            "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+            "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+            "compiled": true,
+            "requiresVisualQa": true
+          },
+          {
+            "field": "blocks[0].children[0].children[2].contentAlignment",
+            "reason": "Native block plan rejected: Unsupported node field.",
+            "changedProperty": "contentAlignment",
+            "normalization": {
+              "operation": "move_style_key",
+              "component": "hero-intro-measure",
+              "from": "contentAlignment",
+              "to": "style.contentAlignment",
+              "preservedValue": "left"
+            },
+            "candidateSha256": "11e5d598cafc76607d8daf84e0e18e5a5e38d65930b8b94dcada062e713a70a7",
+            "owner": "compiler",
+            "status": "accepted",
+            "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+            "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+            "compiled": true,
+            "requiresVisualQa": true
+          },
+          {
+            "field": "blocks[0].children[0].children[3].justifyContent",
+            "reason": "Native block plan rejected: Unsupported node field.",
+            "changedProperty": "justifyContent",
+            "normalization": {
+              "operation": "move_style_key",
+              "component": "hero-actions",
+              "from": "justifyContent",
+              "to": "style.justifyContent",
+              "preservedValue": "left"
+            },
+            "candidateSha256": "e66c956422f0d06d9ae3c32aeeafd8ddfcc635c465d405222f463e7ea022afc7",
+            "owner": "compiler",
+            "status": "accepted",
+            "originalPlanId": "sm_surgery_6bf1afe5957bc01ce74d92e7",
+            "candidatePlanId": "sm_surgery_a518b998712a53d3df5c4305",
+            "compiled": true,
+            "requiresVisualQa": true
+          }
+        ]
+      },
+      "at": "2026-11-30 04:53:19Z"
+    },
+    {
+      "type": "agent_message",
+      "data": {
+        "type": "submission",
+        "sender": "developer",
+        "receiver": "validator",
+        "jobId": 5,
+        "stage": "implementation_qa",
+        "binding": {
+          "artifactSha256": "cc93916334fe33d1b78bca4a0959de55cd10a17f78f64a149b1660d9920a91ba",
+          "artifactVersion": 1,
+          "evidenceIds": [
+            "compiler",
+            "literal-copy",
+            "native-browser",
+            "reference-browser"
+          ],
+          "requirementIds": [
+            "hero-heading",
+            "hero-intro",
+            "hero-cta",
+            "hero-visual",
+            "hero-responsive",
+            "hero-fluid",
+            "hero-cta-width",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ],
+          "evidenceSha256": "8b81b70fb25543297aafcbb4e7d661f6c9a545b40c4906765378576a24d347a1"
+        },
+        "payload": {
+          "referenceBinding": {
+            "artifactSha256": "e1bb7f3ae03ab00999b8852381d994d9392375d54f460ea9c11e71124a7e623c",
+            "artifactVersion": 1,
+            "evidenceIds": [
+              "literal-copy",
+              "responsive",
+              "responsive-receipt",
+              "view-1440",
+              "view-375",
+              "view-768",
+              "view-1440-element-0",
+              "view-1440-element-3",
+              "view-1440-element-6",
+              "view-1440-element-2",
+              "view-1440-element-4",
+              "view-768-element-0",
+              "view-768-element-3",
+              "view-768-element-6",
+              "view-768-element-2",
+              "view-768-element-4",
+              "view-375-element-0",
+              "view-375-element-3",
+              "view-375-element-6",
+              "view-375-element-2",
+              "view-375-element-4"
+            ],
+            "requirementIds": [
+              "hero-heading",
+              "hero-intro",
+              "hero-cta",
+              "hero-visual",
+              "hero-responsive",
+              "hero-fluid",
+              "hero-cta-width",
+              "hero-contrast",
+              "hero-focus",
+              "hero-fragment",
+              "hero-host-scope",
+              "hero-editability"
+            ],
+            "evidenceSha256": "8f48775a1a65fec2b64b93a1814594a8e1985cf92d8fcc211477447d28d5e110"
+          },
+          "unresolved": [
+            "hero-cta",
+            "hero-contrast",
+            "hero-focus",
+            "hero-fragment",
+            "hero-host-scope",
+            "hero-editability"
+          ]
+        },
+        "id": "f77e86126c526768cf481b071b5b736cf9365be93a1b837bef5a20f44ff58012"
+      },
+      "at": "2026-11-30 04:53:22Z"
+    },
+    {
+      "type": "agent_start",
+      "data": {
+        "role": "validator",
+        "task": "validation",
+        "reservedCostUsd": 0.067015
+      },
+      "at": "2026-11-30 04:53:22Z"
+    },
+    {
+      "type": "agent_failure",
+      "data": {
+        "role": "validator",
+        "task": "validation",
+        "metric": {
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "role": "validator",
+          "task": "validation",
+          "status": "failed",
+          "metering": "unavailable",
+          "unmeteredReserveUsd": 0.0670145,
+          "elapsedMs": 153,
+          "estimatedCostUsd": 0,
+          "reservedCostUsd": 0.067015,
+          "outputCap": 128000,
+          "contextBytes": 42517,
+          "imageBytes": 151372,
+          "responseBytes": null
+        }
+      },
+      "at": "2026-11-30 04:53:22Z"
+    },
+    {
+      "type": "job_error",
+      "data": {
+        "code": "sm_generation_transport",
+        "message": "Shared streaming failed or did not finish.",
+        "stage": "generation",
+        "role": "validator",
+        "completedCalls": 4,
+        "task": "validation",
+        "failureKind": "infrastructure",
+        "attemptedCalls": 5,
+        "usage": {
+          "inputTokens": 32111,
+          "outputTokens": 12005,
+          "cacheReadTokens": 8760,
+          "cacheWriteTokens": 2920
+        },
+        "estimatedCostUsd": 0.009666,
+        "meteringComplete": false,
+        "costBounded": true,
+        "unmeteredReserveUsd": 0.067015
+      },
+      "at": "2026-11-30 04:53:22Z"
+    }
+  ]
+}

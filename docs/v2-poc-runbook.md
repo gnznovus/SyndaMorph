@@ -101,3 +101,33 @@ This is a **development-only** allowlist, not a complete production network
 sandbox. Before public URL input, enforce destination IP policies at network
 egress and block DNS rebinding, IPv6 private ranges and redirects. Never expose
 the capture service publicly.
+
+
+## Native production disputes and recovery
+
+1. Open the GEN entry in **History** and review **Production team handoffs** and **Requirement ledger**. Match the artifact version, artifact SHA-256, and evidence SHA-256 on the challenged decision. A requirement assigned to implementation QA can be unresolved when the reference is approved.
+2. Follow the challenge ID through Boss revalidation and any tool receipt. Check that an upheld or revised decision returns to the originating specialist. Review literal copy and computed browser evidence before approving a corrective patch.
+3. For **Needs review**, inspect the last valid design candidate or native baseline and the recorded escalation reason. An unchanged repeat retains that checkpoint. A verification interruption records the inspection diagnostic and returns control with the last valid artifact. Use the existing checkpoint recovery path when the required inspection evidence is available.
+4. For a failed job, inspect failureKind, attemptedCalls, completedCalls, usage, and estimatedCostUsd in **Recorded error**. Provider-reported tokens are inputs to the cost estimate. An interrupted or unmetered attempt is represented by a separate reserved amount and incomplete metering. Budget exhaustion, invalid citations, artifact integrity failures, and interrupted transport have distinct receipts.
+5. For completion, confirm the ledger and Boss delivery decision match the candidate checksum, then record the WordPress registered-block validation for that candidate. Earlier artifacts retain their own evidence and decisions.
+
+Run the offline production and shared-backend adapter regressions with PHP 8.3 and mbstring.
+
+```sh
+php tests/real-ai-poc-test.php
+php tests/production-design-evidence-test.php
+php tests/production-responsive-test.php
+php tests/shared-backend-bridge-test.php
+php tests/shared-backend-ui-test.php
+php tests/shared-renderer-transport-test.php
+```
+
+The WordPress design audit also replays GEN-000004 and GEN-000060 from production-dialogue-archives.json. The fixture contains the original completed model responses, archived reference HTML, reference checksums, responsive widths, and relevant terminal receipts. Each export and response has a recorded SHA-256. The export includes screenshot receipts, so the replay renders the retained reference in Chromium and measures fresh evidence. The scripted Boss revalidation supplies the decision after the point where GEN-000060 originally stopped.
+
+The archive regressions verify the corrected CTA handoff with deferred native criteria, the initial GEN-000060 approval with its capability observations, and revalidation of the complete introduction on the exact retained artifact. The repeated challenge also exercises the operator review state. The broader offline PHP suite covers later compilation, QA and editor eligibility with fixture responses.
+
+## Validator transport recovery
+
+For a failed standalone native GEN, select **Resume Validator** in History. The route checks any saved shared request ID, replays the archived upstream responses locally, and verifies the native artifact before using a recovered reply or starting an authorized retry. Active requests stay pending. An unknown or partial attempt requires explicit confirmation for one replacement within the existing budget.
+
+See the [GEN-000005 investigation](gen-000005-transport-investigation.md) for the original evidence, the remaining root-cause uncertainty, and the diagnostic fields to collect on future failures.

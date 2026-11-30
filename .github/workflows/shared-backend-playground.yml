@@ -1,0 +1,41 @@
+name: Shared backend Playground integration
+on:
+  push:
+    branches: [feat/shared-backend-playground-integration]
+  workflow_dispatch:
+jobs:
+  php-integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check all packaged PHP syntax
+        run: |
+          find plugin -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l tests/shared-backend-bridge-test.php
+          php -l tests/shared-backend-ui-test.php
+          php -l tests/shared-renderer-transport-test.php
+          php -l tests/ref-migration-wordpress.php
+          node --check tests/ref-migration-browser.cjs
+          node --check plugin/assets/shared-backend-integration.js
+      - name: Verify optional bridge contract
+        run: php tests/shared-backend-bridge-test.php
+      - name: Verify preserved two-tab AI Integration UI
+        run: php tests/shared-backend-ui-test.php
+      - name: Verify Protocol v2 shared renderer transport
+        run: php tests/shared-renderer-transport-test.php
+      - name: Verify native production and offline collaboration regressions
+        run: php tests/real-ai-poc-test.php
+      - name: Stage WordPress plugin directory
+        run: |
+          mkdir -p .package/syndamorph
+          cp -a plugin/. .package/syndamorph/
+          test -f .package/syndamorph/syndamorph.php
+      # The GitHub artifact download IS the plugin ZIP. No ZIP-within-ZIP.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syndamorph-playground-direct-install
+          path: .package/
+          include-hidden-files: true
+          retention-days: 7

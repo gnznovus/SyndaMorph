@@ -140,7 +140,7 @@ async function verifyOverlayEvidence(browser) {
         assert.deepEqual(partial.page.placements.map(p=>p.id),[first,last]);
         assert.match(await run('open',archive.page),/Partial draft/);
         const recovered = await fixture('retry',archive.page);
-        assert.equal(recovered.mockCalls,5);
+        assert.equal(recovered.mockCalls,6);
         const middlePattern = await run('pattern',archive.page,middle);
         assert.equal(middlePattern.blockCount,6);
         const complete = await run('assemble',archive.page);

@@ -111,6 +111,19 @@ function syndamorph_history_latest(int $id,string $type): ?array {
     return is_array($data)?$data:null;
 }
 
+/** Older archives may lack a typed ledger. Current jobs require a bound Boss delivery decision. */
+function syndamorph_history_delivery_ready(array $final,string $checksum): bool {
+    if(!empty($final['quality']['reviewPending']))return false;
+    $ledger=$final['requirementLedger']??null;
+    if($ledger===null)return true;
+    $format=$ledger['format']??null;
+    // Legacy criteria have no typed verifier. Retain their observations and honor the Boss decision.
+    $checksReady=$format==='legacy'||($format==='structured'&&($ledger['unresolved']??null)===array());
+    $decision=$final['quality']['deliveryDecision']??array();
+    return $checksReady&&($ledger['deliveryArtifactSha256']??null)===$checksum&&
+        ($decision['decision']??null)==='approved'&&($decision['payload']['artifactSha256']??null)===$checksum;
+}
+
 /** Reinspection supplies supplemental evidence for the exact archived artifact and preview. */
 function syndamorph_history_responsive_result(int $id,array $final): array {
     $checksum=$final['artifact']['contentSha256']??null;
@@ -121,7 +134,14 @@ function syndamorph_history_responsive_result(int $id,array $final): array {
         if($receipt){
             $candidate=$final;
             $candidate['quality']['hostAccessibility']=$receipt;
-            if(syndamorph_design_host_acceptance($candidate,$checksum))$final=$candidate;
+            if(syndamorph_design_host_acceptance($candidate,$checksum)){
+                if(($candidate['requirementLedger']['deliveryArtifactSha256']??null)===$checksum){
+                    $binding=syndamorph_dialogue_evidence($candidate['requirementLedger']['deliveryBinding'],array($receipt));
+                    $candidate['requirementLedger']=syndamorph_dialogue_native_ledger($candidate['requirementLedger'],
+                        array(),$binding,array(),array(),$receipt);
+                }
+                $final=$candidate;
+            }
         }
     }
     $original=$final['quality']['continuousResponsive']??null;
@@ -210,22 +230,89 @@ function syndamorph_job_resume_signature(): string {
     $files=array('production-collaboration.php','ai-team-real.php',
         'production-block-plan.php','production-surgery.php','production-repair.php',
         'production-tools.php','production-visual-qa.php','production-job-memory.php','production-learning.php',
-        'production-source.php','production-standards.php','production-specification.php','production-reference.php',
-        'production-touch.php','production-responsive.php','production-design-evidence.php','production-scroll-strip.php','production-fonts.php');
+        'production-source.php','production-validation-recovery.php','shared-backend-bridge.php','production-standards.php','production-specification.php','production-reference.php',
+        'production-touch.php','production-responsive.php','production-design-evidence.php','production-dialogue.php','production-scroll-strip.php','production-fonts.php');
     $digest='';
     foreach($files as $file)$digest.=hash_file('sha256',__DIR__.'/'.$file);
     return hash('sha256',$digest);
 }
+function syndamorph_history_account(int $id,bool $includeMetrics=false): array {
+    global $wpdb;
+    list(,$events)=syndamorph_history_tables();
+    $rows=$wpdb->get_results($wpdb->prepare("SELECT event_type,payload FROM $events WHERE job_id=%d AND event_type IN ('agent_start','agent_complete','agent_failure','agent_reconciled') ORDER BY id",$id),ARRAY_A);
+    return syndamorph_history_account_records(is_array($rows)?$rows:null,$includeMetrics);
+}
+
+function syndamorph_history_account_records(?array $rows,bool $includeMetrics=false): array {
+    $reconciled=array();
+    foreach($rows??array() as $row){
+        if($row['event_type']!=='agent_reconciled')continue;
+        $event=json_decode($row['payload'],true);
+        if(is_string($event['requestId']??null)&&is_array($event['metric']??null))
+            $reconciled[$event['requestId']]=$event['metric'];
+    }
+    $total=0.0;$reserve=0.0;$metrics=array();$pending=null;
+    $completed=0;$attempted=0;
+    $usage=array_fill_keys(array('inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens'),0);
+    $bounded=$known=is_array($rows);
+    $account=static function(array $metric)use(&$total,&$reserve,&$metrics,&$usage,&$known,&$bounded,$includeMetrics):void {
+        $total+=(float)($metric['estimatedCostUsd']??0);
+        if($includeMetrics)$metrics[]=$metric;
+        foreach($usage as $key=>$_)$usage[$key]+=(int)($metric[$key]??0);
+        $reported=in_array($metric['metering']??'',array('provider_reported','not_dispatched'),true);
+        $known=$known&&$reported;
+        $estimate=$metric['estimatedCostUsd']??null;$allowance=$metric['reservedCostUsd']??null;
+        $bounded=$bounded&&is_numeric($estimate)&&$estimate>=0&&($reported||(is_numeric($allowance)&&$allowance>0));
+        if(!$reported&&is_numeric($allowance)&&is_numeric($estimate))
+            $reserve+=max(0,(float)($metric['unmeteredReserveUsd']??0),$allowance-$estimate);
+    };
+    foreach($rows??array() as $row) {
+        $data=json_decode($row['payload'],true);
+        if($row['event_type']==='agent_reconciled')continue;
+        if($row['event_type']==='agent_start'){
+            if($pending!==null)$account($pending);
+            $pending=array('role'=>$data['role']??null,'task'=>$data['task']??null,'status'=>'interrupted',
+                'estimatedCostUsd'=>0.0,'reservedCostUsd'=>$data['reservedCostUsd']??null,'metering'=>'unavailable');
+            $attempted++;
+            continue;
+        }
+        if($pending===null)$attempted++;
+        $pending=null;
+        $metric=$data['metric']??array();
+        $requestId=$data['requestId']??'';
+        if($row['event_type']==='agent_failure'&&isset($reconciled[$requestId])){
+            $metric=$reconciled[$requestId];
+            unset($reconciled[$requestId]);
+            $completed++;
+        }elseif($row['event_type']==='agent_complete')$completed++;
+        $account($metric);
+    }
+    if($pending!==null)$account($pending);
+    return array('estimatedCostUsd'=>round($total,6),'meteringComplete'=>$known,'usage'=>$usage,'completedCalls'=>$completed,
+        'attemptedCalls'=>$attempted,'unmeteredReserveUsd'=>$reserve,'costBounded'=>$bounded)+
+        ($includeMetrics?array('metrics'=>$metrics):array());
+}
+
 function syndamorph_job_resume_calls(int $id) {
     global $wpdb;
     list($jobs,$events)=syndamorph_history_tables();
     $rows=$wpdb->get_results($wpdb->prepare(
-        "SELECT event_type,payload FROM $events WHERE job_id=%d AND event_type IN ('agent_start','agent_delta','agent_complete') ORDER BY id ASC",$id),ARRAY_A);
+        "SELECT event_type,payload FROM $events WHERE job_id=%d AND event_type IN ('agent_start','agent_delta','agent_complete','agent_failure','agent_reconciled') ORDER BY id ASC",$id),ARRAY_A);
     if(!is_array($rows))return new WP_Error('sm_resume_archive','Could not read archived model calls.');
+    return syndamorph_job_resume_call_records($rows);
+}
+
+function syndamorph_job_resume_call_records(array $rows) {
     $calls=array();$current=null;
     foreach($rows as $row){
         $data=json_decode($row['payload'],true);
         if(!is_array($data))continue;
+        if($row['event_type']==='agent_reconciled'&&is_string($data['text']??null)&&strlen($data['text'])<=120000){
+            $calls[]=array_intersect_key($data,array_flip(array('role','task','text','metric')));
+            continue;
+        }
+        if($row['event_type']==='agent_failure'&&($data['role']??null)===($current['role']??null)&&
+            ($data['task']??null)===($current['task']??null)){$current=null;continue;}
         if($row['event_type']==='agent_start')$current=array('role'=>$data['role']??'',
             'task'=>$data['task']??'','text'=>'');
         elseif($row['event_type']==='agent_delta' && is_array($current) &&
@@ -287,15 +374,13 @@ function syndamorph_history_best_candidate(int $id) {
 /** Persist the last valid native artifact with operator termination, not only its transient ID. */
 function syndamorph_job_control_payload(int $id,string $format,string $status,string $message): array {
     $settings=syndamorph_models_settings();
-    $usage=array('inputTokens'=>0,'outputTokens'=>0,'cacheReadTokens'=>0,'cacheWriteTokens'=>0);
-    $metrics=array();$cost=0.0;$outputs=array();$artifact=null;
-    $calls=syndamorph_job_resume_calls($id);
-    if(is_array($calls))foreach($calls as $call){
-        $metric=(array)($call['metric']??array());
-        foreach($usage as $key=>$_)$usage[$key]+=(int)($metric[$key]??0);
-        $metrics[]=$metric;$cost+=(float)($metric['estimatedCostUsd']??0);
-        if($call['role']==='developer'&&$call['task']==='developer'&&$format==='html')
-            $outputs['developer']=$call['text'];
+    $account=syndamorph_history_account($id,true);
+    $outputs=array();$artifact=null;
+    if($format==='html'){
+        $calls=syndamorph_job_resume_calls($id);
+        if(is_array($calls))foreach($calls as $call){
+            if($call['role']==='developer'&&$call['task']==='developer')$outputs['developer']=$call['text'];
+        }
     }
     $referenceHtml=null;$quality=null;
     if($format==='gutenberg'){
@@ -332,8 +417,10 @@ function syndamorph_job_control_payload(int $id,string $format,string $status,st
         'artifact'=>$artifact,'referenceHtml'=>$referenceHtml,'outputs'=>$outputs,'checks'=>$artifact['checks']??array(),
         'quality'=>$quality,
         'stageStatus'=>array('browserQa'=>'pending','wordpressEditor'=>'pending'),
-        'usage'=>$usage,'agentMetrics'=>$metrics,
-        'estimatedCostUsd'=>round($cost,6),'elapsedMs'=>0,'published'=>false,
+        'usage'=>$account['usage'],'agentMetrics'=>$account['metrics'],
+        'estimatedCostUsd'=>$account['estimatedCostUsd'],'unmeteredReserveUsd'=>$account['unmeteredReserveUsd'],
+        'meteringComplete'=>$account['meteringComplete'],'completedCalls'=>$account['completedCalls'],
+        'attemptedCalls'=>$account['attemptedCalls'],'elapsedMs'=>0,'published'=>false,
         'resumeAvailable'=>$status==='paused');
 }
 function syndamorph_job_control_gate() {
@@ -417,7 +504,7 @@ add_action( 'rest_api_init', static function (): void {
             $id=(int)$request['id'];
             $raw=$wpdb->get_var($wpdb->prepare(
                 "SELECT e.payload FROM $events e INNER JOIN $jobs j ON j.id=e.job_id
-                 WHERE j.id=%d AND j.category='GEN' AND j.status IN ('failed','uncompleted')
+                 WHERE j.id=%d AND j.category='GEN' AND j.status IN ('failed','uncompleted','needs_review')
                    AND e.event_type IN ('job_error','job_complete') ORDER BY e.id DESC LIMIT 1",$id));
             $failure=is_string($raw)?json_decode($raw,true):null;
             if(($failure['quality']['continuousResponsive']['status']??null)==='pending'){
@@ -643,7 +730,8 @@ add_action( 'rest_api_init', static function (): void {
             $sourceEligible=$source===null || (is_array($sourceQa)&&isset($sourceQa['issues'])&&!$sourceQa['issues'] &&
                 ($sourceQa['artifactSha256']??null)===$checksum &&
                 ($sourceQa['identity']??null)===syndamorph_production_source_identity($source));
-            $eligible=$sourceEligible && syndamorph_functional_acceptance($final,$checksum) &&
+            $eligible=$sourceEligible && syndamorph_history_delivery_ready($final,$checksum) &&
+                syndamorph_functional_acceptance($final,$checksum) &&
                 syndamorph_design_host_acceptance($final,$checksum) &&
                 syndamorph_native_responsive_acceptance($final,$checksum) &&
                 empty($final['quality']['issues']) && !empty($final['quality']['visionInspected']) && !empty($final['quality']['browserInspected']);
@@ -693,7 +781,7 @@ add_action( 'rest_api_init', static function (): void {
             $id = (int) $request['id'];
             $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $jobs WHERE id=%d", $id ), ARRAY_A );
             if ( ! $row ) { return new WP_Error( 'sm_history_missing', 'Job not found.', array( 'status' => 404 ) ); }
-            $records = $wpdb->get_results( $wpdb->prepare( "SELECT event_type,payload,created_at FROM $events WHERE job_id=%d AND event_type<>'candidate_baseline' AND event_type NOT IN ('scope_source','scope_page_source') ORDER BY id ASC", $id ), ARRAY_A );
+            $records = $wpdb->get_results( $wpdb->prepare( "SELECT event_type,payload,created_at FROM $events WHERE job_id=%d AND event_type NOT IN ('candidate_baseline','validation_checkpoint','scope_source','scope_page_source') ORDER BY id ASC", $id ), ARRAY_A );
             if ( ! is_array( $records ) ) { return new WP_Error( 'sm_history_read', 'Could not read job events.', array( 'status' => 503 ) ); }
             return rest_ensure_response( array_merge( syndamorph_history_summary( $row ), array(
                 'context' => json_decode( $row['context'], true ),

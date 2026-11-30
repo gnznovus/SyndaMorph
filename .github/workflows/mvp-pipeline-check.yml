@@ -1,7 +1,7 @@
 name: MVP autonomous pipeline checks
 on:
   push:
-    branches: [feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1]
+    branches: [feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, feat/shared-backend-playground-integration]
     paths:
       - 'backend/**'
       - 'compose.yaml'
@@ -27,6 +27,7 @@ on:
       - 'plugin/assets/production-ai-export.js'
       - 'plugin/includes/ai-team-real.php'
       - 'plugin/includes/production-collaboration.php'
+      - 'plugin/includes/production-dialogue.php'
       - 'plugin/includes/production-specification.php'
       - 'plugin/includes/production-reference.php'
       - 'plugin/includes/production-touch.php'
@@ -43,6 +44,11 @@ on:
       - 'plugin/assets/production-scope.js'
       - 'tests/production-scope-*'
       - 'tests/bossy-design-audit.php'
+      - 'tests/production-archive-dialogue.php'
+      - 'tests/validator-archive-recovery.php'
+      - 'tests/fixtures/gen-000005-validator-recovery.json'
+      - 'plugin/includes/production-validation-recovery.php'
+      - 'tests/fixtures/production-dialogue-archives.json'
       - 'tests/fixtures/bossy-*'
       - 'plugin/includes/production-visual-qa.php'
       - 'plugin/includes/production-surgery.php'
@@ -80,6 +86,7 @@ on:
       - 'plugin/includes/production-surgery.php'
       - 'plugin/includes/production-repair.php'
       - 'plugin/includes/production-collaboration.php'
+      - 'plugin/includes/production-dialogue.php'
       - 'plugin/includes/production-specification.php'
       - 'plugin/includes/production-reference.php'
       - 'plugin/includes/production-touch.php'
@@ -96,6 +103,11 @@ on:
       - 'plugin/assets/production-scope.js'
       - 'tests/production-scope-*'
       - 'tests/bossy-design-audit.php'
+      - 'tests/production-archive-dialogue.php'
+      - 'tests/validator-archive-recovery.php'
+      - 'tests/fixtures/gen-000005-validator-recovery.json'
+      - 'plugin/includes/production-validation-recovery.php'
+      - 'tests/fixtures/production-dialogue-archives.json'
       - 'tests/fixtures/bossy-*'
       - 'renderer/**'
       - 'plugin/includes/production-visual-qa.php'
@@ -171,6 +183,7 @@ jobs:
           php -l plugin/includes/ai-team-real.php
           php -l plugin/includes/production-block-plan.php
           php -l plugin/includes/production-collaboration.php
+          php -l plugin/includes/production-dialogue.php
           php -l plugin/includes/production-specification.php
           php -l plugin/includes/production-reference.php
           php -l plugin/includes/production-touch.php
@@ -194,6 +207,9 @@ jobs:
           node --check plugin/assets/production-scope.js
           php -l tests/inspection-wordpress.php
           php -l tests/bossy-design-audit.php
+          php -l tests/production-archive-dialogue.php
+          php -l tests/validator-archive-recovery.php
+          php -l plugin/includes/production-validation-recovery.php
           php -l plugin/includes/production-visual-qa.php
           php -l plugin/includes/production-surgery.php
           php -l plugin/includes/production-tools.php
@@ -262,6 +278,10 @@ jobs:
           docker compose exec -T wordpress mkdir -p /tmp/sm-bossy-audit
           docker compose cp tests/fixtures/bossy-approved-gen-000002.html wordpress:/tmp/sm-bossy-audit/bossy-approved-gen-000002.html
           docker compose cp tests/fixtures/bossy-design-cases.json wordpress:/tmp/sm-bossy-audit/bossy-design-cases.json
+          docker compose cp tests/fixtures/production-dialogue-archives.json wordpress:/tmp/sm-bossy-audit/production-dialogue-archives.json
+          docker compose cp tests/production-archive-dialogue.php wordpress:/tmp/sm-bossy-audit/production-archive-dialogue.php
+          docker compose cp tests/fixtures/gen-000005-validator-recovery.json wordpress:/tmp/sm-bossy-audit/gen-000005-validator-recovery.json
+          docker compose cp tests/validator-archive-recovery.php wordpress:/tmp/sm-bossy-audit/validator-archive-recovery.php
           docker compose exec -T -e SM_BOSS_AUDIT_LIVE=0 -e SM_BOSS_AUDIT_TRUST_ONLY=1 -e SM_BOSS_AUDIT_REQUIRE_FIXES=1 wordpress php < tests/bossy-design-audit.php
           docker compose exec -T wordpress php < tests/production-tabs-wordpress.php
           docker compose exec -T wordpress php < tests/production-booking-wordpress.php

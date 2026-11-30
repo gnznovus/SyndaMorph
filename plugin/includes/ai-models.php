@@ -55,6 +55,9 @@ function syndamorph_models_with_pricing( array $catalog ): array {
 }
 
 function syndamorph_models_catalog( string $provider, bool $force = false ) {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
+        return syndamorph_shared_backend_catalog( $provider );
+    }
     if ( 'anthropic' !== $provider ) {
         return new WP_Error( 'sm_model_unsupported', 'Model discovery is not implemented for this provider.', array( 'status' => 501 ) );
     }
@@ -119,6 +122,10 @@ function syndamorph_models_output_limit( string $provider, string $model ): int 
 }
 
 function syndamorph_models_settings(): array {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
+        $remote = syndamorph_shared_backend_settings();
+        return is_wp_error( $remote ) ? array() : $remote;
+    }
     $settings = get_option( 'syndamorph_ai_model_settings', array() );
     return is_array( $settings ) ? $settings : array();
 }
@@ -278,7 +285,11 @@ function syndamorph_anthropic_sse_request( string $key, array $payload, ?callabl
 }
 
 /** Provider-neutral generation boundary; optional server-side streaming. */
-function syndamorph_models_generate( string $provider, string $model, string $system, string $input, int $max_tokens = 1200, bool $stream = false, ?callable $on_delta = null, array $images = array(), string $cache_prefix = '' ) {
+function syndamorph_models_generate( string $provider, string $model, string $system, string $input, int $max_tokens = 1200, bool $stream = false, ?callable $on_delta = null, array $images = array(), string $cache_prefix = '', ?string $request_id = null ) {
+    if ( function_exists( 'syndamorph_shared_backend_enabled' ) && syndamorph_shared_backend_enabled() ) {
+        return syndamorph_shared_backend_generate( $provider, $model, $system, $input, $max_tokens,
+            $stream, $on_delta, $images, $cache_prefix, $request_id );
+    }
     if ( 'anthropic' !== $provider ) {
         return new WP_Error( 'sm_provider_unsupported', 'This provider has no generation adapter yet.', array( 'status' => 501 ) );
     }
@@ -380,6 +391,11 @@ add_action( 'rest_api_init', static function (): void {
     register_rest_route( 'syndamorph/v1', '/ai/models/settings', array(
         'methods' => 'POST', 'permission_callback' => $permission,
         'callback' => static function ( WP_REST_Request $request ) {
+            if ( function_exists( 'syndamorph_shared_backend_render_admin' ) ) {
+                return new WP_Error( 'sm_shared_readonly',
+                    'Model selection and pricing are controlled by the shared backend.',
+                    array( 'status' => 403 ) );
+            }
             $provider = (string) $request->get_param( 'provider' );
             $id = (string) $request->get_param( 'model' );
             $catalog = syndamorph_models_catalog( $provider );

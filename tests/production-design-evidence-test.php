@@ -33,8 +33,11 @@ $approval=array('requirementChecks'=>array(
     array('id'=>'contrast','status'=>'not_applicable','reason'=>'This fixture has no applicable contrast requirement.'),
 ));
 $result=syndamorph_design_requirements($specification,array($sample),$facts,$approval,array('responsive'));
-expect($result['blocking']===array('gold-mark','room-link'),'Browser failures were silently waived or accurate evidence rejected');
-expect(array_column($result['checks'],'status')===array('failed','failed','verified','verified','uncertain','verified','not_applicable'),
+expect($result['blocking']===array('gold-mark'),'Reference-stage browser checks were classified incorrectly.');
+expect($result['checks'][1]['owner']==='implementation_qa'&&
+    syndamorph_design_run_check($checks[1]['check'],array($sample))['status']==='failed',
+    'The native link requirement lost its implementation owner or its independently measurable failure.');
+expect(array_column($result['checks'],'status')===array('failed','uncertain','verified','verified','uncertain','verified','not_applicable'),
     'Structured verdict or independent-implementation handoff disagreed with measured facts');
 $sample['snapshot']['elementCount']=300;
 $hidden=syndamorph_design_run_check($checks[0]['check'],array($sample));

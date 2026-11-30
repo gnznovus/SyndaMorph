@@ -88,6 +88,17 @@
         }
         detail.append(actions);
         const context=record.context||{};
+        const events=record.events||[];
+        const lastFailure=[...events].reverse().find(event=>event.type==='job_error')?.data;
+        const receivedValidation=events.some(event=>['agent_complete','agent_reconciled'].includes(event.type)&&event.data?.task==='validation');
+        if(record.status==='failed' && context.outputType==='gutenberg' && !context.scope && !receivedValidation &&
+            lastFailure?.code==='sm_generation_transport' && lastFailure.role==='validator' && lastFailure.task==='validation'){
+            actions.prepend(button('Resume Validator',async()=>{
+                if(!clearDetail())return;
+                try { await window.SyndaMorphProductionReplay.resumeValidator(record); }
+                catch(error){ status.textContent=error.message; }
+            }));
+        }
         if(context.workflow==='source-scope-v1') {
             actions.prepend(button('Open scope checkpoint',()=>window.SyndaMorphScope.open(record.id)));
             const manifest=[...(record.events||[])].reverse().find(event=>event.type==='scope_manifest');
@@ -114,7 +125,7 @@
                 });detail.append(b);
             }
         }
-        const events=record.events||[], outputs=new Map();
+        const outputs=new Map();
         const inspectionRecord=[...events].reverse().find(event=>
             (event.type==='job_error'||event.type==='job_complete')&&event.data?.referenceCheckpoint);
         if(inspectionRecord) {
@@ -159,6 +170,10 @@
         }
         if(final?.referenceHtml) section('HTML design reference',final.referenceHtml,'html');
         if(final?.sourceQuality) section('Source fidelity',JSON.stringify(final.sourceQuality,null,2),'json');
+        const messages=events.filter(e=>e.type==='agent_message').map(e=>e.data);
+        if(messages.length) section('Production team handoffs',JSON.stringify(messages,null,2),'json');
+        const ledger=final?.requirementLedger||[...events].reverse().find(e=>e.type==='requirement_ledger')?.data;
+        if(ledger?.requirements?.length) section('Requirement ledger',JSON.stringify(ledger,null,2),'json');
         if(final?.quality) section('QA findings and revision history',JSON.stringify(final.quality,null,2),'json').open=true;
         if (final?.quality?.evidence) {
             const gallery=node('details',undefined,'sm-team-ai-agent-output');

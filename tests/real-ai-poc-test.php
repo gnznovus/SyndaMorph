@@ -103,7 +103,9 @@ function wp_remote_post($url,$args) {
                         'styles'=>array())
                 ):array(),array(array('tag'=>'H2','id'=>'','text'=>'Welcome & enjoy',
                 'rect'=>array(0,0,300,70),'wrapChangesGeometry'=>str_contains($input['html'],'text-wrap:balance'),
-                'styles'=>array('textWrapStyle'=>'balance','fontSize'=>'32px','fontWeight'=>'700','color'=>'rgb(0, 0, 0)','letterSpacing'=>'normal')))))),
+                'styles'=>array('textWrapStyle'=>'balance',
+                    'fontSize'=>$native&&!empty($GLOBALS['native_advisory_fixture'])?'29px':'32px',
+                    'fontWeight'=>'700','color'=>'rgb(0, 0, 0)','letterSpacing'=>'normal')))))),
             $input['viewports'])));
     }
     if ($url !== 'https://api.anthropic.com/v1/messages') throw new RuntimeException('Unexpected generation endpoint');
@@ -114,10 +116,36 @@ function wp_remote_post($url,$args) {
         'usage'=>array('input_tokens'=>80,'output_tokens'=>1200),
     )));
     $req=json_decode($args['body'],true);
-    $GLOBALS['generations'][]=$req;
     if ($args['headers']['x-api-key']!=='sensitive-test-key') throw new RuntimeException('Credential missing');
+    if(str_contains($req['system'][1]['text']??'','Task: delivery_decision.')){
+        $GLOBALS['delivery_generations'][]=$req;
+        $binding=json_decode($req['messages'][0]['content'][0]['text'],true)['binding'];
+        $decision=$GLOBALS['delivery_decision_fixture']??'approved';
+        return array('status'=>200,'body'=>wp_json_encode(array('stop_reason'=>'end_turn',
+            'content'=>array(array('type'=>'text','text'=>wp_json_encode(array(
+                'artifactSha256'=>$binding['artifactSha256'],'evidenceSha256'=>$binding['evidenceSha256'],
+                'decision'=>$decision,'issues'=>array(),'summary'=>'Artifact-bound delivery review')))),
+            'usage'=>array('input_tokens'=>1200,'output_tokens'=>150))));
+    }
+    $GLOBALS['generations'][]=$req;
     $i=count($GLOBALS['generations']);
-    if(!empty($GLOBALS['design_requirement_test'])){
+    if(!empty($GLOBALS['corrected_design_fixture'])){
+        $text=match($i){
+            1=>wp_json_encode(array('version'=>1,'title'=>'GEN-000004 reported sequence',
+                'sections'=>array(array('id'=>'hero','label'=>'Hero','parent'=>null)),
+                'requirements'=>array(array('id'=>'native-heading','target'=>'hero','dimension'=>'implementation',
+                    'basis'=>'brief','requirement'=>'Use the complete editable heading',
+                    'acceptance'=>'Native browser renders the full required heading',
+                    'check'=>array('kind'=>'text','value'=>'Welcome & enjoy'))))),
+            2=>'<section><style>.cta{max-width:320px}</style><h2>Welcome &amp; enjoy</h2><span class="cta">Explore</span></section>',
+            3=>'{"decision":"changes_requested","issues":[{"target":"CTA","problem":"CTA width needs correction","requiredChange":"Set max-width to 300px"}],"requirementChecks":[]}',
+            4=>'{"edits":[{"find":"max-width:320px","replace":"max-width:300px"}]}',
+            5=>'{"decision":"approved","issues":[],"requirementChecks":[]}',
+            6=>$GLOBALS['native_fixture'],
+            7=>'{"decision":"approved","issues":[]}',
+            default=>throw new RuntimeException('Unexpected corrected design replay model call '.$i),
+        };
+    }elseif(!empty($GLOBALS['design_requirement_test'])){
         $expected=$GLOBALS['design_requirement_test']==='pass'?'Welcome & enjoy':'Unrendered required copy';
         $text=match($i){
             1=>wp_json_encode(array('version'=>1,'title'=>'Browser requirement fixture',
@@ -138,7 +166,7 @@ function wp_remote_post($url,$args) {
             2=>'<section class="hero"><style>.hero{--test-overflow:'.($rollback?'0':'1').';color:#111}</style><h2>Welcome &amp; enjoy</h2></section>',
             3=>$rollback?'{"decision":"changes_requested","issues":[{"target":"Hero","problem":"Try a different accent","requiredChange":"Change title accent"}]}':
                 '{"decision":"approved","issues":[]}',
-            4=>'{"edits":[{"find":"--test-overflow:0","replace":"--test-overflow:1"}]}',
+            4=>$rollback?'{"edits":[{"find":"--test-overflow:0","replace":"--test-overflow:1"}]}':$GLOBALS['native_fixture'],
             5=>'{"decision":"approved","issues":[]}',
             6=>$GLOBALS['native_fixture'],
             7=>'{"decision":"approved","issues":[]}',
@@ -185,10 +213,8 @@ function wp_remote_post($url,$args) {
         $text=match($i){
             1=>'{"title":"Design capability gate","sections":["Hero"],"constraints":["Native blocks"],"acceptance":["Editable native layout"]}',
             2=>'<section><style>section h2{text-wrap:balance}</style><h2>Welcome &amp; enjoy</h2></section>',
-            3,6,8=>'{"decision":"approved","issues":[]}',
-            4=>'{"decision":"changes_requested","issues":[{"target":"Heading","problem":"Measured balancing changes wrapping","requiredChange":"Use natural wrapping"}]}',
-            5=>'{"edits":[{"find":"text-wrap:balance","replace":"text-wrap:wrap"}]}',
-            7=>$GLOBALS['native_fixture'],
+            3,5=>'{"decision":"approved","issues":[]}',
+            4=>$GLOBALS['native_fixture'],
             default=>throw new RuntimeException('Unexpected native capability gate call '.$i),
         };
     }elseif(!empty($GLOBALS['scoped_receipt_test'])){
@@ -264,12 +290,56 @@ function wp_remote_post($url,$args) {
             default=>throw new RuntimeException('Unexpected verification model call '.$i),
         };
     }elseif(!empty($GLOBALS['tool_dispute_test'])){
+        $case=$GLOBALS['tool_dispute_test'];
+        $context=json_decode($req['messages'][0]['content'][0]['text']??'{}',true);
+        $binding=$context['challengeBinding']??array();
+        $challenge=array_intersect_key($binding,array_flip(array('artifactSha256','artifactVersion','evidenceSha256')))+
+            array('action'=>'challenge','reason'=>'Full literal introduction is present, including the final sentence.',
+                'evidenceIds'=>array('literal-copy'));
+        if($case==='stale')$challenge['artifactVersion']=0;
+        if($case==='missing')unset($challenge['evidenceIds']);
+        if($case==='bad-id')$challenge['evidenceIds']=array('not-in-the-evidence');
+        if($case==='bad-payload')$challenge['reason']=array('invalid');
         $text=match($i){
-            1=>'{"title":"Design dispute fixture","sections":["Hero"],"constraints":["Native Gutenberg"],"acceptance":["Heading visible"]}',
+            1=>'{"title":"GEN-000060 reported sequence","sections":["Hero"],"constraints":["Native Gutenberg"],"acceptance":["Full introduction"]}',
+            2=>'<section><style>section h2{text-wrap:balance}</style><h2>Welcome &amp; enjoy</h2><p>The full introduction ends with this sentence.</p></section>',
+            3=>'{"decision":"changes_requested","issues":[{"target":"introduction","problem":"Excerpt appears truncated","requiredChange":"Restore final sentence"}]}',
+            4=>wp_json_encode($challenge),
+            5=>wp_json_encode(array('challengeId'=>$context['challenge']['id'],
+                'decision'=>match($case){'repeat'=>'upheld','verify'=>'verification_required',default=>'revised'},
+                'reason'=>'Review of full literal copy and exact reference',
+                'toolRequest'=>array('name'=>'playwright.inspect','target'=>'reference','reason'=>'Verify the introduction directly',
+                    'query'=>array('selector'=>'p','width'=>375)),
+                'review'=>array('decision'=>'approved','issues'=>array()))),
+            6=>match($case){
+                'repeat'=>wp_json_encode($challenge),
+                'verify'=>wp_json_encode(array('challengeId'=>$context['challenge']['id'],'decision'=>'revised',
+                    'reason'=>'Verified full copy at 375 pixels.','review'=>array('decision'=>'approved','issues'=>array()))),
+                default=>$GLOBALS['native_fixture']},
+            7=>$case==='verify'?$GLOBALS['native_fixture']:'{"decision":"approved","issues":[]}',
+            8=>'{"decision":"approved","issues":[]}',
+            default=>throw new RuntimeException('Unexpected dispute replay model call '.$i),
+        };
+    }elseif(!empty($GLOBALS['downstream_challenge_test'])){
+        $role=$GLOBALS['downstream_challenge_test'];
+        $context=json_decode($req['messages'][0]['content'][0]['text']??'{}',true);
+        $binding=$context['challengeBinding']??array();
+        $challenge=wp_json_encode(array_intersect_key($binding,array_flip(
+            array('artifactSha256','artifactVersion','evidenceSha256')))+array('action'=>'challenge',
+                'reason'=>'The approved handoff needs explicit confirmation of the literal headline.',
+                'evidenceIds'=>array('literal-copy')));
+        if(isset($context['challenge']))
+            $text=wp_json_encode(array('challengeId'=>$context['challenge']['id'],'decision'=>'revised',
+                'reason'=>'Preserve the exact heading and keep the native typography.'));
+        else $text=match($i){
+            1=>'{"title":"Downstream challenge","sections":["Hero"],"constraints":["Native Gutenberg"],"acceptance":["Preserve native conversion intent"]}',
             2=>'<section><h2>Welcome &amp; enjoy</h2></section>',
-            3=>'{"decision":"changes_requested","issues":[{"target":"heading","problem":"Weight looks wrong despite computed weight 700","requiredChange":"Confirm browser font weight"}]}',
-            4=>'{"action":"no_change","reason":"Computed browser styles support declared weight; no source edit is justified"}',
-            default=>throw new RuntimeException('Unexpected disputed regeneration model call '.$i),
+            3=>'{"decision":"approved","issues":[]}',
+            4=>$role==='developer'?$challenge:$GLOBALS['native_fixture'],
+            5=>$challenge,
+            6=>$GLOBALS['native_fixture'],
+            7=>'{"decision":"approved","issues":[]}',
+            default=>throw new RuntimeException('Unexpected downstream challenge model call '.$i),
         };
     }elseif(!empty($GLOBALS['schema_stall_test']) || !empty($GLOBALS['schema_ack_test'])) {
         $repairContext=json_decode($req['messages'][0]['content'][0]['text']??'{}',true);
@@ -524,9 +594,10 @@ expect(!str_contains($ui,'<div class="sm-stats" aria-label="Production overview"
     && str_contains($ui,'id="syndamorph-team-stop"')
     && str_contains($ui,'id="syndamorph-team-abort"'),
     'Production controls must replace summary cards inside the existing feed');
-expect(str_contains($client,"/history/'+encodeURIComponent(currentIdentity.id)+'/resume")
-    && str_contains($client,"/history/'+encodeURIComponent(currentIdentity.id)+'/control"),
-    'Client must use authenticated production-control and continuation endpoints');
+expect(str_contains($client,"/history/'+encodeURIComponent(id)+'/resume")
+    && str_contains($client,"/history/'+encodeURIComponent(currentIdentity.id)+'/control")
+    && str_contains($client,'resumeSavedJob(currentIdentity.id)') && str_contains($client,'resumeSavedJob(record.id)'),
+    'Client must use the same authenticated continuation endpoint for History and paused jobs');
 
 $archive = file_get_contents(dirname(__DIR__) . '/plugin/includes/production-history.php');
 expect(str_contains($archive, 'UNIQUE KEY category_sequence') && str_contains($archive, 'ORDER BY id ASC'), 'Job identity or event ordering missing');
@@ -623,10 +694,15 @@ $reviewed=syndamorph_collab_run('Create a section with an editable heading.',fal
     },false);
 unset($GLOBALS['design_feasibility_test']);
 expect(!is_wp_error($reviewed)&&$reviewed['status']==='needs_review'&&
-    array_column($gateEvents,'agentDecision')===array('approved','changes_requested','approved')&&
-    array_column($gateEvents,'executionStatus')===array('blocked','blocked','ready')&&
-    str_contains($reviewed['referenceHtml'],'text-wrap:wrap'),
-    'A measured non-native effect must return to design and clear before Developer starts');
+    array_column($gateEvents,'agentDecision')===array('approved')&&
+    array_column($gateEvents,'executionStatus')===array('ready')&&
+    str_contains($reviewed['referenceHtml'],'text-wrap:balance')&&
+    count($GLOBALS['generations'])===5&&$reviewed['designApproval']['designFindings']['nativeConstraints'],
+    'A native capability observation displaced the approved design handoff');
+expect($reviewed['requirementLedger']['format']==='legacy'&&$reviewed['requirementLedger']['unresolved']&&
+    syndamorph_history_delivery_ready($reviewed,$reviewed['artifact']['contentSha256'])&&
+    !syndamorph_history_delivery_ready($reviewed,str_repeat('a',64)),
+    'Legacy criteria blocked the original completion path or approval was accepted on another artifact.');
 $GLOBALS['scoped_receipt_test']=true;
 $GLOBALS['generations']=array();$probeReceipts=array();
 $repaired=syndamorph_collab_run('Repair the scoped heading.',false,
@@ -958,13 +1034,85 @@ expect(is_wp_error(syndamorph_production_tool_request('designer',
     array('plan'=>array()))),
     'Global tools allowed Designer to mutate native compiler artifacts');
 
-$GLOBALS['tool_dispute_test']=true;
-$GLOBALS['generations']=array();
-$disputed=syndamorph_team_real_run('Reject unsupported design complaints without a full regeneration.',false,null,'gutenberg');
-expect(is_wp_error($disputed)&&$disputed->get_error_code()==='sm_design_dispute'&&
-    count($GLOBALS['generations'])===4,
-    'Evidence-based Designer dispute caused another full design regeneration');
-unset($GLOBALS['tool_dispute_test']);
+foreach(array('revised','verify','repeat','stale','missing','bad-id','bad-payload') as $case){
+    $GLOBALS['tool_dispute_test']=$case;
+    $GLOBALS['source_fixture_copy']='Welcome & enjoy The full introduction ends with this sentence.';
+    $GLOBALS['generations']=array();$dialogue=array();
+    $disputed=syndamorph_team_real_run('Keep the entire introduction in the section.',false,
+        static function($type,$data)use(&$dialogue){if($type==='agent_message')$dialogue[]=$data;},'gutenberg');
+    if(in_array($case,array('stale','missing','bad-id','bad-payload'),true)){
+        expect(is_wp_error($disputed)&&$disputed->get_error_code()==='sm_challenge_binding'&&
+            count($GLOBALS['generations'])===4&&!in_array('challenge',array_column($dialogue,'type'),true),
+            'An invalid challenge reached Boss');
+        continue;
+    }
+    expect(is_array($disputed)&&$disputed['status']==='needs_review'&&
+        str_contains($disputed['referenceHtml'],'The full introduction ends with this sentence.')&&
+        count(array_filter($dialogue,static fn($m)=>$m['type']==='dispute_resolution'))===($case==='verify'?2:1)&&
+        count($GLOBALS['generations'])===match($case){'repeat'=>6,'verify'=>8,default=>7},
+        'GEN-000060 reported sequence did not preserve the reviewed reference or bound dispute routing');
+    $bossContext=json_decode($GLOBALS['generations'][4]['messages'][0]['content'][0]['text'],true);
+    expect(str_contains($bossContext['evidence']['literalCopy'][0]['copy'],'ends with this sentence.')&&
+        $bossContext['challenge']['binding']['artifactSha256']===hash('sha256',$disputed['referenceHtml']),
+        'Boss received an excerpt or stale evidence instead of the literal reference copy');
+    if($case==='verify'){
+        $verifiedContext=json_decode($GLOBALS['generations'][5]['messages'][0]['content'][0]['text'],true);
+        expect(isset($verifiedContext['additionalEvidence']['receipt'])&&
+            $verifiedContext['verificationBinding']['evidenceSha256']!==$bossContext['challenge']['binding']['evidenceSha256']&&
+            in_array('verification_request',array_column($dialogue,'type'),true),
+            'Boss did not receive a new evidence version after the authorized tool call');
+    }
+    expect($case==='repeat'?
+        ($disputed['quality']['reviewPending']&&$disputed['artifact']===null&&
+            $disputed['quality']['escalation']['reason']==='repeated_unchanged_challenge'):
+        isset($disputed['artifact']['contentSha256']),
+        'A repeated challenge lost the checkpoint or a resolved dispute failed to reach compilation');
+}
+unset($GLOBALS['tool_dispute_test'],$GLOBALS['source_fixture_copy']);
+$interruptedReference='<section><h2>Interruption fixture</h2></section>';
+$interruptedBinding=syndamorph_dialogue_evidence(syndamorph_dialogue_binding(hash('sha256',$interruptedReference),1,
+    array('literal-copy'),array()),array('Interruption fixture'));
+$interruptedChallenge=$interruptedBinding+array('action'=>'challenge','reason'=>'Confirm literal copy after an interrupted inspection.');
+$GLOBALS['inspection_failures']=array_fill(0,5,new WP_Error('http_request_failed','Synthetic renderer timeout.'));
+$interruptedSeen=array();$interruptedEvents=array();$disputeCalls=0;
+$interrupted=syndamorph_dialogue_resolve($interruptedChallenge,$interruptedBinding,'designer','design_approval',
+    array('decision'=>'changes_requested'),array('literal-copy'=>'Interruption fixture'),
+    array('reference'=>$interruptedReference,'viewports'=>array(375)),
+    static function($role,$instruction,$context)use(&$disputeCalls){
+        $disputeCalls++;
+        return wp_json_encode(array('challengeId'=>$context['challenge']['id'],'decision'=>'verification_required',
+            'reason'=>'Verify the exact saved reference.',
+            'toolRequest'=>array('name'=>'playwright.inspect','target'=>'reference','reason'=>'Repair an interrupted browser receipt')));
+    },
+    static function($event,$data)use(&$interruptedEvents){if($event==='agent_message')$interruptedEvents[]=$data;},
+    $interruptedSeen);
+expect(($interrupted['decision']??null)==='escalated'&&$interrupted['reason']==='verification_interrupted'&&$disputeCalls===1&&
+    end($interruptedEvents)['payload']['status']==='verification_interrupted'&&
+    end($interruptedEvents)['binding']['artifactSha256']===hash('sha256',$interruptedReference),
+    'An interrupted authorized inspection lost its checkpoint or reran the model.');
+unset($GLOBALS['inspection_failures']);
+$inspectionHandle=$interrupted['referenceCheckpoint']??'';
+$inspectionDraft=get_transient('sm_inspection_'.$inspectionHandle);
+expect(($inspectionDraft['sha256']??null)===$interruptedBinding['artifactSha256'],
+    'The interrupted verification receipt did not save the exact artifact for offline reinspection.');
+$rechecked=syndamorph_inspection_recheck($inspectionHandle);
+expect(is_array($rechecked)&&$rechecked['aiCalls']===0&&$rechecked['widths']===array(375),
+    'A saved dispute inspection could not be retried independently of the original model calls.');
+
+foreach(array('developer','validator') as $challenger){
+    $GLOBALS['downstream_challenge_test']=$challenger;
+    $GLOBALS['generations']=array();$downstreamMessages=array();
+    $downstream=syndamorph_team_real_run('Preserve the reviewed heading.',false,
+        static function($type,$data)use(&$downstreamMessages){if($type==='agent_message')$downstreamMessages[]=$data;},'gutenberg');
+    $recipientCall=$challenger==='developer'?5:6;
+    $recipientContext=json_decode($GLOBALS['generations'][$recipientCall]['messages'][0]['content'][0]['text'],true);
+    $resolutions=array_values(array_filter($downstreamMessages,static fn($message)=>$message['type']==='dispute_resolution'));
+    expect(is_array($downstream)&&isset($downstream['artifact']['contentSha256'])&&
+        count($GLOBALS['generations'])===7&&$recipientContext['disputeResolution']['decision']==='revised'&&
+        count($resolutions)===1&&$resolutions[0]['receiver']===$challenger,
+        'Downstream challenge did not return to the original specialist with the revised Boss decision.');
+}
+unset($GLOBALS['downstream_challenge_test']);
 $GLOBALS['inspection_calls']=$originalInspections;
 $GLOBALS['generations']=$beforeReplayGenerations;
 
@@ -2024,13 +2172,15 @@ foreach(array(0.0,0.02) as $ratio){
 $GLOBALS['source_fixture_ratio']=0.02;
 $GLOBALS['generations']=array();
 $visualBlocked=syndamorph_collab_run('Reject designs that visibly differ from the selected source.',false,null,false,$sourceFixture);
-expect(is_wp_error($visualBlocked)&&$visualBlocked->get_error_code()==='sm_source_fidelity'&&count($GLOBALS['generations'])===3,
-    'A known manual source visual defect reached Developer generation');
+expect(is_array($visualBlocked)&&$visualBlocked['status']==='uncompleted'&&
+    !$visualBlocked['sourceQuality']['design']['passed']&&count($GLOBALS['generations'])===5,
+    'A pinned source visual observation was dropped before final fidelity validation');
 $GLOBALS['source_fixture_copy']='Changed source copy';
 $GLOBALS['generations']=array();
 $copyBlocked=syndamorph_collab_run('Reject even an approved design that changes captured copy.',false,null,false,$sourceFixture);
-expect(is_wp_error($copyBlocked) && $copyBlocked->get_error_code()==='sm_source_copy' &&
-    count($GLOBALS['generations'])===3,'A source-copy mismatch reached Developer generation');
+expect(is_array($copyBlocked)&&$copyBlocked['status']==='uncompleted'&&
+    !$copyBlocked['sourceQuality']['design']['passed']&&count($GLOBALS['generations'])===5,
+    'A pinned copy mismatch was lost from the final fidelity report');
 unset($GLOBALS['source_fixture_copy'],$GLOBALS['source_fixture_ratio'],$GLOBALS['source_fixture_comparisons']);
 echo "PASS: pinned three-viewport URL evidence, source-copy protection and independent visual gate\n";
 
@@ -2082,9 +2232,9 @@ foreach(array('escape','rollback') as $case){
         static function($event,$data)use(&$surgeryEvents){if($event==='design_surgery')$surgeryEvents[]=$data;},false);
     expect(in_array(900,array_merge(...$GLOBALS['responsive_probe_widths']),true),'An intermediate width was never inspected');
     if($case==='escape'){
-        expect(is_wp_error($result)&&$result->get_error_code()==='sm_design_responsive'&&
-            $result->get_error_data()['findings'][0]['width']===900&&count($GLOBALS['generations'])===3,
-            'A false approval bypassed the intermediate responsive gate');
+        expect(is_array($result)&&!$result['designApproval']['continuousResponsive']['passed']&&
+            $result['designApproval']['continuousResponsive']['findings'][0]['width']===900&&count($GLOBALS['generations'])===5,
+            'A responsive observation was dropped or independently blocked a Boss approval');
     }else{
         expect(is_array($result)&&in_array('rolled_back',array_column($surgeryEvents,'status'),true)&&
             str_contains($result['referenceHtml'],'--test-overflow:0')&&
@@ -2108,13 +2258,54 @@ foreach(array('pass','false-approval') as $case){
         expect(($reviewInputs['applicationChecks'][0]['status']??null)==='verified',
             'The reviewer did not receive the browser-owned requirement verdict.');
     }else{
-        expect(is_wp_error($result)&&$result->get_error_code()==='sm_design_requirements'&&
-            $result->get_error_data()['requirements']['blocking']===array('exact-pinned-headline')&&
-            count($GLOBALS['generations'])===3,'A model self-approval bypassed a measured work-order failure');
+        expect(is_array($result)&&isset($result['artifact']['contentSha256'])&&
+            $result['designApproval']['requirementResults']['blocking']===array('exact-pinned-headline')&&
+            $result['requirementLedger']['unresolved']===array('exact-pinned-headline')&&
+            count($GLOBALS['generations'])===5,'A measured work-order failure disappeared or blocked Developer');
+        expect(!syndamorph_history_delivery_ready($result,$result['artifact']['contentSha256']),
+            'An unresolved structured requirement incorrectly became eligible for completion.');
     }
 }
 unset($GLOBALS['design_requirement_test'],$GLOBALS['source_fixture_copy']);
 echo "PASS: browser-owned requirement verdicts across real pipeline handoffs\n";
+
+$GLOBALS['corrected_design_fixture']=true;
+$GLOBALS['source_fixture_copy']='Welcome & enjoy';
+$GLOBALS['generations']=array();
+$deliveryCalls=count($GLOBALS['delivery_generations']??array());
+$correctedEvents=array();
+$corrected=syndamorph_collab_run('Use the complete editable heading.',false,
+    static function($type,$data)use(&$correctedEvents){$correctedEvents[$type][]=$data;},false);
+$designRow=$corrected['designApproval']['requirementLedger']['requirements'][0]??array();
+$nativeRow=$corrected['requirementLedger']['requirements'][0]??array();
+expect(is_array($corrected)&&str_contains($corrected['referenceHtml'],'max-width:300px')&&
+    isset($corrected['artifact']['contentSha256'])&&count($GLOBALS['generations'])===7&&
+    $designRow['owner']==='implementation_qa'&&$designRow['status']==='uncertain'&&
+    $nativeRow['status']==='verified'&&$corrected['requirementLedger']['unresolved']===array()&&
+    array_column($nativeRow['history'],'status')===array('uncertain','uncertain','verified')&&
+    $corrected['requirementLedger']['deliveryArtifactSha256']===$corrected['artifact']['contentSha256']&&
+    count($GLOBALS['delivery_generations'])===$deliveryCalls+1&&
+    $corrected['quality']['bossApproved']===true,
+    'GEN-000004 reported sequence did not carry implementation work from corrected design approval through native QA');
+$approvedDesignCalls=array_values(array_filter($correctedEvents['agent_message'],
+    static fn($message)=>$message['type']==='approval'&&$message['receiver']==='developer'&&$message['stage']==='implementation'));
+expect(count($approvedDesignCalls)===1&&$approvedDesignCalls[0]['payload']['unresolved']===array('native-heading')&&
+    $approvedDesignCalls[0]['binding']['artifactVersion']===2,
+    'Corrected reference acceptance did not carry the version and open requirements');
+
+$GLOBALS['generations']=array();
+$GLOBALS['delivery_decision_fixture']='needs_review';
+$GLOBALS['native_advisory_fixture']=true;
+$reviewRequired=syndamorph_collab_run('Use the complete editable heading.',false,null,false);
+$deliveryContext=json_decode(end($GLOBALS['delivery_generations'])['messages'][0]['content'][0]['text'],true);
+expect(is_array($reviewRequired)&&$reviewRequired['quality']['reviewPending']&&
+    $reviewRequired['quality']['validatorApproved']&&!$reviewRequired['quality']['bossApproved']&&
+    $reviewRequired['status']==='needs_review'&&isset($reviewRequired['artifact']['contentSha256'])&&
+    $deliveryContext['independentObservations']&&$reviewRequired['quality']['revisions']===array(),
+    'An advisory typography observation authorized repair or displaced the final Boss delivery decision.');
+unset($GLOBALS['corrected_design_fixture'],$GLOBALS['source_fixture_copy'],$GLOBALS['delivery_decision_fixture'],
+    $GLOBALS['native_advisory_fixture']);
+
 
 foreach(array('overflow'=>'failed','missing'=>'pending') as $injection=>$expected){
     $GLOBALS['native_responsive_test']=$injection;
@@ -2293,3 +2484,33 @@ $changed=$tabs;$changed['panels'][1]['body']='Changed hidden copy';
 expect(syndamorph_repair_content_signature($tabs)!==syndamorph_repair_content_signature($changed),
     'Surgery must preserve inactive tab content and panel identity.');
 echo "PASS: nested interactive layout evidence and content signatures\n";
+
+
+if(!defined('ARRAY_A'))define('ARRAY_A','ARRAY_A');
+$previousWpdb=$GLOBALS['wpdb']??null;
+$GLOBALS['wpdb']=new class {
+    public string $prefix='fixture_';
+    public function prepare(string $sql,int $id): string { return str_replace('%d',(string)$id,$sql); }
+    public function get_results(string $sql,string $format): array {
+        return array_map(static fn($event)=>array('event_type'=>$event[0],'payload'=>wp_json_encode($event[1])),array(
+            array('agent_start',array('role'=>'boss','task'=>'boss','reservedCostUsd'=>0.20)),
+            array('agent_complete',array('metric'=>array('metering'=>'provider_reported','inputTokens'=>1200,
+                'outputTokens'=>150,'estimatedCostUsd'=>0.005))),
+            array('agent_start',array('role'=>'designer','task'=>'designer','reservedCostUsd'=>0.15)),
+            array('agent_failure',array('metric'=>array('metering'=>'partial','outputTokens'=>300,
+                'estimatedCostUsd'=>0.003,'reservedCostUsd'=>0.15))),
+            array('agent_start',array('role'=>'boss','task'=>'dispute_resolution','reservedCostUsd'=>0.12)),
+        ));
+    }
+};
+$meteredFailure=syndamorph_team_failure_payload(new WP_Error('sm_team_budget','Fixture budget control.',
+    array('stage'=>'budget')),42);
+expect($meteredFailure['failureKind']==='budget'&&$meteredFailure['attemptedCalls']===3&&
+    $meteredFailure['completedCalls']===1&&$meteredFailure['estimatedCostUsd']===0.008&&
+    !$meteredFailure['meteringComplete']&&$meteredFailure['costBounded']&&
+    abs($meteredFailure['unmeteredReserveUsd']-0.267)<0.000001&&$meteredFailure['usage']['outputTokens']===450,
+    'Failed-job archive did not distinguish measured usage, unknown reservations and incomplete attempts.');
+expect(syndamorph_team_failure_payload(new WP_Error('sm_challenge_binding','Fixture stale citation.'))['failureKind']==='message_integrity',
+    'A malformed challenge was classified as an ordinary agent dispute or a budget stop.');
+$GLOBALS['wpdb']=$previousWpdb;
+echo "PASS: evidence-bound disputes, deterministic recovery, and failed-job cost accounting\n";

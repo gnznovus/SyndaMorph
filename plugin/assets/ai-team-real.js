@@ -29,7 +29,7 @@
 
     const roles = ['boss', 'designer', 'developer', 'validator'];
     const taskRoles = {reference:'developer',validation:'validator',revision_validation:'validator'};
-    const taskLabels = {reference:'HTML reference',validation:'QA validation',validator:'QA validation',revision_validation:'Scoped QA validation',repair:'Technical repair',schema_repair:'Schema repair',final_approval:'Final approval'};
+    const taskLabels = {reference:'HTML reference',validation:'QA validation',validator:'QA validation',revision_validation:'Scoped QA validation',repair:'Technical repair',schema_repair:'Schema repair',final_approval:'Design approval',dispute_resolution:'Boss revalidation',delivery_decision:'Delivery review'};
     const initialRoles = () => roles;
     let legacyNativeReplay = false;
     const requiredTasks = () => activeFormat === 'gutenberg' ?
@@ -195,7 +195,7 @@
             details.open = role === 'developer';
             const heading = document.createElement('summary');
             const metric = (data.agentMetrics || []).find(item => (item.task || item.role) === role || (role==='validator' && item.task==='validation'));
-            heading.textContent = (role==='validator'?'Boss · QA validation':labels[role]) + (metric ? ' — ' + formatMetric(metric) : '');
+            heading.textContent = (role==='validator'?'QA · Implementation review':labels[role]) + (metric ? ' — ' + formatMetric(metric) : '');
             const body = document.createElement('div');
             const renderer = window.SyndaMorphRichContent.mount(body, role === 'reference' ? 'html' : role === 'developer' ? (data.outputType === 'gutenberg' ? 'json' : 'html') : 'markdown');
             renderer.update(data.outputs?.[role] || 'No output', true);
@@ -291,7 +291,9 @@
         const role = roles.includes(data.role) ? data.role : '';
         const generated = data.generationCompleted === true;
         const message = data.message || 'Production failed without a recorded explanation.';
-        const label = ({compilation:'Native block compilation',generation:'Model generation',budget:'Budget guard',context:'Context preparation',output_limit:'Output size validation',output_safety:'Output safety validation',preflight:'Production preflight',system:'Production system',connection:'Connection / stream'})[stage] || 'Unclassified failure';
+        const failureLabel={budget:'Budget guard',message_integrity:'Handoff integrity',
+            artifact_integrity:'Artifact integrity',infrastructure:'Model or browser transport'}[data.failureKind];
+        const label = failureLabel || ({compilation:'Native block compilation',generation:'Model generation',budget:'Budget guard',context:'Context preparation',output_limit:'Output size validation',output_safety:'Output safety validation',preflight:'Production preflight',system:'Production system',connection:'Connection / stream'})[stage] || 'Unclassified failure';
         const item = document.createElement('li');
         item.className = 'sm-team-step sm-team-failure';
         item.setAttribute('role','alert');
@@ -337,9 +339,21 @@
         setReview(label+' failed',message + (data.field ? ' Field: '+data.field+'.' : '')+' Inspect History before retrying.');
         timeline.scrollTop = timeline.scrollHeight;
     }
+    const attemptCosts = new Map();
     function onEvent(type, data) {
+        if(type==='agent_reconciled'){
+            onEvent('agent_start', data);
+            onEvent('agent_delta', {...data,text:data.text});
+            onEvent('agent_complete', data);
+            return;
+        }
         if(type==='agent_complete' || type==='agent_failure'){
-            liveCost += Math.max(0,Number(data.metric?.estimatedCostUsd)||0);
+            const cost=Math.max(0,Number(data.metric?.estimatedCostUsd)||0);
+            if(data.requestId){
+                liveCost -= attemptCosts.get(data.requestId) || 0;
+                attemptCosts.set(data.requestId,cost);
+            }
+            liveCost += cost;
             showCost();
         }
         const task=data.task || data.role;
@@ -444,6 +458,13 @@
             const item=document.createElement('li');item.className='sm-team-step';
             item.textContent='Revision '+data.round+' · '+data.id+' · '+(data.accepted?'Accepted':data.status==='duplicate'?'Duplicate skipped':'Not accepted')+(Number.isFinite(data.before)&&Number.isFinite(data.after)?' · findings '+data.before+' → '+data.after:'')+(data.detail?' · '+data.detail:'');
             timeline.append(item);
+        } else if (type === 'agent_message' && ['challenge','dispute_resolution','escalation'].includes(data.type)) {
+            const entry=document.createElement('li');
+            entry.className='sm-team-step';
+            const labels={challenge:'Challenge',dispute_resolution:'Boss revalidation',escalation:'Review needed'};
+            const reason=data.payload?.reason || data.payload?.resolution?.reason;
+            entry.textContent=labels[data.type]+' · '+data.sender+' → '+data.receiver+(reason?' · '+reason:'');
+            timeline.append(entry);followLatest();
         } else if (type === 'job_error') {
             showFailure(data);
             const error = new Error(data.message || 'Production stream failed.');
@@ -469,18 +490,22 @@
             }
             const qaPending=data.status==='uncompleted' && data.stageStatus?.browserQa==='pending' &&
                 !!data.quality?.inspection && data.quality?.bossApproved===false;
-            if (!qaPending && requiredTasks().some(role => !completedRoles.has(role))) throw new Error('Incomplete initial agent handoffs: ' + completed + ' / ' + requiredTasks().length + '.');
+            const humanReview=data.status==='needs_review' && data.quality?.reviewPending===true;
+            if (!humanReview && !qaPending && requiredTasks().some(role => !completedRoles.has(role))) throw new Error('Incomplete initial agent handoffs: ' + completed + ' / ' + requiredTasks().length + '.');
             text(job, data.status === 'uncompleted' ? 'Uncompleted' : data.status === 'needs_review' ? 'Review needed' : 'Generated');
             text(output, 'Review output');
             text(notice, 'Production finished. Review every agent output; nothing was published.');
-            setFeed(requiredTasks().length+' initial tasks finished · '+(data.status || 'review'), data.status === 'uncompleted' ? 'error' : 'success');
+            setFeed(humanReview?'Review needed':requiredTasks().length+' initial tasks finished · '+(data.status || 'review'),
+                humanReview?'idle':data.status==='uncompleted'?'error':'success');
             const stages=data.stageStatus;
             const qaBlocked=stages?.browserQa === 'blocked';
             const functionalBlocked=['pending','failed'].includes(stages?.functional);
             const responsiveBlocked=['pending','failed'].includes(stages?.responsive);
             const blockers=Array.isArray(stages?.blockerIds)?stages.blockerIds.slice(0,5).join(', '):'';
             const reason=data.quality?.terminationReason || 'quality review pending';
-            const detail=qaPending
+            const detail=humanReview
+                ? 'Production is waiting for a decision. Review the saved checkpoint and team handoffs in History.'
+                : qaPending
                 ? (stages.compilation==='passed' ? 'Native draft compiled. ' : 'Design checkpoint saved. ') +
                     'Required visual QA is pending. Review the inspection diagnostics in History.'
                 : qaBlocked
@@ -492,8 +517,10 @@
                     '. Review the viewport evidence in History.'
                 : stages ? 'Design approved · Native compilation passed · Browser QA passed · WordPress editor review pending.'
                     : data.quality?'Browser and vision evidence recorded; WordPress editor validation pending.':'AI output available; visual fidelity unverified.';
-            setReview(data.status === 'uncompleted' ? 'Production uncompleted · QA needs work' : 'Generation complete · review required',detail);
-            text(notice,(qaPending||qaBlocked||functionalBlocked||responsiveBlocked)?detail:'Production finished. Review every agent output; nothing was published.');
+            setReview(humanReview?'Team decision pending':
+                data.status==='uncompleted'?'Production uncompleted · QA needs work':'Generation complete · review required',detail);
+            text(notice,(humanReview||qaPending||qaBlocked||functionalBlocked||responsiveBlocked)?detail:
+                'Production finished. Review every agent output; nothing was published.');
             appendReport(data);
             if (!replaying) tab('results');
         }
@@ -501,8 +528,9 @@
     async function readEvents(response) {
         if (!response.ok) {
             let message = 'Production request failed (HTTP ' + response.status + ').';
-            try { const data = await response.json(); message = data.message || message; } catch (_) {}
-            throw new Error(message);
+            let code;
+            try { const data = await response.json(); message = data.message || message; code = data.code; } catch (_) {}
+            throw Object.assign(new Error(message), {code});
         }
         if (!response.body) throw new Error('This browser cannot read the streaming response.');
         const reader = response.body.getReader();
@@ -547,9 +575,42 @@
         clearMessages();
         completed = 0; completedRoles.clear();
     });
+    async function resumeSavedJob(id) {
+        const base=cfg.url.split('/ai/team-stream')[0];
+        const resume=async confirmUnknown=>readEvents(await fetch(base+'/history/'+encodeURIComponent(id)+'/resume',{
+            method:'POST',credentials:'same-origin',
+            headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,'Accept':'text/event-stream'},
+            body:JSON.stringify({confirmUnknown}),
+        }));
+        try { await resume(false); }
+        catch(error) {
+            if (error.code!=='sm_validation_confirmation') throw error;
+            if (!window.confirm(error.message)) {
+                text(operation,'Validator recovery cancelled');
+                return false;
+            }
+            await resume(true);
+        }
+        return true;
+    }
     // History uses the exact same event consumer and output renderer as live jobs.
     window.SyndaMorphProductionReplay = Object.freeze({
         busy: () => running || replaying,
+        async resumeValidator(record) {
+            await this.replay(record);
+            running=true;
+            run.disabled=true;
+            if (reset) reset.disabled=true;
+            text(operation,'Checking the saved Validator request');
+            try { await resumeSavedJob(record.id); }
+            catch(error) {
+                if(!error.reported){
+                    text(operation,error.message);
+                    setFeed('Validator recovery blocked','error');
+                }
+            }
+            finally { running=false;run.disabled=false;if(reset)reset.disabled=false;setControls(false); }
+        },
         async replay(record, animated = false) {
             if (running || replaying || exportControl?.busy()) throw new Error('A production job is already active.');
             replaying = true;
@@ -557,7 +618,7 @@
             if (reset) reset.disabled = true;
             try {
                 clearMessages(); clearReports(); timeline.replaceChildren();
-                liveCost=0;showCost();paused=false;setControls(false);
+                liveCost=0;attemptCosts.clear();showCost();paused=false;setControls(false);
                 results.hidden = true; completed = 0; completedRoles.clear();
                 activeFormat = record.context?.outputType || 'html';
                 syncRoster();
@@ -576,7 +637,7 @@
                     const event = events[i];
                     if (event.type === 'job_error') {
                         showFailure(event.data || {});
-                        break;
+                        continue;
                     }
                     onEvent(event.type, event.data);
                     if (animated && event.type !== 'agent_delta') await new Promise(resolve => setTimeout(resolve, 300));
@@ -632,17 +693,13 @@
         running=true;paused=false;setControls(false);
         text(operation,'Connecting checkpoint continuation');
         try{
-            const base=cfg.url.split('/ai/team-stream')[0];
-            const response=await fetch(base+'/history/'+encodeURIComponent(currentIdentity.id)+'/resume',{
-                method:'POST',credentials:'same-origin',
-                headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce,'Accept':'text/event-stream'},
-                body:'{}',
-            });
-            await readEvents(response);
+            if(!await resumeSavedJob(currentIdentity.id))paused=true;
         }catch(error){
-            paused=true;
-            text(notice,error.message);
-            setFeed('Resume blocked · checkpoint remains paused','error');
+            if(!error.reported){
+                paused=true;
+                text(operation,error.message);
+                setFeed('Resume blocked · checkpoint remains paused','error');
+            }
         }finally{running=false;setControls(false);}
     });
     stopControl?.addEventListener('click',()=>requestControl('stop'));

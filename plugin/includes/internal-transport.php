@@ -53,7 +53,18 @@ function syndamorph_internal_token( string $service ): ?string {
     return $token;
 }
 
-function syndamorph_internal_configured( string $service ): bool {
+function syndamorph_internal_uses_shared_backend( string $service, ?string $path = null ): bool {
+    if ( ! function_exists( 'syndamorph_shared_backend_enabled' ) || ! syndamorph_shared_backend_enabled() ) {
+        return false;
+    }
+    return 'renderer' === $service || ( 'backend' === $service && '/purr/communication-poc' !== $path &&
+        true === syndamorph_internal_setting( 'SYNDAMORPH_SHARED_BACKEND_CAPTURE_ENABLED' ) );
+}
+
+function syndamorph_internal_configured( string $service, ?string $path = null ): bool {
+    if ( syndamorph_internal_uses_shared_backend( $service, $path ) ) {
+        return ! is_wp_error( syndamorph_shared_backend_config() );
+    }
     return syndamorph_internal_base( $service ) !== null && syndamorph_internal_token( $service ) !== null;
 }
 
@@ -90,6 +101,10 @@ function syndamorph_internal_docker_address( string $host ): ?string {
 }
 
 function syndamorph_internal_request( string $service, string $method, string $path, array $args = array() ) {
+    if ( syndamorph_internal_uses_shared_backend( $service, $path ) ) {
+        return 'renderer' === $service ? syndamorph_shared_backend_renderer_request( $method, $path, $args ) :
+            syndamorph_shared_backend_capture_request( $method, $path, $args );
+    }
     $base = syndamorph_internal_base( $service );
     $token = syndamorph_internal_token( $service );
     if ( $base === null || $token === null || ! syndamorph_internal_route_allowed( $service, $method, $path ) ) {

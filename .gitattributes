@@ -1,0 +1,4 @@
+# Saved production receipts fingerprint the exact runtime source bytes.
+plugin/**/*.php text eol=lf
+plugin/**/*.js text eol=lf
+plugin/**/*.css text eol=lf

@@ -1,0 +1,161 @@
+<?php
+/** Artifact-bound communication for existing Production Team stages. */
+if (!defined('ABSPATH')) exit;
+
+function syndamorph_dialogue_binding(string $hash,int $version,array $evidence,array $requirementIds): array {
+    $ids=array_values(array_unique(array_filter($evidence,'is_string')));
+    sort($ids);
+    return array('artifactSha256'=>$hash,'artifactVersion'=>$version,
+        'evidenceIds'=>$ids,'requirementIds'=>array_values($requirementIds));
+}
+
+function syndamorph_dialogue_message(string $type,string $sender,string $receiver,string $stage,array $binding,
+    array $payload,?callable $emit=null): array {
+    $message=array('type'=>$type,'sender'=>$sender,'receiver'=>$receiver,
+        'jobId'=>(int)($GLOBALS['syndamorph_active_job_id']??0),'stage'=>$stage,'binding'=>$binding,'payload'=>$payload);
+    $message['id']=hash('sha256',wp_json_encode($message));
+    if($emit)$emit('agent_message',$message);
+    return $message;
+}
+
+/** The transport verifies citations. Boss interprets their meaning. */
+function syndamorph_dialogue_challenge(array $answer,array $binding) {
+    $legacy=($answer['action']??null)==='no_change';
+    $reason=$answer['reason']??null;
+    $evidence=$legacy?array_slice($binding['evidenceIds'],0,6):($answer['evidenceIds']??null);
+    $requirements=$legacy?array():($answer['requirementIds']??array());
+    if(!is_string($reason)||trim($reason)===''||strlen($reason)>4096||
+        !$evidence||!is_array($evidence)||!array_is_list($evidence)||count($evidence)>12||
+        !is_array($requirements)||!array_is_list($requirements)||count($requirements)>20||
+        (!$legacy && (($answer['artifactSha256']??null)!==$binding['artifactSha256']||
+            ($answer['artifactVersion']??null)!==$binding['artifactVersion']||
+            ($answer['evidenceSha256']??null)!==$binding['evidenceSha256'])))
+        return new WP_Error('sm_challenge_binding','Challenge lacks the active artifact, evidence version or a valid reason.');
+    foreach(array_merge($evidence,$requirements) as $id)
+        if(!is_string($id))return new WP_Error('sm_challenge_binding','Challenge citations must be IDs from the active handoff.');
+    if(array_diff($evidence,$binding['evidenceIds'])||array_diff($requirements,$binding['requirementIds']))
+        return new WP_Error('sm_challenge_binding','Challenge cited evidence or requirements outside the active handoff.');
+    return array('reason'=>$reason,'evidenceIds'=>array_values(array_unique($evidence)),
+        'requirementIds'=>array_values(array_unique($requirements)),'transportBoundLegacy'=>$legacy);
+}
+
+function syndamorph_dialogue_challenge_contract(): string {
+    return ' If evidence contradicts your handoff, return JSON {"action":"challenge","artifactSha256":"copy from challengeBinding","artifactVersion":1,"evidenceSha256":"copy from challengeBinding","evidenceIds":["one or more supplied IDs"],"requirementIds":[],"reason":"specific contradiction"}. Echo the exact artifactVersion and cite the relevant evidence. Do not submit edits with a challenge.';
+}
+
+/** One review per unchanged evidence/prior decision. A new artifact or evidence can reopen the discussion. */
+function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender,string $stage,array $prior,
+    array $evidence,array $artifacts,callable $call,?callable $emit,array &$seen) {
+    $challenge=syndamorph_dialogue_challenge($answer,$binding);
+    if(is_wp_error($challenge))return $challenge;
+    // Within a stage, only a different artifact or new evidence permits another challenge.
+    $key=hash('sha256',wp_json_encode(array($sender,$stage,$binding['artifactSha256'],$binding['evidenceSha256'])));
+    $message=syndamorph_dialogue_message('challenge',$sender,'boss',$stage,$binding,
+        $challenge+array('priorDecision'=>$prior),$emit);
+    if(isset($seen[$key])) {
+        return array('decision'=>'escalated','reason'=>'repeated_unchanged_challenge','challengeId'=>$message['id']);
+    }
+    $seen[$key]=true;
+    $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact.';
+    $context=array('challenge'=>$message,'evidence'=>$evidence,'priorDecision'=>$prior);
+    for($step=0;$step<2;$step++){
+        $answer=$call('boss',$instruction,$context,0,array(),'dispute_resolution',0.0,$artifacts);
+        if(is_wp_error($answer))return $answer;
+        $result=json_decode(syndamorph_native_json_text($answer),true);
+        if(!is_array($result)||($result['challengeId']??null)!==$message['id']||
+            !in_array($result['decision']??null,array('upheld','revised','verification_required','escalated'),true)||
+            !is_string($result['reason']??null)||trim($result['reason'])===''||strlen($result['reason'])>1200||
+            ($result['decision']==='verification_required'&&!is_array($result['toolRequest']??null)))
+            return new WP_Error('sm_dispute_contract','Boss did not return a valid reply to the current challenge.');
+        syndamorph_dialogue_message('dispute_resolution','boss',$sender,$stage,
+            $context['verificationBinding']??$binding,$result,$emit);
+        if($result['decision']!=='verification_required')return $result+
+            array_intersect_key($context,array_flip(array('additionalEvidence','verificationBinding')));
+        if($step>0)break;
+        syndamorph_dialogue_message('verification_request','boss','orchestrator',$stage,$binding,
+            array('challengeId'=>$message['id'],'toolRequest'=>$result['toolRequest']??null),$emit);
+        $verified=syndamorph_production_tool_request('boss',$result['toolRequest'],$artifacts,$emit);
+        if(is_wp_error($verified)){
+            if(!str_starts_with($verified->get_error_code(),'sm_inspect_'))return $verified;
+            $diagnostic=syndamorph_inspection_diagnostic($verified);
+            $saved=syndamorph_inspection_checkpoint($verified,$artifacts[$result['toolRequest']['target']],$artifacts['viewports']);
+            $receipt=array('challengeId'=>$message['id'],'status'=>'verification_interrupted','inspection'=>$diagnostic)+
+                array_intersect_key((array)$saved->get_error_data(),array('referenceCheckpoint'=>true));
+            syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$binding,$receipt,$emit);
+            return array('decision'=>'escalated','reason'=>'verification_interrupted','stage'=>$stage)+$receipt;
+        }
+        $context['additionalEvidence']=$verified;
+        $context['verificationBinding']=syndamorph_dialogue_evidence($binding,array($evidence,$verified['evidence']));
+        $context['verificationBinding']['evidenceIds'][]='dispute-verification';
+        syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$context['verificationBinding'],
+            array('challengeId'=>$message['id'],'receipt'=>$verified['receipt']),$emit);
+    }
+    syndamorph_dialogue_message('escalation','orchestrator','boss',$stage,$binding,
+        array('challengeId'=>$message['id'],'reason'=>'verification_repeated'),$emit);
+    return array('decision'=>'escalated','reason'=>'verification_repeated','challengeId'=>$message['id']);
+}
+
+function syndamorph_dialogue_evidence(array $binding,array $evidence): array {
+    $binding['evidenceSha256']=hash('sha256',wp_json_encode($evidence));
+    return $binding;
+}
+
+function syndamorph_dialogue_ledger(array $specification,array $results,array $binding,array $previous=array()): array {
+    $findings=array_column($results['checks']??array(),null,'id');
+    $old=array_column($previous['requirements']??array(),null,'id');
+    $rows=array();
+    foreach($specification['requirements'] as $requirement) {
+        $id=$requirement['id'];
+        $row=($findings[$id]??array())+array('id'=>$id,'owner'=>'boss','status'=>'uncertain','evidence'=>array());
+        $row['requirement']=$requirement;
+        $row['dependencies']=$row['owner']==='implementation_qa'?
+            array('compiled_native','implementation_qa'):array('reference_browser');
+        $row['history']=$old[$id]['history']??array();
+        $entries=$row['history'];
+        $observation=array('stage'=>'design_approval','artifactSha256'=>$binding['artifactSha256'],
+            'artifactVersion'=>$binding['artifactVersion'],'evidenceSha256'=>$binding['evidenceSha256'],
+            'owner'=>$row['owner'],'status'=>$row['status'],'evidence'=>$row['evidence']);
+        if(end($entries)!==$observation)$row['history'][]=$observation;
+        $rows[]=$row;
+    }
+    return syndamorph_dialogue_ledger_summary(array('format'=>$specification['format'],'binding'=>$binding,'requirements'=>$rows));
+}
+
+function syndamorph_dialogue_ledger_summary(array $ledger): array {
+    $ledger['unresolved']=array_column(array_filter($ledger['requirements'],
+        static fn($row)=>in_array($row['status'],array('failed','uncertain'),true)),'id');
+    return $ledger;
+}
+
+function syndamorph_dialogue_native_ledger(array $ledger,array $specification,array $binding,
+    array $samples,array $functional,array $host): array {
+    $nativeChecks=$functional['nativeChecks']??array();
+    $functionalProof=array_fill_keys($functional['verifiedRequirements']??array(),true);
+    foreach($specification['interactions']??array() as $interaction){
+        $proof=$nativeChecks[$interaction['id']]??null;
+        if($proof!==null)$nativeChecks[$interaction['requirementId']]=$proof;
+    }
+    foreach($ledger['requirements'] as &$row){
+        $id=$row['id'];
+        $check=$row['requirement']['check']??null;
+        $measurement=$host['checks'][$id]??$nativeChecks[$id]??null;
+        $evidenceId=isset($host['checks'][$id])?'native-host':'native-functional';
+        if($measurement===null&&isset($functionalProof[$id]))
+            $measurement=array('status'=>'verified','viewports'=>array_column($functional['viewports'],'width'));
+        if($measurement===null&&$samples&&$check!==null&&!in_array($check['kind'],array('host-heading','host-contrast'),true)){
+            $measurement=syndamorph_design_run_check($check,$samples);
+            $evidenceId='native-browser';
+        }
+        if($measurement===null)continue;
+        $status=$measurement['status']??'uncertain';
+        $row['status']=in_array($status,array('verified','failed'),true)?$status:'uncertain';
+        $row['evidence']=array('id'=>$evidenceId,'measurement'=>$measurement);
+        $row['history'][]=array('stage'=>'implementation_qa','artifactSha256'=>$binding['artifactSha256'],
+            'artifactVersion'=>$binding['artifactVersion'],'evidenceSha256'=>$binding['evidenceSha256'],
+            'owner'=>$row['owner'],'status'=>$row['status'],'evidence'=>$row['evidence']);
+    }
+    unset($row);
+    $ledger['deliveryArtifactSha256']=$binding['artifactSha256'];
+    $ledger['deliveryBinding']=$binding;
+    return syndamorph_dialogue_ledger_summary($ledger);
+}

@@ -10,7 +10,7 @@ add_action( 'rest_api_init', static function (): void {
         'methods' => 'POST',
         'permission_callback' => static function (): bool { return current_user_can( 'manage_options' ); },
         'callback' => static function ( WP_REST_Request $request ) {
-            if ( ! syndamorph_internal_configured( 'backend' ) ) {
+            if ( ! syndamorph_internal_configured( 'backend', '/purr/communication-poc' ) ) {
                 return new WP_Error( 'syndamorph_purr_unavailable', 'POC backend is not configured.', array( 'status' => 503 ) );
             }
             $job = $request->get_param( 'job' );
