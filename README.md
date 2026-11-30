@@ -2,7 +2,11 @@
 
 **From design to editable.**
 
-## Current project status (2026-11-25)
+## v0.12.74 integration candidate
+
+The review branch joins the shared AI backend, Orchestrator and Validator recovery with the Native Gateway and Client Access Manager from v0.12.73. The public updater continues to use the published v0.12.73 release. See the [integration and verification record](docs/v0.12.74-integration.md).
+
+## November 25 project checkpoint
 
 **Canonical roadmap and verified progress:** [Master Plan & Progress Tracker](docs/master-plan.md). **Adaptive Surgery v2 is implemented** on this experimental branch at [`54a1833`](https://github.com/gnznovus/SyndaMorph/commit/54a1833354081a04421138b6e993b2c347ccdc1e), with passing [MVP CI](https://github.com/gnznovus/SyndaMorph/actions/runs/45436215694) and deterministic Chromium benchmarks. **Live AI repair effectiveness and production-wide cost savings are not verified.** Next gate: controlled live-provider trials. AI Knowledge, source+visual Boss discovery, custom interactive block factory, multi-section campaigns, parallel agent queues, and bidirectional non-interruptive steering are **future plans**, not currently shipped.
 
@@ -10,7 +14,7 @@
 
 **Surgery v2:** Repaired sections use coordinated authorized patches, safe acceptance against true new regressions, rich QA evidence, and a protected 80% correction / 20% Boss reporting budget. Historical contracts elsewhere in this README may describe earlier POC behavior; [the canonical plan](docs/master-plan.md) and the v2 addendum in [collaborative production](docs/collaborative-production.md) govern current experimental expectations.
 
-**Release safety:** Stable published `v0.11.1` remains isolated; do not merge to `main` or publish a plugin release without explicit approval.
+**Release safety:** Protect `main` and the published release history. Publishing a new release requires explicit approval.
 
 ## AI Production Team (development branch)
 
@@ -19,7 +23,7 @@ On `feat/secure-gateway-leasing-v1`, use **Tools → SyndaMorph → AI Integrati
 
 SyndaMorph is a standalone WordPress plugin that imports static HTML into editable native Gutenberg blocks.
 
-## GitHub Releases updater (stable v0.11.1 published)
+## GitHub Releases updater
 
 SyndaMorph uses WordPress's native `Update URI` and `update_plugins_github.com`
 integration to check **published stable** releases of `gnznovus/SyndaMorph`.

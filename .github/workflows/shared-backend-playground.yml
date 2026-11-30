@@ -1,7 +1,7 @@
 name: Shared backend Playground integration
 on:
   push:
-    branches: [feat/shared-backend-playground-integration]
+    branches: [feat/shared-backend-playground-integration, integration/v0.12.74]
   workflow_dispatch:
 jobs:
   php-integration:
@@ -28,12 +28,14 @@ jobs:
       - name: Verify native production and offline collaboration regressions
         run: php tests/real-ai-poc-test.php
       - name: Stage WordPress plugin directory
+        if: github.ref != 'refs/heads/integration/v0.12.74'
         run: |
           mkdir -p .package/syndamorph
           cp -a plugin/. .package/syndamorph/
           test -f .package/syndamorph/syndamorph.php
       # The GitHub artifact download IS the plugin ZIP. No ZIP-within-ZIP.
       - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/integration/v0.12.74'
         with:
           name: syndamorph-playground-direct-install
           path: .package/

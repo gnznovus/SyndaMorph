@@ -1,7 +1,7 @@
 name: Native Gateway connectivity checks
 on:
   push:
-    branches: [feat/secure-gateway-leasing-v1, feat/client-access-manager-ux]
+    branches: [feat/secure-gateway-leasing-v1, feat/client-access-manager-ux, integration/v0.12.74]
     paths:
       - 'plugin/includes/gateway-native.php'
       - 'plugin/includes/gateway-admin.php'

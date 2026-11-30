@@ -6,6 +6,19 @@ version entry as the GitHub Release notes.
 
 This changelog describes implemented work, not acceptance or production readiness.
 
+## [0.12.74] - Unreleased
+
+### Added
+
+- Bring the optional shared AI, renderer and source-capture adapters together with the Native Gateway and Client Access Manager.
+- Preserve the Client Access Manager's searchable client navigation, one-time API key display, revocation, and finite 1–7 day leases. Existing unlimited leases retain their terms.
+- Offer separate Direct Provider and Shared AI Backend settings. An active shared connection uses backend-managed provider settings and spending limits.
+
+### Fixed
+
+- Preserve bound handoffs and explicit Boss decision authority across collaboration, surgical repair, and Validator disputes.
+- Resume a failed initial Validator from the archived Designer reference and exact compiled Gutenberg artifact. Retain prior usage and unknown reservations separately and check the shared request outcome where the backend supports it.
+
 ## [0.12.73] - 2026-11-30
 
 ### Changed

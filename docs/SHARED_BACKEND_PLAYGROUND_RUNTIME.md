@@ -1,23 +1,17 @@
-# Playground-only shared backend runtime integration
+# Shared backend runtime integration
 
-This is an opt-in branch overlay against `feat/secure-gateway-leasing-v1`. WordPress owns the original Production Team, adaptive repair, Gutenberg compiler, QA decisions, persistence and history. The shared bridge conditionally routes provider model discovery, settings, generation and Protocol v2 renderer operations.
+The optional shared backend routes provider model discovery, settings, generation, Protocol v2 renderer operations and opt-in reference capture. WordPress owns the Production Team, Gutenberg compiler, QA, and History. The Native Gateway manages Client Access Manager keys and leases independently of the AI connection.
 
-## Safety / scope
+The integration candidate includes [both AI settings views](v0.12.74-integration.md#ai-and-gateway-configuration). Direct provider credentials and settings are available on sites using the local adapter. When Shared AI Backend is active, its settings show the encrypted scoped consumer credential and backend-managed model and rates. The remote provider's key stays on the backend. Per-request and consumer-month limits remain independent of SyndaMorph's 80% job cutoff.
 
-- This branch is **not** merged into `main` or `feat/secure-gateway-leasing-v1`, is not a GitHub release, does not bump the original plugin version, and must not be delivered through the updater.
-- When `SYNDAMORPH_SHARED_BACKEND_ENABLED` is undefined or `false`, the original implementation remains the default. The source code at the provider boundary is otherwise unchanged.
-- Provider credentials **never** need to be entered into the WordPress SyndaMorph AI Integration screen. Backend has the Anthropic credential; WordPress holds only a consumer-scoped backend key.
-- The WordPress UI still has the original provider-connection controls and description; those are not yet redesigned for remote mode. Do not enter an Anthropic key there during shared-backend testing.
-- The separate generic backend currently enforces one **consumer-month reservation** and per-request budget, independently from SyndaMorph's 80% job cutoff. Requests can be rejected for an exhausted allowance.
-- The original renderer/inspection services are still required for the native Gutenberg AI Team; this branch does **not** replace the full production renderer with the generic POC's restricted HTML inspector.
-- This branch has not yet passed live end-to-end SyndaMorph job testing on Playground. No automatic retry of paid calls.
+The archived Playground overlay still has its own CI install artifact. The integration candidate uses review-only CI. See the [candidate record](v0.12.74-integration.md) for backend compatibility and approval gates.
 
-## Manual Playground install (no wp-config edit)
+## Historical Playground overlay install
 
 1. Back up the existing Playground SyndaMorph plugin directory and database.
 2. Download the `syndamorph-playground-direct-install` artifact from the passing `Shared backend Playground integration` workflow. Its downloaded artifact ZIP is the direct WordPress plugin ZIP (root `syndamorph/`); do not unzip another layer.
 3. Install/replace SyndaMorph **only on playground.syndacast.com**.
-4. Open **SyndaMorph → AI Integration**. The migrated **Shared AI Backend** connection screen has replaced the old Anthropic API key form.
+4. Open **SyndaMorph → AI Integration**. Open **Use the shared AI backend** if the direct-provider settings are displayed.
 5. Paste the already-issued `syndamorph_wp` *consumer key*, click **Save & Connect**, then confirm read-only provider, model and budget display. The backend URL is pinned to `https://poc.syndacast.com` and cannot be changed from this POC UI.
 6. The credential is encrypted with existing WordPress auth salts and persisted server-side in non-autoloaded WordPress options. It is not sent back to the browser, embedded into page HTML, or exposed through REST. The user must have `manage_options` and an admin nonce to change it.
 7. Use **Disconnect** to disable routing and delete the stored consumer key. When disabled, provider generation reverts to the original local adapter; the migrated Playground configuration screen remains available so the consumer can reconnect.
@@ -73,7 +67,7 @@ The audit kept the live Plesk rollback revision in place. After separate deploym
 
 ## Read-only acceptance gate
 
-In WordPress, open SyndaMorph → AI Integration → Shared AI Backend and verify the remote `claude-haiku-5-5` model, backend-controlled USD rates and per-job budget load without storing an Anthropic key in WordPress. The legacy WordPress Anthropic credential panel is no longer presented on the Playground integration build. On failure, disable the bridge; don't delete backend provider settings or rotate keys.
+In WordPress, open SyndaMorph → AI Integration → Shared AI Backend and verify the remote `claude-haiku-5-5` model, backend-controlled USD rates and per-job budget load without storing an Anthropic key in WordPress. The active shared connection presents its own settings view. On failure, disable the bridge; don't delete backend provider settings or rotate keys.
 
 ## First paid runtime attempt (separate explicit authorization)
 

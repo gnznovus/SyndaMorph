@@ -2,7 +2,8 @@
 
 **Updated:** 2026-11-30 (Asia/Bangkok)  
 **Repository:** https://github.com/gnznovus/SyndaMorph  
-**Experimental branch:** `feat/secure-gateway-leasing-v1`  
+**Integration candidate:** `integration/v0.12.74`. [Checkpoint and verification record](v0.12.74-integration.md)
+
 **GEN-000025 progression:** [Best candidate baseline and outcome-aware repairs](adaptive-surgery-hardening.md#gen-000025-and-the-verified-best-candidate).
 
 **v0.12 development series:** Versioned work orders, verified source archives, Touch, responsive Designer, Bossy evidence review, and the editable Content Tabs block use the shared native production path. [AI Production Team responsibilities and checkpoints](production-team-upgrade.md)
@@ -14,7 +15,7 @@
 **November 25 hardening checkpoint:** [GEN-000019 through GEN-000021 findings, tests, and GEN-000022 gate](adaptive-surgery-hardening.md).
 
 **Adaptive Surgery v2 checkpoint:** [`54a1833`](https://github.com/gnznovus/SyndaMorph/commit/54a1833354081a04421138b6e993b2c347ccdc1e)  
-**Stable release:** `v0.11.1`; protect `main`, tags, release ZIPs and updater workflow unless explicitly authorized.
+**Latest published producer release:** `v0.12.73`. Protect `main`, tags, release ZIPs and updater workflows unless explicitly authorized.
 
 > **Status key:** DONE = implemented with specified evidence; VALIDATION NEEDED = implemented but representative live production performance unproven; PLANNED = agreed future work; RESEARCH = option not yet accepted. Historical POC docs are evidence of earlier stages, not always the current operational contract.
 
@@ -181,10 +182,14 @@ This order describes dependencies, **not promised release dates**. Do not expand
 
 ## 14. Governance and documentation
 
-- **Current branch:** `feat/secure-gateway-leasing-v1`; keep `main`, `v0.11.1`, published tags/releases and production behavior untouched until approval.
+- **Current review branch** `integration/v0.12.74`. Keep `main`, existing releases and hosted deployments protected pending approval. Package export, publication and delivery development remain on hold.
 - **Canonical source:** Update **this file in place** when a milestone changes; other documents link here and preserve historical POC procedures.
 - Record date, exact version/commit, tests/CI, actual limitations and acceptance class whenever moving a milestone.
 - **Next action:** obtain explicit approval for a follow-up Haiku 5.5 run after rebuilding the feature branch renderer and reviewing the GEN-000025 findings. AI Knowledge remains planned.
+
+### 2026-11-30 — v0.12.74 integration candidate
+
+Native Gateway and the Client Access Manager from v0.12.73 share one WordPress plugin with the optional shared backend, Orchestrator improvements and Validator checkpoint recovery. The [integration record](v0.12.74-integration.md) tracks the review gates and distinguishes verification against the hosted backend from offline checks.
 
 ### 2026-11-30 — Native Gateway connectivity redesign
 

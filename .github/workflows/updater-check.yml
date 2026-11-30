@@ -3,7 +3,7 @@ name: Native Updater and Release Package Checks
 on:
   pull_request:
   push:
-    branches: [feat/p4b-layout-conversion, feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, main]
+    branches: [feat/p4b-layout-conversion, feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, main, integration/v0.12.74]
 
 permissions:
   contents: read
@@ -23,3 +23,6 @@ jobs:
         run: find plugin/assets renderer -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 node --check
       - name: Release packaging tests
         run: python3 -m unittest discover -s tests -p 'test_release_plugin.py' -v
+      - name: Verify integration candidate version and changelog
+        if: github.ref == 'refs/heads/integration/v0.12.74'
+        run: python3 -c 'from pathlib import Path; from scripts.release_plugin import release_notes; print(release_notes(Path("plugin"), "v0.12.74"))'

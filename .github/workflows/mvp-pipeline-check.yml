@@ -1,7 +1,7 @@
 name: MVP autonomous pipeline checks
 on:
   push:
-    branches: [feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, feat/shared-backend-playground-integration]
+    branches: [feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, feat/shared-backend-playground-integration, integration/v0.12.74]
     paths:
       - 'backend/**'
       - 'compose.yaml'
