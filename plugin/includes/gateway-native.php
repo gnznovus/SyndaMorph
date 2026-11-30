@@ -136,14 +136,22 @@ function syndamorph_gateway_native_date( $timestamp ): ?string {
     return null === $timestamp ? null : gmdate( 'Y-m-d\TH:i:s.000\Z', (int) $timestamp );
 }
 
-function syndamorph_gateway_native_expiry( array $body ): ?int {
+/** New and renewed leases are finite, measured from server time. */
+function syndamorph_gateway_native_expiry( array $body, int $now ): int {
+    if ( array_key_exists( 'durationDays', $body ) ) {
+        $days = $body['durationDays'];
+        if ( array_key_exists( 'expiresAt', $body ) || ! is_int( $days ) || $days < 1 || $days > 7 ) {
+            syndamorph_gateway_native_fail( 400, 'invalid_dates' );
+        }
+        return $now + $days * 86400;
+    }
+    if ( ! array_key_exists( 'expiresAt', $body ) ) { return $now + 3 * 86400; }
     $value = $body['expiresAt'] ?? null;
-    if ( null === $value ) { return null; }
     if ( ! is_string( $value ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/D', $value ) ) {
         syndamorph_gateway_native_fail( 400, 'invalid_dates' );
     }
     $timestamp = strtotime( $value );
-    if ( false === $timestamp || $timestamp <= 0 || syndamorph_gateway_native_date( $timestamp ) !== $value ) {
+    if ( false === $timestamp || $timestamp < $now + 86400 || $timestamp > $now + 7 * 86400 || syndamorph_gateway_native_date( $timestamp ) !== $value ) {
         syndamorph_gateway_native_fail( 400, 'invalid_dates' );
     }
     return $timestamp;
@@ -253,7 +261,33 @@ function syndamorph_gateway_native_admin( string $operation, array $body ) {
             case 'create_package':
                 $row = array( 'id' => syndamorph_gateway_native_id( 'pkg' ), 'customer_id' => $customer,
                     'name' => syndamorph_gateway_native_name( $body ), 'created_at' => time() );
-                syndamorph_gateway_native_write( $wpdb->insert( $packages, $row ) );
+                // Keep the historical metadata-only operation available; the dashboard
+                // creates the package and its finite lease together.
+                if ( ! array_key_exists( 'durationDays', $body ) ) {
+                    syndamorph_gateway_native_write( $wpdb->insert( $packages, $row ) );
+                    return syndamorph_gateway_native_package_view( $row );
+                }
+                $now = time();
+                $expiry = syndamorph_gateway_native_expiry( $body, $now );
+                $lease_row = array( 'id' => syndamorph_gateway_native_id( 'lease' ), 'customer_id' => $customer,
+                    'package_id' => $row['id'], 'active_slot' => $row['id'], 'status' => 'active',
+                    'starts_at' => $now, 'expires_at' => $expiry, 'created_at' => $now );
+                // Refuse combined writes on nontransactional tables rather than leave orphan records.
+                foreach ( array( $packages, $leases ) as $table ) {
+                    $table_info = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $table ) ), ARRAY_A );
+                    if ( 'innodb' !== strtolower( (string) ( $table_info['Engine'] ?? '' ) ) ) {
+                        syndamorph_gateway_native_fail( 503, 'gateway_storage_unavailable' );
+                    }
+                }
+                syndamorph_gateway_native_write( $wpdb->query( 'START TRANSACTION' ) );
+                try {
+                    syndamorph_gateway_native_write( $wpdb->insert( $packages, $row ) );
+                    syndamorph_gateway_native_write( $wpdb->insert( $leases, $lease_row ) );
+                    syndamorph_gateway_native_write( $wpdb->query( 'COMMIT' ) );
+                } catch ( Throwable $error ) {
+                    $wpdb->query( 'ROLLBACK' );
+                    throw $error;
+                }
                 return syndamorph_gateway_native_package_view( $row );
             case 'create_lease':
                 $package = syndamorph_gateway_native_input_id( $body, 'packageId', 'pkg' );
@@ -263,7 +297,7 @@ function syndamorph_gateway_native_admin( string $operation, array $body ) {
                 $existing = syndamorph_gateway_native_rows( $wpdb->prepare( "SELECT id FROM $leases WHERE active_slot = %s", $package ) );
                 if ( $existing ) { syndamorph_gateway_native_fail( 409, 'lease_exists' ); }
                 $now = time();
-                $expiry = syndamorph_gateway_native_expiry( $body );
+                $expiry = syndamorph_gateway_native_expiry( $body, $now );
                 if ( null !== $expiry && $expiry <= $now ) { syndamorph_gateway_native_fail( 400, 'invalid_dates' ); }
                 $row = array( 'id' => syndamorph_gateway_native_id( 'lease' ), 'customer_id' => $customer,
                     'package_id' => $package, 'active_slot' => $package, 'status' => 'active',
@@ -286,8 +320,14 @@ function syndamorph_gateway_native_admin( string $operation, array $body ) {
                 if ( ! in_array( $status, array( 'active', 'suspended', 'revoked' ), true ) ) {
                     syndamorph_gateway_native_fail( 400, 'invalid_lease' );
                 }
-                $expiry = array_key_exists( 'expiresAt', $body ) ? syndamorph_gateway_native_expiry( $body ) :
+                $renew = array_key_exists( 'durationDays', $body ) || array_key_exists( 'expiresAt', $body );
+                $expiry = $renew ? syndamorph_gateway_native_expiry( $body, time() ) :
                     ( null === $row['expires_at'] ? null : (int) $row['expires_at'] );
+                // Historical unlimited leases are not silently mutated. Resuming one
+                // requires a finite renewal; suspension/revocation remain available.
+                if ( 'active' === $status && null === $expiry ) {
+                    syndamorph_gateway_native_fail( 400, 'invalid_dates' );
+                }
                 if ( null !== $expiry && $expiry <= (int) $row['starts_at'] ) {
                     syndamorph_gateway_native_fail( 400, 'invalid_dates' );
                 }

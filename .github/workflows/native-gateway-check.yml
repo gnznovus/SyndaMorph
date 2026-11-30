@@ -1,7 +1,7 @@
 name: Native Gateway connectivity checks
 on:
   push:
-    branches: [feat/secure-gateway-leasing-v1]
+    branches: [feat/secure-gateway-leasing-v1, feat/client-access-manager-ux]
     paths:
       - 'plugin/includes/gateway-native.php'
       - 'plugin/includes/gateway-admin.php'
@@ -39,6 +39,7 @@ jobs:
           php -l plugin/includes/transport-status.php
           php -l plugin/syndamorph.php
           node --check plugin/assets/gateway-admin.js
+          node --check plugin/assets/gateway-admin-legacy.js
           node --check tests/native-gateway-http.cjs
       - name: Real WordPress without Node Gateway
         run: |

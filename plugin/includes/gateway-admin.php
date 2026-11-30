@@ -21,16 +21,24 @@ function syndamorph_gateway_render_tab(): void {
     }
     wp_enqueue_script(
         'syndamorph-gateway-admin',
-        plugin_dir_url( dirname( __DIR__ ) . '/syndamorph.php' ) . 'assets/gateway-admin.js',
+        plugin_dir_url( dirname( __DIR__ ) . '/syndamorph.php' ) . ( $native ? 'assets/gateway-admin.js' : 'assets/gateway-admin-legacy.js' ),
         array(),
-        (string) filemtime( dirname( __DIR__ ) . '/assets/gateway-admin.js' ),
+        (string) filemtime( dirname( __DIR__ ) . ( $native ? '/assets/gateway-admin.js' : '/assets/gateway-admin-legacy.js' ) ),
         true
     );
+    $patterns = array();
+    if ( $native ) {
+        foreach ( get_posts( array( 'post_type' => 'wp_block', 'post_status' => 'publish', 'numberposts' => 200, 'orderby' => 'title', 'order' => 'ASC' ) ) as $pattern ) {
+            $patterns[] = array( 'id' => $pattern->ID, 'name' => $pattern->post_title ?: '(Untitled pattern)' );
+        }
+    }
     wp_add_inline_script( 'syndamorph-gateway-admin', 'window.SyndaMorphGatewayAdmin=' . wp_json_encode( array(
         'ajaxUrl' => admin_url( 'admin-ajax.php' ),
         'nonce' => wp_create_nonce( 'syndamorph_gateway_admin' ),
         'configured' => syndamorph_gateway_admin_configured(),
         'native' => $native,
+        'gatewayUrl' => untrailingslashit( home_url( '/' ) ),
+        'patterns' => $patterns,
         'maxArtifactBytes' => min( wp_max_upload_size(), 25 * 1024 * 1024 ),
     ) ) . ';', 'before' );
     ?>
@@ -56,14 +64,19 @@ function syndamorph_gateway_render_tab(): void {
                     <span class="sm-environment">MVP · DEVELOPMENT</span>
                 </div>
                 <p class="sm-kicker">Secure distribution</p>
-                <h1 class="sm-page-title">Client Access Manager</h1>
-                <p class="sm-page-description">Manage customer-level API keys, private packages, and time-bound delivery leases.</p>
+                <div class="sm-gateway-heading">
+                    <div><h1 class="sm-page-title">Client Access Manager</h1>
+                    <p class="sm-page-description">Manage customer-level API keys, private packages, and time-bound delivery leases.</p></div>
+                    <?php if ( $native && syndamorph_gateway_admin_configured() ) : ?>
+                        <button type="button" class="sm-gateway-button sm-gateway-button-primary" id="sm-gateway-new-client">+ New client</button>
+                    <?php endif; ?>
+                </div>
                 <?php if ( $native && syndamorph_gateway_admin_configured() ) : ?>
-                    <section class="sm-card sm-gateway-panel sm-gateway-native-status">
-                        <h2 class="sm-card-title">Native Gateway</h2>
-                        <p>Registry ready. No separate service or administrator token required.</p>
-                        <p><strong>Unpacker Gateway URL:</strong> <code><?php echo esc_html( untrailingslashit( home_url( '/' ) ) ); ?></code></p>
-                        <p>Client keys authorize connections and lease discovery. Package publication and delivery will be enabled after the portable export contract is reviewed.</p>
+                    <section class="sm-card sm-gateway-native-status sm-gateway-toolbar">
+                        <strong class="sm-gateway-state is-active">● Native Gateway operational</strong>
+                        <span class="sm-gateway-origin"><span class="screen-reader-text">Unpacker Gateway URL:</span> <?php echo esc_html( untrailingslashit( home_url( '/' ) ) ); ?></span>
+                        <button type="button" class="sm-gateway-button sm-gateway-button-secondary" id="sm-gateway-copy-url" aria-label="Copy Gateway URL">Copy URL</button>
+                        <button type="button" class="sm-gateway-button sm-gateway-button-secondary" id="sm-gateway-refresh" aria-label="Refresh Gateway activity">Refresh</button>
                     </section>
                 <?php elseif ( $native ) : ?>
                     <div class="sm-gateway-alert" role="alert">The native Gateway registry could not be initialized. Check WordPress database permissions and reload this page.</div>
@@ -76,7 +89,7 @@ function syndamorph_gateway_render_tab(): void {
                     <div class="sm-stat"><span class="sm-stat-label">Active leases</span><strong class="sm-stat-value" data-stat="leases">—</strong></div>
                 </div>
                 <div id="syndamorph-gateway-status" class="sm-gateway-notices" role="status" aria-live="polite"></div>
-                <div id="syndamorph-gateway-root" class="sm-gateway-workspace"></div>
+                <div id="syndamorph-gateway-root" class="sm-gateway-workspace<?php echo $native ? ' is-native' : ''; ?>"></div>
             </main>
         </div>
     </div>

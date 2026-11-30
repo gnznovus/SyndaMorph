@@ -104,7 +104,14 @@ async function main() {
     assert.deepEqual(await listing(), [], 'Unleased package was exposed');
     await perform('create_lease', { customerId: other.id, packageId: pkg.id }, 404);
     await perform('create_lease', { customerId: client.id, packageId: pkg.id, expiresAt: '2020-01-01T00:00:00.000Z' }, 400);
+    for (const durationDays of [0,8,1.5,'3',null]) {
+        await perform('create_lease', { customerId: client.id, packageId: pkg.id, durationDays }, 400);
+        await perform('create_package', { customerId: client.id, name:'Invalid combined package', durationDays }, 400);
+    }
+    await perform('create_lease', { customerId: client.id, packageId: pkg.id, expiresAt:null }, 400);
+    assert.equal((await perform('overview')).packages.length,1);
     const lease = await perform('create_lease', { customerId: client.id, packageId: pkg.id });
+    assert.equal(Date.parse(lease.expiresAt)-Date.parse(lease.startsAt),3*86400000);
     assert.equal(lease.effectiveStatus, 'active');
     await perform('create_lease', { customerId: client.id, packageId: pkg.id }, 409);
     assert.deepEqual(await listing(), [{ id: pkg.id, name: pkg.name, versions: [] }]);
@@ -117,10 +124,22 @@ async function main() {
     assert.deepEqual(await listing(), []);
     await perform('update_lease', { customerId: client.id, leaseId: lease.id, status: 'active' }, 409);
     const expiresAt = new Date((Math.floor(Date.now() / 1000) + 3) * 1000).toISOString();
-    await perform('create_lease', { customerId: client.id, packageId: pkg.id, expiresAt });
-    assert.equal((await listing()).length, 1);
-    await new Promise(resolve => setTimeout(resolve, 3500));
+    await perform('create_lease', { customerId: client.id, packageId: pkg.id, expiresAt }, 400);
+    const finite = await perform('create_lease', { customerId: client.id, packageId: pkg.id, durationDays:1 });
+    assert.equal(Date.parse(finite.expiresAt)-Date.parse(finite.startsAt),86400000);
+    await perform('update_lease',{customerId:client.id,leaseId:finite.id,status:'active',durationDays:8},400);
+    await perform('update_lease',{customerId:client.id,leaseId:finite.id,status:'active',expiresAt:null},400);
+    const renewed=await perform('update_lease',{customerId:client.id,leaseId:finite.id,status:'active',durationDays:7});
+    assert.ok(Date.parse(renewed.expiresAt)-Date.now()>6*86400000);
+    // Fixture-only database clock change: expiry enforcement remains exercised
+    // without allowing short leases through the production admin endpoint.
+    require('node:child_process').execFileSync('docker',['compose','exec','-T','wordpress','php','-r',
+      'require "/var/www/html/wp-load.php"; global $wpdb; $wpdb->update(syndamorph_gateway_native_table("leases"), ["expires_at"=>time()-1], ["id"=>$argv[1]]);',finite.id]);
     assert.deepEqual(await listing(), [], 'Expired lease remained discoverable');
+    const combined=await perform('create_package',{customerId:client.id,name:'Combined package',durationDays:3});
+    const combinedLease=(await perform('overview')).leases.find(l=>l.packageId===combined.id);
+    assert.equal(Date.parse(combinedLease.expiresAt)-Date.parse(combinedLease.startsAt),3*86400000);
+    assert.deepEqual(await listing(),[{id:combined.id,name:combined.name,versions:[]}]);
     await perform('publish_version', { customerId: client.id, packageId: pkg.id, version: '1.0.0' }, 501);
     const download = await fetch(origin + '/v1/packages/' + pkg.id + '/downloads', {
         method: 'POST', headers: { Authorization: 'Bearer ' + first.token, 'Content-Type': 'application/json' },

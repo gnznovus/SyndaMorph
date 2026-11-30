@@ -1,283 +1,261 @@
-/* SyndaMorph client access administration; all credentials remain server-side except the once-issued client key. */
+/* Native Client Access Manager. Secrets live only in the one-time dialog. */
 (() => {
     'use strict';
     const cfg = window.SyndaMorphGatewayAdmin;
     const root = document.getElementById('syndamorph-gateway-root');
-    const status = document.getElementById('syndamorph-gateway-status');
-    if (!cfg || !root || !status) return;
-    let overview = { customers: [], credentials: [], packages: [], leases: [] };
-    let customerId = '';
-    let revealedKey = null;
-    const element = (tag, value, attrs = {}) => {
-        const e = document.createElement(tag);
-        if (value !== undefined && value !== null) e.textContent = String(value);
-        for (const [key, v] of Object.entries(attrs)) {
-            if (key === 'className') e.className = v;
-            else if (key === 'type') e.type = v;
-            else e.setAttribute(key, v);
-        }
-        return e;
-    };
-    const attach = (parent, ...children) => { for (const child of children) parent.append(child); return parent; };
-    const button = (label, handler, secondary = false) => {
-        const b = element('button', label, { type: 'button', className: secondary ? 'sm-gateway-button sm-gateway-button-secondary' : 'sm-gateway-button sm-gateway-button-primary' });
-        b.addEventListener('click', handler);
-        return b;
-    };
-    const section = (title) => {
-        const node = element('section', null, { className: 'sm-card sm-gateway-panel' });
-        attach(node, element('h2', title, { className: 'sm-card-title' }));
+    const notices = document.getElementById('syndamorph-gateway-status');
+    if (!cfg?.configured || !root || !notices) return;
+    let data = {customers:[], credentials:[], packages:[], leases:[]};
+    let selected = '', tab = 'packages', search = '', busy = false, dialog = null, returnFocus = null;
+    let requestSequence = 0;
+    const revokedThisPage = new Set();
+    const el = (tag, text, attrs = {}) => {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = String(text);
+        Object.entries(attrs).forEach(([key,value]) => key === 'className' ? node.className = value : node.setAttribute(key,String(value)));
         return node;
     };
-    const field = (label, value = '', type = 'text') => {
-        const wrapper = element('label', null, { className: 'sm-field sm-gateway-field' });
-        attach(wrapper, element('span', label, { className: 'sm-field-label' }));
-        const control = element('input', null, { type, className: 'sm-control' });
-        control.value = value;
-        wrapper.append(control);
-        return { wrapper, control };
+    const add = (node,...children) => {node.append(...children);return node;};
+    const div = (cls,...children) => add(el('div',null,{className:cls}),...children);
+    const button = (label,fn,secondary = false,attrs = {}) => {
+        const node = el('button',label,{type:'button',className:'sm-gateway-button sm-gateway-button-'+(secondary?'secondary':'primary'),...attrs});
+        node.addEventListener('click',fn);return node;
     };
-    const select = (items, selected, label) => {
-        const wrapper = element('label', null, { className: 'sm-gateway-field' });
-        wrapper.append(element('span', label, { className: 'sm-field-label' }));
-        const box = element('select', null, { className: 'sm-control' });
-        for (const item of items) {
-            const opt = element('option', item.label);
-            opt.value = item.value;
-            if (item.value === selected) opt.selected = true;
-            box.append(opt);
-        }
-        wrapper.append(box);
-        return { wrapper, control: box };
-    };
-    const notice = (message, error = false) => {
-        status.replaceChildren(element('p', message, { className: 'sm-gateway-message ' + (error ? 'is-error' : 'is-success') }));
-    };
-    const errors = {
-        invalid_version: 'Enter a version in major.minor.patch format.',
-        version_exists: 'This version already exists. Choose a new version number.',
-        missing_artifact: 'Choose a portable ZIP and check the WordPress upload limit.',
-        artifact_too_large: 'The archive exceeds the upload limit.',
-        invalid_portable_zip: 'This ZIP failed portable package validation. Export the selection again and check the ZIP.',
-        artifact_integrity_mismatch: 'The received archive does not match its checksum or size. Retry the upload.',
-        artifact_receipt_mismatch: 'The publication response could not be verified. Refresh the package before retrying.',
-        upload_busy: 'A publication is already running. Try again shortly.',
-        gateway_unreachable: 'The private Gateway could not be reached. Check its status before retrying.',
-        gateway_storage_unavailable: 'The native Gateway database is unavailable. Check the registry and retry.',
-        native_publication_pending: 'Native package publication is not enabled yet.',
-        invalid_name: 'Enter a nonempty name (up to 120 bytes).',
-        invalid_dates: 'Enter a valid lease expiry after its start.',
-        lease_exists: 'This package already has a non-revoked lease.',
-        revoked_lease: 'A revoked lease cannot be resumed. Assign a new lease.',
-    };
-    const activityLabels = {
-        authenticated: 'Authenticated',
-        packages_listed: 'Listed packages',
-        versions_listed: 'Listed versions',
-        download_authorized: 'Authorized a download',
-        downloaded: 'Served a package download',
-    };
-    const activityStatuses = {
-        never_connected: 'Never connected',
-        recently_active: 'Recently active',
-        inactive: 'Inactive',
-    };
-    const timestamp = value => value ? new Date(value).toLocaleString() : 'Never';
-    async function call(operation, payload = {}, artifact = null) {
-        const fields = {
-            action: 'syndamorph_gateway_admin',
-            nonce: cfg.nonce,
-            operation,
-            payload: JSON.stringify(payload),
-        };
-        const form = artifact ? new FormData() : new URLSearchParams(fields);
-        if (artifact) {
-            for (const [name, value] of Object.entries(fields)) form.append(name, value);
-            form.append('artifact', artifact);
-        }
-        const response = await fetch(cfg.ajaxUrl, {
-            method: 'POST', credentials: 'same-origin',
-            body: form,
-        });
-        if (response.status === 413) throw new Error(errors.artifact_too_large);
-        const result = await response.json().catch(() => null);
-        if (!response.ok || !result?.success) {
-            throw new Error(errors[result?.data?.error] || result?.data?.error || 'Gateway request failed');
-        }
+    const state = value => el('span',value,{className:'sm-gateway-state is-'+value.split(' ')[0].toLowerCase()});
+    const date = value => value ? new Date(value).toLocaleString() : 'Never';
+    const owner = () => data.customers.find(c=>c.id===selected);
+    const packages = id => data.packages.filter(p=>p.customerId===id);
+    const lease = id => data.leases.find(l=>l.packageId===id && l.status!=='revoked');
+    const notice = (message,error=false) => notices.replaceChildren(el('p',message,{className:'sm-gateway-message '+(error?'is-error':'is-success')}));
+    const errors = {invalid_dates:'Choose a lease duration from 1 to 7 days.', invalid_name:'Enter a valid name (maximum 120 bytes).', lease_exists:'This package already has a lease.', revoked_lease:'A revoked lease cannot be resumed.', gateway_storage_unavailable:'Gateway storage is unavailable. No package should be created on a failed transaction; refresh before retrying.', gateway_unreachable:'Gateway is unavailable.'};
+    async function call(operation,payload={}) {
+        const response = await fetch(cfg.ajaxUrl,{method:'POST',credentials:'same-origin',body:new URLSearchParams({action:'syndamorph_gateway_admin',nonce:cfg.nonce,operation,payload:JSON.stringify(payload)})});
+        const result = await response.json().catch(()=>null);
+        if (!response.ok || !result?.success) throw new Error(errors[result?.data?.error] || result?.data?.error || 'Gateway request failed.');
         return result.data;
     }
     async function refresh() {
-        try {
-            overview = await call('overview');
-            if (!overview.customers.some(c => c.id === customerId)) customerId = overview.customers[0]?.id || '';
-            render();
-        } catch (error) { notice(error.message, true); }
+        const sequence = ++requestSequence;
+        const result = await call('overview');
+        if(sequence !== requestSequence)return;
+        data=result;
+        if(!owner())selected=data.customers[0]?.id||'';
+        render();
     }
-    async function perform(operation, payload, { message = 'Saved', reveal = false } = {}) {
+    async function mutate(operation,payload,message,onSuccess=()=>{}) {
+        if(busy)return false;
+        busy=true; root.setAttribute('aria-busy','true');
         try {
-            const result = await call(operation, payload);
-            if (reveal) revealedKey = result.token;
-            else revealedKey = null;
+            const result=await call(operation,payload);
+            onSuccess(result);
             notice(message);
-            await refresh();
-        } catch (error) { notice(error.message, true); }
+            try {await refresh();} catch(error){notice(message+' Refresh failed: '+error.message,true);}
+            return true;
+        } catch(error) {notice(error.message,true);return false;}
+        finally {busy=false;root.removeAttribute('aria-busy');}
     }
-    const current = () => overview.customers.find(c => c.id === customerId);
-    const row = (...cells) => attach(element('div', null, { className: 'sm-gateway-row' }), ...cells);
-    function publicationForm(owner, pkg) {
-        const form = element('form');
-        const version = field('Version to publish');
-        version.control.required = true;
-        version.control.maxLength = 32;
-        version.control.pattern = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
-        version.control.placeholder = '1.0.0';
-        const archive = field('Portable ZIP', '', 'file');
-        archive.control.required = true;
-        archive.control.accept = '.zip,application/zip';
-        const submit = element('button', 'Publish version', { type: 'submit', className: 'sm-gateway-button sm-gateway-button-primary' });
-        form.append(row(version.wrapper, archive.wrapper, submit));
-        form.addEventListener('submit', async event => {
-            event.preventDefault();
-            if (submit.disabled) return;
-            const artifact = archive.control.files[0];
-            if (!artifact) return notice(errors.missing_artifact, true);
-            if (artifact.size > cfg.maxArtifactBytes) return notice(errors.artifact_too_large, true);
-            submit.disabled = true;
-            notice('Uploading and validating the archive…');
-            try {
-                const published = await call('publish_version', { customerId: owner.id, packageId: pkg.id,
-                    version: version.control.value }, artifact);
-                notice('Version ' + published.version + ' published.');
-                await refresh();
-            } catch (error) {
-                notice(error.message, true);
-            } finally {
-                submit.disabled = false;
+    async function copy(value) {
+        try {await navigator.clipboard.writeText(value);notice('Copied.');}catch{notice('Clipboard unavailable. Select and copy the value manually.',true);}
+    }
+    function closeDialog(force=false) {
+        if(!dialog || (busy && !force))return;
+        dialog.close();dialog.remove();dialog=null;
+        if(returnFocus?.isConnected)returnFocus.focus();
+        returnFocus=null;
+    }
+    function openDialog(title,content,actionLabel,action,{drawer=true,danger=false}={}) {
+        if(busy||dialog)return;
+        returnFocus=document.activeElement;
+        dialog=el('dialog',null,{className:'sm-gateway-dialog '+(drawer?'is-drawer':'is-modal'),'aria-label':title});
+        const header=div('sm-gateway-dialog-header',el('h2',title),button('×',()=>closeDialog(),true,{'aria-label':'Close'}));
+        const footer=div('sm-gateway-dialog-footer',button('Cancel',()=>closeDialog(),true));
+        const form=el('form',null,{className:'sm-gateway-dialog-form'});
+        const error=el('p',null,{className:'sm-gateway-form-error',role:'alert'});
+        const body=div('sm-gateway-dialog-body',...content,error);
+        if(action){
+            const submit=el('button',actionLabel,{type:'submit',className:'sm-gateway-button sm-gateway-button-primary'+(danger?' is-danger':'')});
+            footer.append(submit);
+            form.addEventListener('submit',async e=>{
+                e.preventDefault();if(busy||submit.disabled)return;
+                submit.disabled=true;error.textContent='';
+                try {if(await action())closeDialog(true);else error.textContent='Request failed. Check the status message and retry.';}
+                catch(err){error.textContent=err.message;}
+                finally{submit.disabled=false;}
+            });
+        }
+        add(form,header,body,footer);dialog.append(form);
+        dialog.addEventListener('cancel',e=>{e.preventDefault();closeDialog();});
+        root.append(dialog);dialog.showModal();
+    }
+    function confirmAction(title,message,action) {
+        openDialog(title,[el('p',message)],'Confirm',action,{drawer:false,danger:true});
+    }
+    function nameField(label) {
+        const input=el('input',null,{type:'text',className:'sm-control',required:'required',maxlength:'120',placeholder:label});
+        return {input,wrapper:add(el('label',null,{className:'sm-gateway-field'}),el('span',label,{className:'sm-field-label'}),input)};
+    }
+    function durationField() {
+        const input=el('input',null,{type:'range',min:1,max:7,step:1,value:3,'aria-label':'Lease duration in days'});
+        const output=el('strong','3 days',{className:'sm-gateway-duration-value'});
+        const description=el('p','Access expires after 72 hours. Default duration: 3 days.',{className:'sm-gateway-muted'});
+        input.addEventListener('input',()=>{const days=Number(input.value);output.textContent=days+' '+(days===1?'day':'days');description.textContent='Access expires after '+days*24+' hours.';});
+        const ticks=div('sm-gateway-ticks',...Array.from({length:7},(_,i)=>el('span',i+1)));
+        return {input,wrapper:div('sm-gateway-duration',div('sm-gateway-line',el('strong','Lease duration'),output),input,ticks,description)};
+    }
+    function patternSelector() {
+        const selectedPatterns=new Set();
+        const inventory=Array.isArray(cfg.patterns)?cfg.patterns:[];
+        const list=div('sm-gateway-pattern-list');
+        const count=el('span','0 selected',{className:'sm-gateway-muted'});
+        const filter=el('input',null,{type:'search',className:'sm-control',placeholder:'Search patterns…','aria-label':'Search patterns'});
+        const all=el('input',null,{type:'checkbox'});
+        const visible=()=>inventory.filter(p=>p.name.toLowerCase().includes(filter.value.toLowerCase()));
+        function draw(){
+            const shown=visible();list.replaceChildren();
+            for(const p of shown){
+                const check=el('input',null,{type:'checkbox'});check.checked=selectedPatterns.has(p.id);
+                check.addEventListener('change',()=>{if(check.checked)selectedPatterns.add(p.id);else selectedPatterns.delete(p.id);draw();});
+                list.append(add(el('label',null,{className:'sm-gateway-pattern'}),check,el('span','▧',{className:'sm-gateway-thumbnail','aria-hidden':'true'}),el('span',p.name)));
             }
+            if(!shown.length)list.append(el('p',inventory.length?'No matching patterns.':'No saved patterns available for preview.'));
+            count.textContent=selectedPatterns.size+' selected';
+            all.checked=shown.length>0&&shown.every(p=>selectedPatterns.has(p.id));
+            all.indeterminate=shown.some(p=>selectedPatterns.has(p.id))&&!all.checked;
+            all.disabled=!shown.length;
+        }
+        filter.addEventListener('input',draw);
+        all.addEventListener('change',()=>{for(const p of visible())all.checked?selectedPatterns.add(p.id):selectedPatterns.delete(p.id);draw();});
+        draw();
+        return div('sm-gateway-pattern-selector',div('sm-gateway-line',el('strong','Select patterns'),count),filter,
+            add(el('label',null,{className:'sm-gateway-pattern-all'}),all,el('span','Select all matching')),
+            list,el('p','Preview only: pattern selections are not saved or exported yet. Dependent assets will be resolved when package delivery is enabled.',{className:'sm-gateway-muted'}));
+    }
+    function createClient(){
+        const name=nameField('Client name');
+        openDialog('Register client',[name.wrapper],'Register client',()=>mutate('create_customer',{name:name.input.value.trim()},'Client registered.',r=>{selected=r.id;search='';tab='packages';}));
+    }
+    function createPackage(client){
+        const name=nameField('Package name'), duration=durationField();
+        openDialog('Create package',[el('p','Assigned client: '+client.name),name.wrapper,duration.wrapper,patternSelector()],
+            'Create package record',()=>mutate('create_package',{customerId:client.id,name:name.input.value.trim(),durationDays:Number(duration.input.value)},'Package record and lease created. Publication remains pending.'));
+    }
+    function renew(client,pkg,currentLease){
+        const duration=durationField();
+        openDialog(currentLease?'Renew lease':'Assign lease',[el('p',pkg.name),duration.wrapper],currentLease?'Renew lease':'Assign lease',()=>mutate(
+            currentLease?'update_lease':'create_lease',currentLease?{customerId:client.id,leaseId:currentLease.id,status:currentLease.status,durationDays:Number(duration.input.value)}:
+            {customerId:client.id,packageId:pkg.id,durationDays:Number(duration.input.value)},'Lease saved.'));
+    }
+    function issueKey(client){
+        confirmAction('Issue API key','Generate a unique credential? It will be displayed only once.',async()=>{
+            let secret;
+            const ok=await mutate('issue_key',{customerId:client.id},'Key issued. Copy it now.',r=>{secret=r.token;});
+            if(ok){
+                closeDialog(true);
+                // No local/session storage, URL, or overview contains the raw token.
+                const code=el('code',secret,{className:'sm-gateway-secret'});
+                openDialog('New API key — shown once',[el('p','Copy this credential now. It cannot be retrieved again.'),code,button('Copy key',()=>copy(secret),true)],null,null,{drawer:false});
+                return false; // the new dialog must remain open
+            }
+            return false;
         });
-        return form;
     }
-    function render() {
-        root.replaceChildren();
-        const stats = document.getElementById('syndamorph-gateway-stats');
-        if (stats) {
-            const counts = {
-                customers: overview.customers.length,
-                packages: overview.packages.length,
-                leases: overview.leases.filter(l => l.effectiveStatus === 'active').length,
-            };
-            for (const [key, value] of Object.entries(counts)) {
-                const target = stats.querySelector('[data-stat="' + key + '"]');
-                if (target) target.textContent = String(value).padStart(2, '0');
+    function keyContent(client){
+        const fragment=document.createDocumentFragment();
+        for(const key of data.credentials.filter(k=>k.customerId===client.id&&(k.status!=='revoked'||revokedThisPage.has(k.id)))){
+            const detail=div('sm-gateway-item-main',el('strong',key.prefix+'…'),el('small','Issued '+date(key.createdAt)+' · Last used '+date(key.lastUsedAt)));
+            const row=div('sm-gateway-item'+(key.status==='revoked'?' is-revoked':''),detail,state(key.status));
+            if(key.status==='active'){
+                const revoke=button('×',()=>confirmAction('Revoke API key','This credential will immediately lose Gateway access. Installed designs remain intact.',()=>mutate('revoke_key',{customerId:client.id,keyId:key.id},'Credential revoked.',()=>revokedThisPage.add(key.id))),true,{className:'sm-gateway-revoke','aria-label':'Revoke API key '+key.prefix,title:'Revoke API key'});
+                row.append(revoke);
             }
+            fragment.append(row);
         }
-        const picker = section('Clients');
-        picker.append(button('Refresh Gateway activity', refresh, true));
-        const create = field('New client name');
-        const createRow = row(create.wrapper, button('Register client', async () => {
-            const name = create.control.value.trim();
-            if (!name) return notice('Client name is required', true);
-            try {
-                const result = await call('create_customer', { name });
-                customerId = result.id;
-                revealedKey = null;
-                notice('Client registered');
-                await refresh();
-            } catch (error) { notice(error.message, true); }
-        }));
-        picker.append(createRow);
-        if (overview.customers.length) {
-            const choices = overview.customers.map(c => ({ value: c.id, label: c.name + ' · ' + c.status }));
-            const selected = select(choices, customerId, 'Manage client');
-            selected.control.addEventListener('change', () => { customerId = selected.control.value; revealedKey = null; render(); });
-            picker.append(selected.wrapper);
-        }
-        root.append(picker);
-        const owner = current();
-        if (!owner) return;
-        const clientPanel = section('Client access');
-        attach(clientPanel,
-            row(element('strong', owner.name), element('span', 'Status: ' + owner.status)),
-            button(owner.status === 'active' ? 'Suspend client' : 'Resume client', () => {
-                if (!window.confirm('Change access for ' + owner.name + '?')) return;
-                perform('set_customer_status', { customerId, status: owner.status === 'active' ? 'suspended' : 'active' }, { message: 'Client status updated' });
-            }, true)
-        );
-        clientPanel.append(row(element('strong', activityStatuses[owner.activityStatus] || 'Never connected'),
-            element('span', 'Last seen: ' + timestamp(owner.lastSeenAt)),
-            element('span', activityLabels[owner.lastActivity] || 'No recorded activity')));
-        const keys = overview.credentials.filter(c => c.customerId === customerId);
-        clientPanel.append(element('h3', 'API credentials'));
-        for (const key of keys) {
-            const info = element('span', key.prefix + '… · ' + key.status + ' · Last used: ' + timestamp(key.lastUsedAt));
-            clientPanel.append(row(info, key.status === 'active'
-                ? button('Revoke', () => {
-                    if (window.confirm('Revoke this credential? Existing installations using it will lose Gateway access.')) {
-                        perform('revoke_key', { customerId, keyId: key.id }, { message: 'Credential revoked' });
-                    }
-                }, true)
-                : element('span', 'Revoked')));
-        }
-        if (owner.status === 'active') clientPanel.append(button('Issue new client API key', () => {
-            if (window.confirm('Generate a new client credential? It will be displayed only once.')) {
-                perform('issue_key', { customerId }, { message: 'Key issued. Copy it now.', reveal: true });
-            }
-        }));
-        if (revealedKey) {
-            const secret = section('New API key — shown once');
-            attach(secret, element('p', 'Copy this credential now. It is not stored in the browser or retrievable from the Gateway.'),
-                element('code', revealedKey),
-                button('Copy key', () => navigator.clipboard?.writeText(revealedKey).then(() => notice('Key copied')).catch(() => notice('Copy unavailable', true)), true),
-                button('Dismiss', () => { revealedKey = null; render(); }, true));
-            clientPanel.append(secret);
-        }
-        root.append(clientPanel);
-        const packagesPanel = section('Client packages');
-        const addPackage = field('New package name');
-        packagesPanel.append(row(addPackage.wrapper, button('Create package', () => {
-            if (!addPackage.control.value.trim()) return notice('Package name is required', true);
-            perform('create_package', { customerId, name: addPackage.control.value.trim() }, { message: 'Package created' });
-        })));
-        const packages = overview.packages.filter(p => p.customerId === customerId);
-        for (const pkg of packages) {
-            const card = section(pkg.name);
-            card.append(element('p', pkg.versions.length + ' published version(s) · ' + pkg.id));
-            for (const version of pkg.versions) card.append(element('p', 'v' + version.version + ' · ' + version.status +
-                ' · ' + version.size.toLocaleString() + ' bytes · ' + timestamp(version.publishedAt)));
-            if (cfg.native) card.append(element('p', 'Package publication pending native export integration.'));
-            else card.append(publicationForm(owner, pkg));
-            const lease = overview.leases.find(l => l.packageId === pkg.id && l.status !== 'revoked');
-            if (!lease) {
-                const expiry = field('Lease expiry (optional)', '', 'date');
-                card.append(row(expiry.wrapper, button('Assign lease', () => {
-                    const expiresAt = expiry.control.value ? new Date(expiry.control.value + 'T23:59:59Z').toISOString() : null;
-                    perform('create_lease', { customerId, packageId: pkg.id, expiresAt }, { message: 'Package lease assigned' });
-                })));
-            } else {
-                card.append(element('p', 'Lease: ' + lease.effectiveStatus + (lease.expiresAt ? ' · Expires ' + lease.expiresAt.slice(0, 10) : ' · No expiration')));
-                const actions = element('div', null, { className: 'sm-gateway-actions' });
-                if (lease.status === 'active' || lease.status === 'suspended') {
-                    actions.append(button(lease.status === 'active' ? 'Suspend lease' : 'Resume lease', () => perform('update_lease', {
-                        customerId, leaseId: lease.id, status: lease.status === 'active' ? 'suspended' : 'active', expiresAt: lease.expiresAt,
-                    }, { message: 'Lease updated' }), true));
-                    const changeDate = field('Renew / change expiry', lease.expiresAt?.slice(0, 10) || '', 'date');
-                    actions.append(changeDate.wrapper);
-                    actions.append(button('Save expiry', () => perform('update_lease', {
-                        customerId, leaseId: lease.id, status: lease.status,
-                        expiresAt: changeDate.control.value ? new Date(changeDate.control.value + 'T23:59:59Z').toISOString() : null,
-                    }, { message: 'Lease expiration updated' }), true));
-                    actions.append(button('Revoke lease', () => {
-                        if (window.confirm('Permanently revoke this lease? Installed content will remain available.')) {
-                            perform('update_lease', { customerId, leaseId: lease.id, status: 'revoked', expiresAt: lease.expiresAt }, { message: 'Lease revoked' });
-                        }
-                    }, true));
-                }
-                card.append(actions);
-            }
-            packagesPanel.append(card);
-        }
-        if (!packages.length) packagesPanel.append(element('p', 'No packages yet.'));
-        root.append(packagesPanel);
+        if(!fragment.childNodes.length)fragment.append(el('p','No active API keys.'));
+        return fragment;
     }
-    if (cfg.configured) refresh();
+    function packageContent(client){
+        const fragment=document.createDocumentFragment();
+        for(const pkg of packages(client.id)){
+            const l=lease(pkg.id);
+            const main=div('sm-gateway-item-main',el('strong',pkg.name),el('small',pkg.versions?.length?pkg.versions.length+' published version(s)':'Awaiting publication'));
+            const menu=el('details',null,{className:'sm-gateway-menu'});
+            menu.append(el('summary','⋯',{'aria-label':'Package actions'}));
+            const actions=div('sm-gateway-menu-actions');
+            const action=(label,fn)=>button(label,()=>{menu.open=false;fn();},true);
+            actions.append(action(l?'Renew lease':'Assign lease',()=>renew(client,pkg,l)));
+            if(l){
+                if(l.expiresAt||l.status==='active')actions.append(action(l.status==='active'?'Suspend lease':'Resume lease',()=>mutate('update_lease',{customerId:client.id,leaseId:l.id,status:l.status==='active'?'suspended':'active'},'Lease updated.')));
+                actions.append(action('Revoke lease',()=>confirmAction('Revoke lease','Future downloads will be denied. Installed content remains intact.',()=>mutate('update_lease',{customerId:client.id,leaseId:l.id,status:'revoked'},'Lease revoked.'))));
+            }
+            menu.append(actions);
+            const expiration=l?(l.expiresAt?'Expires '+date(l.expiresAt):'Legacy unlimited lease — renew to limit'):'No lease assigned';
+            fragment.append(div('sm-gateway-package-card',div('sm-gateway-line',main,menu),div('sm-gateway-line sm-gateway-package-footer',state(l?l.effectiveStatus+' lease':'Unassigned'),el('small',expiration))));
+        }
+        if(!fragment.childNodes.length)fragment.append(el('p','No packages yet. Create a package for this client.'));
+        return fragment;
+    }
+    const left=div('sm-card sm-gateway-master');
+    const right=div('sm-card sm-gateway-detail');
+    const searchInput=el('input',null,{type:'search',className:'sm-control',placeholder:'Search clients…','aria-label':'Search clients'});
+    const leftCount=el('small','');
+    const clientList=div('sm-gateway-scroll');
+    add(left,div('sm-gateway-fixed',el('h2','Clients',{className:'sm-card-title'}),searchInput),clientList,div('sm-gateway-panel-footer',leftCount));
+    searchInput.addEventListener('input',()=>{search=searchInput.value;drawClients();});
+    root.append(left,right);
+    function drawClients(){
+        const scroll=clientList.scrollTop;clientList.replaceChildren();
+        const visible=data.customers.filter(c=>c.name.toLowerCase().includes(search.toLowerCase()));
+        for(const c of visible){
+            const item=button('',()=>{selected=c.id;tab='packages';render(false);},true,{className:'sm-gateway-client'+(c.id===selected?' is-selected':''),'aria-pressed':c.id===selected});
+            add(item,el('strong',c.name),state(c.status),el('small',packages(c.id).length+' packages'));
+            clientList.append(item);
+        }
+        if(!visible.length)clientList.append(el('p','No matching clients.'));
+        leftCount.textContent=visible.length+' of '+data.customers.length+' clients';clientList.scrollTop=scroll;
+    }
+    function render(preserve=true){
+        if(searchInput.value!==search)searchInput.value=search;
+        drawClients();
+        const stats=document.getElementById('syndamorph-gateway-stats');
+        for(const [key,value] of Object.entries({customers:data.customers.length,packages:data.packages.length,leases:data.leases.filter(l=>l.effectiveStatus==='active').length})){
+            const target=stats?.querySelector('[data-stat="'+key+'"]');if(target)target.textContent=String(value).padStart(2,'0');
+        }
+        const previous=preserve?right.querySelector('.sm-gateway-scroll')?.scrollTop||0:0;
+        right.replaceChildren();
+        const client=owner();
+        if(!client){right.append(div('sm-gateway-fixed',el('h2','Select a client'),el('p','Register a client to manage access.')));return;}
+        const header=div('sm-gateway-fixed');
+        const clientMenu=el('details',null,{className:'sm-gateway-menu'});
+        clientMenu.append(el('summary','⋯',{'aria-label':'Client actions'}),div('sm-gateway-menu-actions',button(client.status==='active'?'Suspend client':'Resume client',()=>{
+            clientMenu.open=false;confirmAction('Change client access','Change access for '+client.name+'?',()=>mutate('set_customer_status',{customerId:client.id,status:client.status==='active'?'suspended':'active'},'Client status updated.'));
+        },true)));
+        header.append(div('sm-gateway-line',div('sm-gateway-item-main',el('h2',client.name,{className:'sm-card-title'}),state(client.status)),clientMenu),el('small','Last seen: '+date(client.lastSeenAt)));
+        const tabs=div('sm-gateway-tabs');
+        for(const [id,label] of [['packages','Packages'],['keys','API keys'],['activity','Activity']]){
+            tabs.append(button(label,()=>{tab=id;render(false);},true,{className:'sm-gateway-tab'+(tab===id?' is-selected':''),'aria-pressed':tab===id}));
+        }
+        header.append(tabs);
+        if(tab==='packages')header.append(div('sm-gateway-line',el('strong','Assigned packages ('+packages(client.id).length+')'),button('+ New package',()=>createPackage(client))));
+        if(tab==='keys'){
+            const heading=div('sm-gateway-line',el('strong','API credentials'));
+            if(client.status==='active')heading.append(button('+ Issue key',()=>issueKey(client)));
+            header.append(heading);
+        }
+        const body=div('sm-gateway-scroll');
+        if(tab==='packages')body.append(packageContent(client));
+        else if(tab==='keys')body.append(keyContent(client),el('p','Full credentials are disclosed only when issued.',{className:'sm-gateway-muted'}));
+        else body.append(el('strong','Latest recorded activity'),el('p',client.lastActivity?client.lastActivity.replaceAll('_',' '):'No recorded activity'),el('small',date(client.lastSeenAt)),el('p','Only the most recent Gateway event is stored.',{className:'sm-gateway-muted'}));
+        right.append(header,body,div('sm-gateway-panel-footer',el('small',tab==='packages'?packages(client.id).length+' packages':tab==='keys'?'Client credentials':'Gateway activity')));
+        body.scrollTop=previous;
+    }
+    function sizeWorkspace(){
+        const height=Math.max(320,window.innerHeight-root.getBoundingClientRect().top-24);
+        root.style.setProperty('--sm-gateway-workspace-height',height+'px');
+    }
+    document.getElementById('sm-gateway-new-client')?.addEventListener('click',createClient);
+    document.getElementById('sm-gateway-refresh')?.addEventListener('click',()=>{if(!busy)refresh().catch(e=>notice(e.message,true));});
+    document.getElementById('sm-gateway-copy-url')?.addEventListener('click',()=>copy(cfg.gatewayUrl));
+    window.addEventListener('resize',sizeWorkspace);
+    if(typeof ResizeObserver!=='undefined')new ResizeObserver(sizeWorkspace).observe(notices);
+    sizeWorkspace();refresh().catch(e=>notice(e.message,true));
 })();

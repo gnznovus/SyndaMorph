@@ -103,3 +103,76 @@
 }
 
 #syndamorph-gateway-admin .sm-gateway-native-status { margin-bottom: 20px; }
+
+/* Native dashboard: isolated from shared Operations and archived legacy UI. */
+#syndamorph-gateway-admin .sm-gateway-heading,
+#syndamorph-gateway-admin .sm-gateway-toolbar,
+#syndamorph-gateway-admin .sm-gateway-line {display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+#syndamorph-gateway-admin .sm-gateway-heading {margin-bottom:18px}
+#syndamorph-gateway-admin .sm-gateway-toolbar {padding:12px 16px;flex-wrap:wrap}
+#syndamorph-gateway-admin .sm-gateway-origin {margin-left:auto;overflow-wrap:anywhere;color:var(--sm-muted,#64748b)}
+#syndamorph-gateway-admin .sm-gateway-toolbar .sm-gateway-button {min-height:32px;padding:5px 10px}
+#syndamorph-gateway-admin .sm-gateway-workspace.is-native {grid-template-columns:minmax(190px, 30%) minmax(0,1fr);gap:16px;align-items:stretch;height:var(--sm-gateway-workspace-height,520px);min-height:320px}
+#syndamorph-gateway-admin .sm-gateway-master,
+#syndamorph-gateway-admin .sm-gateway-detail {display:flex;flex-direction:column;min-width:0;min-height:0;padding:0;overflow:hidden}
+#syndamorph-gateway-admin .sm-gateway-fixed {padding:16px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--sm-border);flex:none}
+#syndamorph-gateway-admin .sm-gateway-fixed h2 {margin:0}
+#syndamorph-gateway-admin .sm-gateway-scroll {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px}
+#syndamorph-gateway-admin .sm-gateway-panel-footer {padding:10px 16px;border-top:1px solid var(--sm-border);color:var(--sm-muted,#64748b)}
+#syndamorph-gateway-admin .sm-gateway-client {border:1px solid transparent;border-radius:8px;text-align:left;background:#fff;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px;cursor:pointer;color:var(--sm-ink);overflow-wrap:anywhere}
+#syndamorph-gateway-admin .sm-gateway-client:hover {background:#f8fafc}
+#syndamorph-gateway-admin .sm-gateway-client.is-selected {background:#fdecea;border-color:#f2b7b3;color:var(--sm-accent)}
+#syndamorph-gateway-admin .sm-gateway-state {font-size:12px;color:#64748b;text-transform:capitalize}
+#syndamorph-gateway-admin .sm-gateway-state.is-active {color:#16803d}
+#syndamorph-gateway-admin .sm-gateway-state.is-suspended,
+#syndamorph-gateway-admin .sm-gateway-state.is-expired {color:#9a580a}
+#syndamorph-gateway-admin .sm-gateway-state.is-revoked {color:#b42318}
+#syndamorph-gateway-admin .sm-gateway-tabs {display:flex;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--sm-border)}
+#syndamorph-gateway-admin .sm-gateway-tab {border:0;border-bottom:2px solid transparent;background:transparent;padding:9px 0;cursor:pointer;color:#64748b;font-weight:600}
+#syndamorph-gateway-admin .sm-gateway-tab.is-selected {border-color:var(--sm-accent);color:var(--sm-accent)}
+#syndamorph-gateway-admin .sm-gateway-package-card,
+#syndamorph-gateway-admin .sm-gateway-item {border:1px solid var(--sm-border);border-radius:9px;padding:13px;flex:none}
+#syndamorph-gateway-admin .sm-gateway-item {display:flex;align-items:center;gap:10px}
+#syndamorph-gateway-admin .sm-gateway-item.is-revoked {background:#f8fafc}
+#syndamorph-gateway-admin .sm-gateway-item.is-revoked strong {text-decoration:line-through;color:#64748b}
+#syndamorph-gateway-admin .sm-gateway-item-main {display:flex;flex:1;min-width:0;flex-direction:column;gap:5px;overflow-wrap:anywhere}
+#syndamorph-gateway-admin .sm-gateway-package-footer {border-top:1px solid var(--sm-border);padding-top:10px;margin-top:12px;flex-wrap:wrap}
+#syndamorph-gateway-admin .sm-gateway-revoke {border:0;background:transparent;color:#ed3832;font-size:21px;line-height:1;padding:4px 8px;cursor:pointer}
+#syndamorph-gateway-admin .sm-gateway-menu {position:relative;flex:none}
+#syndamorph-gateway-admin .sm-gateway-menu summary {cursor:pointer;list-style:none;font-size:20px;padding:4px 10px}
+#syndamorph-gateway-admin .sm-gateway-menu summary::-webkit-details-marker {display:none}
+#syndamorph-gateway-admin .sm-gateway-menu-actions {display:flex;flex-direction:column;gap:4px;padding:6px;background:white;border:1px solid var(--sm-border);border-radius:8px;margin-top:4px}
+#syndamorph-gateway-admin .sm-gateway-menu-actions .sm-gateway-button {min-height:30px;padding:5px 8px}
+#syndamorph-gateway-admin .sm-gateway-dialog {border:1px solid #dbe1e8;border-radius:12px;padding:0;color:var(--sm-ink,#14243b);max-width:calc(100vw - 24px);max-height:90dvh;width:460px;box-shadow:0 12px 60px #0003}
+#syndamorph-gateway-admin .sm-gateway-dialog::backdrop {background:rgba(15,23,42,.45)}
+#syndamorph-gateway-admin .sm-gateway-dialog.is-drawer {position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;max-height:100dvh;width:min(520px,100vw);max-width:100vw;border-radius:12px 0 0 12px}
+#syndamorph-gateway-admin .sm-gateway-dialog-form {display:flex;flex-direction:column;max-height:inherit;min-height:0;margin:0}
+#syndamorph-gateway-admin .is-drawer .sm-gateway-dialog-form {height:100%}
+#syndamorph-gateway-admin .sm-gateway-dialog-header,
+#syndamorph-gateway-admin .sm-gateway-dialog-footer {display:flex;align-items:center;justify-content:space-between;padding:18px;gap:12px;flex:none}
+#syndamorph-gateway-admin .sm-gateway-dialog-header {border-bottom:1px solid #dbe1e8}
+#syndamorph-gateway-admin .sm-gateway-dialog-header h2 {margin:0}
+#syndamorph-gateway-admin .sm-gateway-dialog-footer {border-top:1px solid #dbe1e8;justify-content:flex-end}
+#syndamorph-gateway-admin .sm-gateway-dialog-body {padding:20px;display:flex;flex-direction:column;gap:18px;min-height:0;overflow-y:auto;flex:1}
+#syndamorph-gateway-admin .sm-gateway-dialog-body .sm-gateway-field {flex:none}
+#syndamorph-gateway-admin .sm-gateway-duration,
+#syndamorph-gateway-admin .sm-gateway-pattern-selector {display:flex;flex-direction:column;gap:10px}
+#syndamorph-gateway-admin .sm-gateway-duration input {width:100%;accent-color:var(--sm-accent)}
+#syndamorph-gateway-admin .sm-gateway-duration-value {color:var(--sm-accent)}
+#syndamorph-gateway-admin .sm-gateway-ticks {display:flex;justify-content:space-between;padding:0 7px;color:#64748b;font-size:12px}
+#syndamorph-gateway-admin .sm-gateway-pattern-list {max-height:220px;overflow-y:auto;border:1px solid #dbe1e8;border-radius:8px;padding:8px}
+#syndamorph-gateway-admin .sm-gateway-pattern,
+#syndamorph-gateway-admin .sm-gateway-pattern-all {display:flex;align-items:center;gap:10px;padding:8px}
+#syndamorph-gateway-admin .sm-gateway-thumbnail {width:56px;aspect-ratio:16/9;display:grid;place-items:center;background:#e2e8f0;border-radius:4px;color:#64748b;flex:none}
+#syndamorph-gateway-admin .sm-gateway-muted,
+#syndamorph-gateway-admin small {font-size:12px;color:#64748b}
+#syndamorph-gateway-admin .sm-gateway-form-error {color:#b42318;margin:0}
+#syndamorph-gateway-admin .sm-gateway-form-error:empty {display:none}
+#syndamorph-gateway-admin .sm-gateway-secret {display:block;overflow-wrap:anywhere;white-space:normal;background:#f1f5f9;padding:12px;user-select:all}
+#syndamorph-gateway-admin button:disabled {opacity:.55;cursor:not-allowed}
+@media(max-width:850px){
+ #syndamorph-gateway-admin .sm-gateway-workspace.is-native {grid-template-columns:1fr;height:auto}
+ #syndamorph-gateway-admin .sm-gateway-master {height:260px}
+ #syndamorph-gateway-admin .sm-gateway-detail {height:var(--sm-gateway-workspace-height,520px)}
+ #syndamorph-gateway-admin .sm-gateway-dialog.is-drawer {border-radius:0}
+}
