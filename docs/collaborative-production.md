@@ -8,7 +8,17 @@ The v0.12 native path carries an application-bound production specification thro
 
 From v0.12.5, Bossy approves design, Developer owns the persistent block plan, and the separate read-only QA role reviews the implementation. Content Tabs requires an artifact-bound functional receipt before editor verification can promote the job. [Interactive implementation and acceptance](production-team-upgrade.md#v0125-developer-and-independent-qa-checkpoint)
 
-## Contract
+## Agent decisions and evidence
+
+On feat/shared-backend-playground-integration, Boss owns design approval, dispute resolution, and the final native delivery decision. Designer, Developer, and Validator can challenge a handoff using its artifact SHA-256, version, evidence SHA-256, and cited evidence and requirement IDs. Validator supplies the implementation assessment. Boss sees the assessment and the ledger before committing a delivery decision to the reviewed native artifact.
+
+WordPress records assignments, submissions, approvals, changes requested, verification requests, challenges, resolutions, and escalations in History. It routes an upheld or revised decision back to the affected specialist, dispatches authorized read-only verification, and preserves the last reference or native candidate when a dispute requires human review. A repeat on unchanged evidence enters **Needs review**. Browser projections can shorten text for display. A copy dispute carries the complete recorded literal copy and the widths where it was observed.
+
+The requirement ledger retains the criterion, owner, dependencies, evidence, and observations across reference and native artifact versions. Boss-approved references reach Developer with open criteria and independent observations attached. Implementation-only criteria await native proofs. Source fidelity, compiler validity, evidence identity, functional checks, and WordPress editor validation govern completion of the exact native artifact. The configured job budget covers revalidation and delivery review along with the other provider calls.
+
+The shared backend continues to execute authenticated browser and inference capabilities for the optional migration integration. The plugin routes the team decisions and persists checkpoint history. See the [recovery runbook](v2-poc-runbook.md#native-production-disputes-and-recovery) for the incident regressions and status meanings.
+
+## Historical contract
 
 1. Boss defines criteria. Designer produces the scoped HTML/CSS visual reference, renders it in Playwright, and submits real desktop/mobile evidence to Boss. Boss explicitly approves or requests a targeted design correction (at most two review rounds). Developer cannot start before approval.
 2. Approved HTML reference is the *visual target*, **not** the Gutenberg deliverable. Its identity is passed via SHA-256 and compact approval/handoff metadata; full reference is supplied only where actually required for implementation.

@@ -9,7 +9,7 @@ require_once __DIR__ . '/production-collaboration.php';
 require_once __DIR__ . '/production-source.php';
 
 /** Safe, shared failure payload for live delivery and archive replay. */
-function syndamorph_team_failure_payload( WP_Error $error ): array {
+function syndamorph_team_failure_payload( WP_Error $error, ?int $jobId=null ): array {
     $details = $error->get_error_data();
     $details = is_array( $details ) ? $details : array();
     $payload=array_merge(
@@ -26,6 +26,25 @@ function syndamorph_team_failure_payload( WP_Error $error ): array {
         $payload['inspection']=syndamorph_inspection_diagnostic($error);
         $checkpoint=$details['referenceCheckpoint']??null;
         if(is_string($checkpoint)&&preg_match('/^[a-f0-9]{32}$/D',$checkpoint))$payload['referenceCheckpoint']=$checkpoint;
+    }
+    $code=$error->get_error_code();
+    $payload['failureKind']=match(true){
+        in_array($code,array('sm_team_budget','sm_tool_budget'),true)=>'budget',
+        in_array($code,array('sm_challenge_binding','sm_dispute_contract','sm_agent_decision_contract',
+            'sm_tool_input','sm_tool_denied','sm_tool_request_contract'),true)=>'message_integrity',
+        str_starts_with($code,'sm_inspect_')||$payload['stage']==='generation'=> 'infrastructure',
+        in_array($payload['stage'],array('compilation','output_safety'),true)=>'artifact_integrity',
+        default=>'execution',
+    };
+    if($jobId!==null){
+        $account=syndamorph_history_account($jobId);
+        $payload['completedCalls']=$account['completedCalls'];
+        $payload['attemptedCalls']=$account['attemptedCalls'];
+        $payload['usage']=$account['usage'];
+        $payload['estimatedCostUsd']=$account['estimatedCostUsd'];
+        $payload['meteringComplete']=$account['meteringComplete'];
+        $payload['costBounded']=$account['costBounded'];
+        $payload['unmeteredReserveUsd']=$account['unmeteredReserveUsd'];
     }
     return $payload;
 }
@@ -99,7 +118,8 @@ function syndamorph_team_real_run( string $brief, bool $stream = true, ?callable
         $cached=syndamorph_job_resume_take($agent,$role);
         if(is_wp_error($cached))return $cached;
         $replayed=is_array($cached);
-        if ( $on_event && !$replayed ) { $on_event( 'agent_start', array( 'role' => $agent, 'task' => $role ) ); }
+        if ( $on_event && !$replayed ) { $on_event( 'agent_start', array( 'role' => $agent, 'task' => $role,
+            'reservedCostUsd'=>$call_allowance ) ); }
         $response = $replayed ? array('text'=>$cached['text'],
             'usage'=>array_intersect_key((array)$cached['metric'],array_flip(array(
                 'inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens'))),
@@ -114,6 +134,20 @@ function syndamorph_team_real_run( string $brief, bool $stream = true, ?callable
         if ( is_wp_error( $response ) ) {
             $details = $response->get_error_data();
             $http_status = is_array( $details ) ? (int) ( $details['status'] ?? 502 ) : 502;
+            $reported = (array) ( $details['usage'] ?? array() );
+            $tokens = array_map( 'intval', array_replace( array_fill_keys( array_keys( $usage ), 0 ),
+                array_intersect_key( $reported, $usage ) ) );
+            if(!isset($reported['outputTokens']))$tokens['outputTokens']=(int)($details['outputTokens']??0);
+            $cost = syndamorph_collab_cost( $tokens, $input_rate, $output_rate );
+            $metering = isset( $reported['inputTokens'], $reported['outputTokens'] ) ? 'provider_reported' :
+                ( $reported ? 'partial' : 'unavailable' );
+            if ( $on_event ) {
+                $on_event( 'agent_failure', array( 'role' => $agent, 'task' => $role, 'metric' => $tokens + array(
+                    'role' => $agent, 'task' => $role, 'estimatedCostUsd' => round( $cost, 6 ),
+                    'reservedCostUsd' => $call_allowance, 'metering' => $metering,
+                    'unmeteredReserveUsd' => $metering === 'provider_reported' ? 0.0 : max( 0.0, $call_allowance - $cost ),
+                ) ) );
+            }
             return new WP_Error(
                 $response->get_error_code(),
                 $response->get_error_message(),
@@ -131,7 +165,10 @@ function syndamorph_team_real_run( string $brief, bool $stream = true, ?callable
             'elapsedMs' => (int) round( ( microtime( true ) - $role_started ) * 1000 ),
             'estimatedCostUsd' => round( ( $role_usage['inputTokens'] * $input_rate + $role_usage['outputTokens'] * $output_rate ) / 1000000, 6 ),
             'stopReason' => 'end_turn', 'outputCap' => $max_output,
+            'metering'=>$response['metering']??'unavailable','reservedCostUsd'=>$call_allowance,
         );
+        if($on_event&&!$replayed)
+            $on_event('agent_complete',array('role'=>$agent,'task'=>$role,'metric'=>end($metrics)));
         // A successful model response can still be rejected by the system.
         $post_generation = array( 'role' => $role, 'generationCompleted' => true,
             'completedCalls' => count( $events ) + 1, 'metric' => end( $metrics ) );
@@ -156,9 +193,6 @@ function syndamorph_team_real_run( string $brief, bool $stream = true, ?callable
             $on_event( 'job_title', array( 'title' => trim( $match[1], " *#\\t" ) ) );
         }
         $events[] = array( 'role' => $agent, 'task' => $role, 'status' => 'completed', 'model' => $response['model'] );
-        if ( $on_event && !$replayed ) {
-            $on_event( 'agent_complete', array( 'role' => $agent, 'task' => $role, 'metric' => end( $metrics ) ) );
-        }
     }
     // Deterministic checks independently of the model's self-evaluation.
     $html = $handoffs['developer'];
@@ -241,12 +275,13 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
                 if($status==='paused')
                     update_option('syndamorph_job_resume_signature_'.$id,syndamorph_job_resume_signature(),false);
                 $emit('job_complete',syndamorph_job_control_payload($id,$format,$status,$result->get_error_message()));
-            }else $emit( 'job_error', syndamorph_team_failure_payload( $result ) );
+            }else $emit( 'job_error', syndamorph_team_failure_payload( $result,$id ) );
         } else {
             $emit( 'job_complete', $result );
         }
     } catch ( Throwable $error ) {
-        $failure = array( 'code' => 'sm_team_internal', 'stage' => 'system', 'message' => 'Production or history recording failed. Inspect History before retrying.' );
+        $failure=syndamorph_team_failure_payload(new WP_Error('sm_team_internal',
+            'Production or history recording failed. Inspect History before retrying.',array('stage'=>'system')),$id);
         try { syndamorph_history_append( $id, 'job_error', $failure ); } catch ( Throwable $ignored ) {}
         syndamorph_team_sse_emit( 'job_error', $failure );
     } finally {
@@ -294,10 +329,11 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
                 $emit('resume_blocked',array('code'=>$code,'message'=>$result->get_error_message()));
                 $emit('job_complete',syndamorph_job_control_payload($id,$format,'paused',
                     'Resume is blocked by checkpoint divergence; no earlier paid call was retried.'));
-            }else $emit('job_error',syndamorph_team_failure_payload($result));
+            }else $emit('job_error',syndamorph_team_failure_payload($result,$id));
         }else $emit('job_complete',$result);
     }catch(Throwable $error){
-        $failure=array('code'=>'sm_team_internal','stage'=>'system','message'=>'Continuation failed. Inspect History before retrying.');
+        $failure=syndamorph_team_failure_payload(new WP_Error('sm_team_internal',
+            'Continuation failed. Inspect History before retrying.',array('stage'=>'system')),$id);
         try{syndamorph_history_append($id,'job_error',$failure);}catch(Throwable $ignored){}
         syndamorph_team_sse_emit('job_error',$failure);
     }finally{
@@ -408,7 +444,7 @@ add_action( 'rest_api_init', static function (): void {
                 $emit( 'ready', $record );
                 $GLOBALS['syndamorph_active_job_id']=$record['id'];
                 $result = syndamorph_team_real_run( trim( $brief ), true, $emit, $format );
-                if ( is_wp_error( $result ) ) { $emit( 'job_error', syndamorph_team_failure_payload( $result ) ); }
+                if ( is_wp_error( $result ) ) { $emit( 'job_error', syndamorph_team_failure_payload( $result,$record['id'] ) ); }
                 else { $emit( 'job_complete', $result ); }
             } finally {
                 unset($GLOBALS['syndamorph_active_job_id']);

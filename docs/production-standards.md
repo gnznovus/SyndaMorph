@@ -23,6 +23,16 @@ The deliverable remains an embeddable section with scoped CSS, not a standalone 
 
 These are prompt-level requirements, not proof that a criterion passed. The existing four structural checks remain independent and unchanged. For native Gutenberg jobs, three-width browser snapshots, axe-core accessibility checks, screenshot similarity and vision reviews are collected by the collaborative engine; only affected components receive revision-specific AI reviews. WordPress registered-block validation is an independent client-side gate before completion. HTML-only jobs retain the original four-agent sequential flow and static checks.
 
+## Native production agent responses
+
+Boss writes the work order and provides explicit design, dispute, and delivery decisions. Designer owns the visual reference and scoped reference surgery. Developer owns the compiled block plan and surgical implementation repairs. Validator gives independent, artifact-specific evidence and repair recommendations. WordPress records each handoff against the current artifact and evidence versions.
+
+A specialist may return a JSON challenge in place of an artifact or repair response. Set action to challenge, echo artifactSha256, artifactVersion and evidenceSha256 from challengeBinding, and provide evidenceIds, optional requirementIds, and a specific reason. Each citation must appear in the binding. In copy disputes, check literal copy and computed browser evidence. When the current evidence is inconclusive, request a scoped read-only inspection.
+
+Boss echoes the challengeId and chooses upheld, revised, verification_required, or escalated. An upheld decision resumes the original assignment. A revised design dispute includes a replacement design review, with issues and requirement checks for the affected reference. A verification request names an authorized tool and its exact target. The verification receipt has its own evidence version.
+
+On final native review, Boss echoes the candidate artifact and evidence checksums and supplies an explicit approved, changes_requested, or needs_review decision. Open mandatory checks remain visible in the ledger and the same candidate still requires a WordPress editor receipt.
+
 ## Native section width
 
 After Designer approval, the orchestrator uses the measured outer section box at every requested viewport to choose its WordPress placement. A box that reaches both viewport edges maps to Full width. Other sections are compared with the active WordPress content and wide layouts in Chromium, including theme gutters at narrow widths. Ambiguous or unmatched evidence keeps the default alignment. The approval record includes the measurements.

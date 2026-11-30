@@ -25,7 +25,7 @@ jobs:
         run: php tests/shared-backend-ui-test.php
       - name: Verify Protocol v2 shared renderer transport
         run: php tests/shared-renderer-transport-test.php
-      - name: Verify original engine unchanged by default
+      - name: Verify native production and offline collaboration regressions
         run: php tests/real-ai-poc-test.php
       - name: Stage WordPress plugin directory
         run: |

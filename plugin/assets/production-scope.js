@@ -110,7 +110,7 @@
             const checkpoint = row.recoveryStage;
             const states = {pattern_saved:'Pattern saved',needs_review:'Editor verification pending',uncompleted:'QA pending',completed:'Pattern save pending'};
             entry.append(node('strong', row.label), node('span', ' · ' + (row.id === activeRegion ? 'Running' :
-                row.designDecisionRequired ? 'Design decision pending' : states[row.status] || row.status)));
+                row.designDecisionRequired ? 'Design decision pending' : row.reviewPending ? 'Team review pending' : states[row.status] || row.status)));
             for (const attempt of row.attempts) entry.append(node('span', ' · ' + attempt.jobId));
             if (row.patternEditor) entry.append(node('span',' · '),link('Edit pattern',row.patternEditor));
             if (row.blockers.length || row.issue) {
@@ -157,7 +157,7 @@
                 select.addEventListener('change', () => { verify.disabled = !select.value || running; });
                 entry.append(label,select,verify);
             }
-            if (!row.patternId && ['needs_review','completed'].includes(row.status)) entry.append(button('Validate and save pattern', () => finishRegion(row.id)));
+            if (!row.patternId && !row.reviewPending && ['needs_review','completed'].includes(row.status)) entry.append(button('Validate and save pattern', () => finishRegion(row.id)));
             if (row.status === 'blocked' && row.imageReplayAvailable) {
                 if (row.imageEvidence) entry.append(button('Verify native image strip', async () => {
                     manifest = await request(url(), {action:'stage_image_strip',region:row.id});
@@ -328,7 +328,7 @@
         render();
         manifest = await request(url(), {action,region:id,confirmed:true});
         activeRegion = null;
-        if (manifest.regions[id].status === 'needs_review') {
+        if (manifest.regions[id].status === 'needs_review' && !manifest.regions[id].reviewPending) {
             try { await finishRegion(id); }
             catch (error) { message.textContent = manifest.regions[id].label + ': ' + error.message; }
         }

@@ -88,28 +88,7 @@ function syndamorph_scope_locked(callable $operation) {
 }
 
 function syndamorph_scope_account(int $id,bool $includeMetrics=false): array {
-    global $wpdb;
-    list(,$events)=syndamorph_history_tables();
-    $rows=$wpdb->get_results($wpdb->prepare("SELECT event_type,payload FROM $events WHERE job_id=%d AND event_type IN ('agent_complete','agent_failure') ORDER BY id",$id),ARRAY_A);
-    $total=0.0;$reserve=0.0;$metrics=array();
-    $completed=0;
-    $usage=array_fill_keys(array('inputTokens','outputTokens','cacheReadTokens','cacheWriteTokens'),0);
-    $bounded=$known=is_array($rows);
-    foreach($rows??array() as $row) {
-        if($row['event_type']==='agent_complete')$completed++;
-        $metric=json_decode($row['payload'],true)['metric']??array();
-        $total+=(float)($metric['estimatedCostUsd']??0);
-        if($includeMetrics)$metrics[]=$metric;
-        foreach($usage as $key=>$_)$usage[$key]+=(int)($metric[$key]??0);
-        $reported=($metric['metering']??'')==='provider_reported';
-        $known=$known&&$reported;
-        $estimate=$metric['estimatedCostUsd']??null;$allowance=$metric['reservedCostUsd']??null;
-        $bounded=$bounded&&is_numeric($estimate)&&$estimate>=0&&($reported||(is_numeric($allowance)&&$allowance>0));
-        if(!$reported&&is_numeric($allowance)&&is_numeric($estimate))
-            $reserve+=max(0,(float)($metric['unmeteredReserveUsd']??0),$allowance-$estimate);
-    }
-    return array('estimatedCostUsd'=>round($total,6),'meteringComplete'=>$known,'usage'=>$usage,'completedCalls'=>$completed,
-        'unmeteredReserveUsd'=>$reserve,'costBounded'=>$bounded)+($includeMetrics?array('metrics'=>$metrics):array());
+    return syndamorph_history_account($id,$includeMetrics);
 }
 
 function syndamorph_scope_recovery_stage(?array $failure): ?string {
@@ -386,13 +365,15 @@ function syndamorph_scope_status(array $manifest): array {
             $last=end($region['attempts']);
             $region['status']=$region['patternId']?'pattern_saved':$last['status'];
             unset($region['checkpointAvailable'],$region['designReviewRecovery'],$region['recoveryStage'],$region['designDecisionRequired'],
-                $region['issue'],$region['sourceScroll']);
+                $region['issue'],$region['sourceScroll'],$region['reviewPending']);
             if(in_array($last['status'],array('failed','uncompleted','needs_review'),true)) {
                 $failure=$last['status']==='failed'?syndamorph_history_latest($last['id'],'job_error'):null;
                 $final=syndamorph_history_latest($last['id'],'job_complete');
                 if($final){
                     $final=syndamorph_history_responsive_result($last['id'],$final);
                     if($last['status']==='uncompleted'&&($final['status']??null)==='needs_review')$region['status']='needs_review';
+                    $region['reviewPending']=!empty($final['quality']['reviewPending'])||
+                        !empty($final['requirementLedger']['unresolved']);
                 }
                 $functional=$final['quality']['functionalChecks']['status']??null;
                 $responsive=$final['quality']['continuousResponsive']['status']??null;
@@ -460,6 +441,7 @@ function syndamorph_scope_status(array $manifest): array {
                     $region['designDecisionRequired']=true;
                 if(isset($failure['sourceScroll']))$region['sourceScroll']=$failure['sourceScroll'];
                 $region['issue']=$failure['message']??$final['quality']['issues'][0]['detail']??
+                    (!empty($region['reviewPending'])?'Review the agent handoffs and open requirements in History.':null)??
                     (in_array($functional,array('pending','failed'),true)?'Functional QA '.$functional.'. See the artifact receipt in History.':null)??
                     (in_array($responsive,array('pending','failed'),true)?'Responsive QA '.$responsive.'. See the artifact receipt in History.':null);
                 if($region['recoveryStage']==='native_review')
@@ -528,13 +510,12 @@ function syndamorph_scope_run(array $manifest,string $key,bool $retry,?callable 
         if($stagedReview!==null)$emit('staged_implementation_review',$stagedReview);
         $result=($engine??'syndamorph_collab_run')($brief,true,$emit,true,$engineSource,$available,$availableWork,$stagedReview);
         if(is_wp_error($result)) {
-            $failure=syndamorph_team_failure_payload($result);
-            $failure['completedCalls']=syndamorph_scope_account($job['id'])['completedCalls'];
+            $failure=syndamorph_team_failure_payload($result,$job['id']);
             $emit('job_error',$failure);
         } else $emit('job_complete',$result);
     } catch(Throwable $error) {
-        $emit('job_error',array('code'=>'sm_scope_internal','message'=>'Production stopped before the section result could be archived.'));
-        $emit('agent_failure',array('metric'=>array('metering'=>'unavailable')));
+        $emit('job_error',syndamorph_team_failure_payload(new WP_Error('sm_scope_internal',
+            'Production stopped before the section result could be archived.',array('stage'=>'system')),$job['id']));
     } finally {
         unset($GLOBALS['syndamorph_active_job_id']);
         delete_transient('syndamorph_ai_real_job_lock');
@@ -1040,6 +1021,8 @@ function syndamorph_scope_resume_checkpoint(array $manifest,string $key,array $e
         if($stage==='developer'&&(syndamorph_history_latest($id,'job_error')['code']??null)==='sm_generation_token_limit')
             $resume['emptyDeveloperOutputRecovery']=true;
         if($savedApproval!==null)$resume['savedDesignApproval']=$savedApproval;
+        if(!$planningStage&&$cssCheckpoint===null)
+            $resume['requirementLedger']=syndamorph_history_latest($id,'requirement_ledger');
         if($priorModelIssues)$emit('native_evidence_review',array('artifactSha256'=>$nativePartialReceipt['artifactSha256'],
             'referenceSha256'=>$sha,'priorIssueIds'=>array_column($priorModelIssues,'id')));
         elseif($nativePartialReceipt!==null)$emit('native_partial_recovery',$nativePartialReceipt);
@@ -1050,14 +1033,13 @@ function syndamorph_scope_resume_checkpoint(array $manifest,string $key,array $e
         if($surgery!==null)$emit('design_surgery',array('round'=>$resume['round'])+$surgery);
         $result=($engine??'syndamorph_collab_run')($manifest['brief'],true,$emit,true,$evidence,$max,$work,$resume);
         if(is_wp_error($result)){
-            $failure=syndamorph_team_failure_payload($result);
-            $failure['completedCalls']=syndamorph_scope_account($id)['completedCalls'];
+            $failure=syndamorph_team_failure_payload($result,$id);
             $emit('job_error',$failure);
         }
         else $emit('job_complete',$result);
     }catch(Throwable $error){
-        $emit('job_error',array('code'=>'sm_scope_internal','message'=>'Checkpoint recovery stopped before it could be archived.'));
-        $emit('agent_failure',array('metric'=>array('metering'=>'unavailable')));
+        $emit('job_error',syndamorph_team_failure_payload(new WP_Error('sm_scope_internal',
+            'Checkpoint recovery stopped before it could be archived.',array('stage'=>'system')),$id));
     }finally{
         unset($GLOBALS['syndamorph_active_job_id']);
         delete_transient('syndamorph_ai_real_job_lock');

@@ -315,13 +315,7 @@ function syndamorph_design_requirements(array $specification,array $samples,arra
         $id=$requirement['id'];
         $result=array('id'=>$id,'dimension'=>$requirement['dimension'],'owner'=>'boss',
             'status'=>'uncertain','evidence'=>array());
-        if(in_array($requirement['check']['kind']??null,array('host-heading','host-contrast'),true)){
-            $result['owner']='browser';
-            $result['status']=$hostChecks[$id]['status']??'uncertain';
-            $result['evidence']=$hostChecks[$id]['views']??array();
-        }elseif(isset($requirement['check'])){
-            $result=array_replace($result,syndamorph_design_run_check($requirement['check'],$samples));
-        }elseif(isset($interactionChecks[$id])){
+        if(isset($interactionChecks[$id])){
             $result=array_replace($result,$interactionChecks[$id]);
         }elseif(isset($implementationProof[$id])||in_array($requirement['dimension'],array('functional','implementation'),true)){
             $result['owner']='implementation_qa';
@@ -329,6 +323,12 @@ function syndamorph_design_requirements(array $specification,array $samples,arra
             if(isset($implementationProof[$id]))$result['check']=$implementationProof[$id];
             $checks[]=$result;
             continue;
+        }elseif(in_array($requirement['check']['kind']??null,array('host-heading','host-contrast'),true)){
+            $result['owner']='browser';
+            $result['status']=$hostChecks[$id]['status']??'uncertain';
+            $result['evidence']=$hostChecks[$id]['views']??array();
+        }elseif(isset($requirement['check'])){
+            $result=array_replace($result,syndamorph_design_run_check($requirement['check'],$samples));
         }else{
             $claim=$reported[$id]??array();
             $state=$claim['status']??null;

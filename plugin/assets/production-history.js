@@ -159,6 +159,10 @@
         }
         if(final?.referenceHtml) section('HTML design reference',final.referenceHtml,'html');
         if(final?.sourceQuality) section('Source fidelity',JSON.stringify(final.sourceQuality,null,2),'json');
+        const messages=events.filter(e=>e.type==='agent_message').map(e=>e.data);
+        if(messages.length) section('Production team handoffs',JSON.stringify(messages,null,2),'json');
+        const ledger=final?.requirementLedger||[...events].reverse().find(e=>e.type==='requirement_ledger')?.data;
+        if(ledger?.requirements?.length) section('Requirement ledger',JSON.stringify(ledger,null,2),'json');
         if(final?.quality) section('QA findings and revision history',JSON.stringify(final.quality,null,2),'json').open=true;
         if (final?.quality?.evidence) {
             const gallery=node('details',undefined,'sm-team-ai-agent-output');

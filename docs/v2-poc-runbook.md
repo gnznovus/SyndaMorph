@@ -101,3 +101,25 @@ This is a **development-only** allowlist, not a complete production network
 sandbox. Before public URL input, enforce destination IP policies at network
 egress and block DNS rebinding, IPv6 private ranges and redirects. Never expose
 the capture service publicly.
+
+
+## Native production disputes and recovery
+
+1. Open the GEN entry in **History** and review **Production team handoffs** and **Requirement ledger**. Match the artifact version, artifact SHA-256, and evidence SHA-256 on the challenged decision. A requirement assigned to implementation QA can be unresolved when the reference is approved.
+2. Follow the challenge ID through Boss revalidation and any tool receipt. Check that an upheld or revised decision returns to the originating specialist. Review literal copy and computed browser evidence before approving a corrective patch.
+3. For **Needs review**, inspect the last valid design candidate or native baseline and the recorded escalation reason. An unchanged repeat retains that checkpoint. A verification interruption records the inspection diagnostic and returns control with the last valid artifact. Use the existing checkpoint recovery path when the required inspection evidence is available.
+4. For a failed job, inspect failureKind, attemptedCalls, completedCalls, usage, and estimatedCostUsd in **Recorded error**. Provider-reported tokens are inputs to the cost estimate. An interrupted or unmetered attempt is represented by a separate reserved amount and incomplete metering. Budget exhaustion, invalid citations, artifact integrity failures, and interrupted transport have distinct receipts.
+5. For completion, confirm the ledger and Boss delivery decision match the candidate checksum, then record the WordPress registered-block validation for that candidate. Earlier artifacts retain their own evidence and decisions.
+
+Run the offline production and shared-backend adapter regressions with PHP 8.3 and mbstring.
+
+```sh
+php tests/real-ai-poc-test.php
+php tests/production-design-evidence-test.php
+php tests/production-responsive-test.php
+php tests/shared-backend-bridge-test.php
+php tests/shared-backend-ui-test.php
+php tests/shared-renderer-transport-test.php
+```
+
+The deterministic GEN-000004 and GEN-000060 cases in real-ai-poc-test.php reconstruct the sequences described in the November 30 handoff. The original GEN JSON exports were on another device when the tests were written. Verify an exact archive replay separately against the exported artifacts and receipts when they are available.

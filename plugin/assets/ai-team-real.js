@@ -444,6 +444,13 @@
             const item=document.createElement('li');item.className='sm-team-step';
             item.textContent='Revision '+data.round+' · '+data.id+' · '+(data.accepted?'Accepted':data.status==='duplicate'?'Duplicate skipped':'Not accepted')+(Number.isFinite(data.before)&&Number.isFinite(data.after)?' · findings '+data.before+' → '+data.after:'')+(data.detail?' · '+data.detail:'');
             timeline.append(item);
+        } else if (type === 'agent_message' && ['challenge','dispute_resolution','escalation'].includes(data.type)) {
+            const entry=document.createElement('li');
+            entry.className='sm-team-step';
+            const labels={challenge:'Challenge',dispute_resolution:'Boss revalidation',escalation:'Review needed'};
+            const reason=data.payload?.reason || data.payload?.resolution?.reason;
+            entry.textContent=labels[data.type]+' ? '+data.sender+' ? '+data.receiver+(reason?' ? '+reason:'');
+            timeline.append(entry);followLatest();
         } else if (type === 'job_error') {
             showFailure(data);
             const error = new Error(data.message || 'Production stream failed.');
@@ -469,7 +476,8 @@
             }
             const qaPending=data.status==='uncompleted' && data.stageStatus?.browserQa==='pending' &&
                 !!data.quality?.inspection && data.quality?.bossApproved===false;
-            if (!qaPending && requiredTasks().some(role => !completedRoles.has(role))) throw new Error('Incomplete initial agent handoffs: ' + completed + ' / ' + requiredTasks().length + '.');
+            const humanReview=data.status==='needs_review' && data.quality?.reviewPending===true;
+            if (!humanReview && !qaPending && requiredTasks().some(role => !completedRoles.has(role))) throw new Error('Incomplete initial agent handoffs: ' + completed + ' / ' + requiredTasks().length + '.');
             text(job, data.status === 'uncompleted' ? 'Uncompleted' : data.status === 'needs_review' ? 'Review needed' : 'Generated');
             text(output, 'Review output');
             text(notice, 'Production finished. Review every agent output; nothing was published.');
@@ -480,7 +488,9 @@
             const responsiveBlocked=['pending','failed'].includes(stages?.responsive);
             const blockers=Array.isArray(stages?.blockerIds)?stages.blockerIds.slice(0,5).join(', '):'';
             const reason=data.quality?.terminationReason || 'quality review pending';
-            const detail=qaPending
+            const detail=humanReview
+                ? 'Production is waiting for a decision. Review the saved checkpoint and team handoffs in History.'
+                : qaPending
                 ? (stages.compilation==='passed' ? 'Native draft compiled. ' : 'Design checkpoint saved. ') +
                     'Required visual QA is pending. Review the inspection diagnostics in History.'
                 : qaBlocked
