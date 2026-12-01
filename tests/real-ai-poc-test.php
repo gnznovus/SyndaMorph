@@ -570,6 +570,23 @@ expect(str_contains($server, "\$emit( 'job_complete'") &&
     str_contains($models, '$on_delta( $delta[\'text\'] )'),
     'Server-side incremental event delivery missing');
 
+// GEN-042: editable template links are provisional, never a preproduction blocker by themselves.
+$gen42Policy=syndamorph_preplanning_placeholder_policy();
+expect(isset(syndamorph_production_standards()['criteria']['TPL-01'])&&
+    str_contains($gen42Policy,'configuration_required')&&
+    str_contains($gen42Policy,'do not escalate it')&&
+    str_contains($gen42Policy,'keyboard access')&&
+    str_contains($gen42Policy,'explicitly supplied target URL')&&
+    str_contains($gen42Policy,'No external URLs'),
+    'GEN-042 placeholder policy must allow provisional local CTAs without disabling real QA or external URL restrictions.');
+$gen42BriefPrompt=file_get_contents(dirname(__DIR__).'/plugin/includes/production-collaboration.php');
+expect(str_contains($gen42BriefPrompt,'do not create a hard acceptance condition that it resolves inside the artifact')&&
+    str_contains($gen42BriefPrompt,'Keep real user-requested navigation'),
+    'GEN-042 Boss classification must not convert a provisional local CTA into a hard link-resolution requirement.');
+$gen42Preplanning=file_get_contents(dirname(__DIR__).'/plugin/includes/production-preplanning.php');
+expect(str_contains($gen42Preplanning,"$"+"instruction=$"+"route['instruction'].' '.syndamorph_preplanning_placeholder_policy()"),
+    'GEN-042 specialists must receive the placeholder policy within their planning instructions.');
+echo "PASS: GEN-042 provisional CTA planning contract and hard-requirement guard.\\n";
 $standards = syndamorph_production_standards();
 expect($result['standardsVersion'] === $standards['version'], 'Standards version missing from result');
 foreach ($GLOBALS['generations'] as $generation) {
