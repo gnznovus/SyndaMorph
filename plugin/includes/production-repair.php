@@ -136,7 +136,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
             // direct children. Intermediate groups on the path to a finding
             // are valid wrap parents, even when they have just one child.
             foreach(array_reverse(syndamorph_surgery_context($node,121)) as $entry) {
-                if(!in_array($entry['type'],array('group','column'),true))continue;
+                if(!in_array($entry['type'],array('group','column','buttons'),true))continue;
                 $container=syndamorph_collab_find($plan['blocks'],$entry['id']);
                 $children=array_column($container['children']??array(),'id');
                 if($entry['id']!==$owner && !array_intersect($children,$nodes) &&
@@ -144,7 +144,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
                 $expanded=array_values(array_unique(array_merge($nodes,array($entry['id']),$children)));
                 if(count($expanded)>syndamorph_production_setting('repair_nodes'))continue;
                 $nodes=$expanded;
-                if(count($children)>=1 && count($children)<=12)$wrapParents[]=$entry['id'];
+                if(in_array($entry['type'],array('group','column'),true) && count($children)>=1 && count($children)<=12)$wrapParents[]=$entry['id'];
             }
         }
         $group=array_map('syndamorph_issue_key',$focus);
