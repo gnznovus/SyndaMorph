@@ -395,5 +395,15 @@ function syndamorph_repair_compact_context(array $context,int $limit): array {
         $context['measurementExtraction']='Scoped evidence excerpts compacted; issue focus, authorized nodes and independent validation retained. Request a precise diagnostic for missing evidence.';
         if(strlen(wp_json_encode($context))<=$limit)return $context;
     }
+    // Tool receipts can be larger than the repair cap. Compact projections,
+    // never the verified hashes, selected issue focus or requested evidence status.
+    if(is_array($context['toolEvidence']['evidence']['viewports']??null)){
+        foreach($context['toolEvidence']['evidence']['viewports'] as &$viewport){
+            if(isset($viewport['elements'])&&is_array($viewport['elements']))
+                $viewport['elements']=array_slice($viewport['elements'],0,4);
+        }
+        unset($viewport);
+        $context['measurementExtraction']='Inspection tool evidence trimmed to focused elements; original receipt retained.';
+    }
     return $context;
 }

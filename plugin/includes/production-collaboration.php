@@ -1926,7 +1926,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     array_flip(array('id','rule','pattern'))),$injectedLessons),
                 'imageScope'=>$repairScope['mode'],
                 'imageOrder'=>$imageOrder);
-            $instruction='Use the Boss instructions, prior attempts and measured geometry to select the smallest supported operation. For normal letter spacing use 0px or remove the override, not the literal normal. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to eight combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
+            $instruction='Use the Boss instructions, prior attempts and measured geometry to select the smallest supported operation. For normal letter spacing use 0px or remove the override, not the literal normal. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. If the current artifact already satisfies the assigned browser-measured issue, return {"action":"verify","diagnosis":"specific measured evidence","changes":[]} rather than inventing a patch. A verification request triggers a fresh independent browser measurement; it is not an approval. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to eight combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
             if($assignment['strategy']==='contract_correction')$instruction.=' Correct the specific contract failure in previousAttempts before trying new style values.';
             if($assignment['wrapParents'])$instruction.=' For structure, include wraps:[{"parent":"authorized parent","children":["consecutive direct child id"],"id":"new-group-id","style":{"contentWidth":"40rem"}}]. Preserve existing IDs and order. Include both wraps and changes for a hybrid operation. Core discards fluid blockGap; use supported child spacing if needed.';
             if($assignment['wrapParents']&&in_array('columns',array_column($editableNodes,'type'),true))
@@ -1993,6 +1993,63 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $responseError=syndamorph_surgery_check_response($patch,$assignment);
         $operation=is_array($patch)?syndamorph_surgery_operation_identity($patch,$assignment):null;
         if($operation)$attempt['operationTargets']=$operation['targets'];
+        // A verification-only proposal is not an edit. Only independent fresh
+        // browser evidence can close previously recorded measured issues.
+        if(is_array($patch)&&($patch['action']??null)==='verify'&&
+            ($patch['changes']??null)===array()&&empty($patch['wraps'])&&!isset($patch['squareGrid'])){
+            if($responseError){$reject($responseError->get_error_message(),'rejected','patch_contract');continue;}
+            $verifiable=array_values(array_filter($focus,static fn($issue)=>
+                ($issue['source']??null)==='browser'&&($issue['measurement']??false)===true));
+            if(!$verifiable||count($verifiable)!==count($focus)){
+                $reject('Verification-only closure requires every focused issue to be a browser-measured finding.','rejected','verification_contract');
+                $terminationReason='verification_unavailable';break;
+            }
+            $fresh=syndamorph_production_tool('developer','playwright.inspect',
+                array('html'=>$artifact['preview'],'viewports'=>$viewports));
+            if(is_wp_error($fresh)){
+                $reject('Independent fresh verification unavailable.','blocked','browser');
+                $terminationReason='verification_unavailable';break;
+            }
+            $freshComparison=syndamorph_production_tool('boss','playwright.compare',
+                array('reference'=>$inspectReference,'native'=>$fresh));
+            if(is_wp_error($freshComparison)){
+                $reject('Independent comparison unavailable.','blocked','browser');
+                $terminationReason='verification_unavailable';break;
+            }
+            $freshMetrics=syndamorph_visual_metrics($inspectReference,$fresh,$plan);
+            $freshIssues=syndamorph_issue_merge(array_merge(
+                syndamorph_collab_block_issues($artifact),
+                syndamorph_collab_evidence($inspectReference,$fresh),
+                syndamorph_collab_style_findings($inspectReference,$fresh,$plan,$freshStyles),
+                syndamorph_visual_geometry_issues($freshMetrics)));
+            $resolvedKeys=array_fill_keys(array_map('syndamorph_issue_key',$verifiable),true);
+            $stillOpen=array_values(array_filter($freshIssues,static fn($issue)=>
+                isset($resolvedKeys[syndamorph_issue_key($issue)])));
+            $priorKeys=array_fill_keys(array_map('syndamorph_issue_key',$issues),true);
+            $introduced=array_values(array_filter($freshIssues,static fn($issue)=>
+                !isset($priorKeys[syndamorph_issue_key($issue)])));
+            if($stillOpen||$introduced){
+                $reject('Fresh evidence does not establish issue resolution without new defects.','rejected',
+                    'verification_failed',array('stillOpen'=>$stillOpen,'introducedIssues'=>$introduced));
+                $terminationReason='verification_failed';break;
+            }
+            $remaining=array_values(array_filter($issues,static fn($issue)=>
+                !isset($resolvedKeys[syndamorph_issue_key($issue)])));
+            $best=$checkpoint(array_replace($best,array('issues'=>$remaining,
+                'score'=>syndamorph_issue_score($remaining),'evidence'=>$fresh,
+                'comparison'=>$freshComparison,'metrics'=>$freshMetrics,'styles'=>$freshStyles)),
+                $best['identity']['version']+1,$round);
+            $revisions[]=array_merge($attempt,array('status'=>'verified','accepted'=>true,
+                'operationMode'=>'verification','changes'=>array(),'touched'=>array(),
+                'scoreAfter'=>$best['score'],'validation'=>array('browser'=>'fresh','compiler'=>'unchanged',
+                    'evidenceSha256'=>$best['identity']['evidenceSha256']),
+                'usage'=>$meter(),'remainingIssues'=>array_slice(syndamorph_repair_prioritize($remaining),0,8)));
+            foreach($resolvedKeys as $issueKey=>$_)if(isset($registry[$issueKey]))
+                $registry[$issueKey]['status']='resolved';
+            if($on_event)$on_event('revision',end($revisions));
+            if(!$remaining){$terminationReason='quality_resolved';break;}
+            continue;
+        }
         if($responseError){
             $attempt['operationSignature']=SyndaMorph_Job_Memory::fingerprint(array(
                 'intent'=>$operation['signature']??null,'contract'=>$responseError->get_error_data()));
