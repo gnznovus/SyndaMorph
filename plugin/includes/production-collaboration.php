@@ -1319,10 +1319,11 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 // Meeting discussion never approves production. The original
                 // decision owner must explicitly reassess under the same gates.
                 $fresh=$call('boss','Reassess your prior design_review_required decision against the synchronized production specification, current browser checks and the full three-agent rebase discussion. A current matching receipt is not evidence that an earlier reference was stale. Distinguish a proven defect from an unsupported inference or a later implementation-only check. Return only a complete final design review JSON: {"decision":"approved|changes_requested|design_review_required","issues":[],"acceptedCapabilityDeviations":[],"requirementChecks":[{"id":"existing requirement ID","status":"verified|failed|uncertain|not_applicable","evidence":["bound evidence ID"],"reason":"brief"}],"summary":"brief"}. Preserve every requirement row, evidence owner and verification status. You cannot modify the work order or claim unmeasured verification. Do not repeat the prior rejection without identifying new supporting evidence.',
-                    array('authoritativeRebase'=>$rebaseContext['authoritativeRebase'],
+                    array_merge($reviewContext,array('authoritativeRebase'=>$rebaseContext['authoritativeRebase'],
                         'rebaseResolution'=>$rebase,'challengeBinding'=>$designBinding,
-                        'requirementLedger'=>$ledger),
-                    syndamorph_collab_output_cap($provider,$model),array(),'final_approval');
+                        'requirementLedger'=>$ledger)),
+                    syndamorph_collab_output_cap($provider,$model),
+                    array_merge($referenceImages,$comparisonSourceImages),'final_approval');
                 if(is_wp_error($fresh))return $fresh;
                 $freshDecision=json_decode(syndamorph_native_json_text($fresh),true);
                 if(!is_array($freshDecision)||!in_array($freshDecision['decision']??null,
