@@ -138,6 +138,8 @@ function syndamorph_team_render_tab(): void {
                                     </div>
                                     <p id="sm-ai-source-status" class="sm-hint" role="status" aria-live="polite"></p>
                                 </details>
+                                <label class="sm-field-label"><input type="checkbox" id="sm-team-preplanning"> Experimental collaborative planning (Native Gutenberg, standalone jobs)</label>
+                                <p class="sm-hint">Three additional budget-checked planning calls before design. Archived jobs retain their original workflow.</p>
                                 <div class="sm-team-actions">
                                     <button type="button" class="sm-primary" id="syndamorph-real-run">Start Production <span aria-hidden="true">→</span></button>
                                     <button type="button" class="sm-team-secondary" id="syndamorph-team-reset">Reset</button>
@@ -170,16 +172,11 @@ function syndamorph_team_render_tab(): void {
                                     <span id="syndamorph-team-handoffs">0 tasks completed</span>
                                     <span id="syndamorph-team-output-state">Not generated</span>
                                 </div>
-                                <div class="sm-production-actions" role="group" aria-label="Job execution controls">
-                                    <button type="button" class="sm-team-secondary" id="syndamorph-team-pause" disabled>Pause</button>
-                                    <button type="button" class="sm-team-secondary" id="syndamorph-team-resume" hidden disabled>Resume</button>
-                                    <button type="button" class="sm-team-secondary" id="syndamorph-team-stop" disabled>Stop</button>
-                                    <button type="button" class="sm-team-secondary sm-production-abort" id="syndamorph-team-abort" disabled>Abort</button>
-                                </div>
+                                
                             </div>
                             <div class="sm-card-header sm-team-feed-heading">
-                                <div><h2 class="sm-card-title" id="sm-team-timeline-title">Live Production Feed</h2>
-                                <p class="sm-card-caption">Real agent messages and handoffs stream as they are generated.</p></div>
+                                <div><h2 class="sm-card-title" id="sm-team-timeline-title">Technical Production Feed</h2>
+                                <p class="sm-card-caption">Raw agent output, code, JSON and execution diagnostics.</p></div>
                                 <span class="sm-status-pill" id="syndamorph-team-feed-state" data-state="idle">Idle</span>
                             </div>
                             <div class="sm-card-body">
@@ -188,14 +185,22 @@ function syndamorph_team_render_tab(): void {
                                 </ol>
                             </div>
                         </section>
-                        <section class="sm-card" aria-labelledby="sm-team-roster-title">
-                            <div class="sm-card-header"><h2 class="sm-card-title" id="sm-team-roster-title">Agent roster</h2><p class="sm-card-caption">Agent status follows real model generation and handoffs.</p></div>
-                            <div class="sm-card-body">
-                                <div class="sm-team-agent" data-agent="boss"><span class="sm-team-avatar">B</span><div><strong>PM / Boss Agent</strong><p>Classification, delegation and design approval</p></div><span class="sm-status-pill" data-state="idle">Standing by</span></div>
-                                <div class="sm-team-agent" data-agent="designer"><span class="sm-team-avatar">D</span><div><strong>Designer Agent</strong><p>Design architecture and visual fidelity</p></div><span class="sm-status-pill" data-state="idle">Standing by</span></div>
-                                <div class="sm-team-agent" data-agent="developer"><span class="sm-team-avatar">C</span><div><strong>Developer Agent</strong><p>Native Gutenberg blocks and targeted fixes</p></div><span class="sm-status-pill" data-state="idle">Standing by</span></div>
-                                <div class="sm-team-agent" data-agent="validator"><span class="sm-team-avatar">Q</span><div><strong>QA Agent</strong><p>Independent implementation review</p></div><span class="sm-status-pill" data-state="idle">Standing by</span></div>
-                                <div class="sm-team-note">Native Gutenberg includes isolated browser/vision QA and WordPress block validation; HTML-only production remains review-only. Nothing publishes automatically.</div>
+                        <section class="sm-card sm-production-group" aria-labelledby="sm-team-roster-title">
+                            <div class="sm-card-header sm-group-header"><div><h2 class="sm-card-title" id="sm-team-roster-title">Production Group</h2><p id="sm-group-job" class="sm-card-caption">No job selected</p></div>
+                                <button type="button" class="sm-team-secondary" id="sm-group-clear" disabled>Clear view</button></div>
+                            <div class="sm-group-roster" aria-label="Agent activity">
+                                <div class="sm-team-agent" data-agent="boss"><span class="sm-team-avatar">B</span><strong>Bossy</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
+<div class="sm-team-agent" data-agent="designer"><span class="sm-team-avatar">D</span><strong>Designer</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
+<div class="sm-team-agent" data-agent="developer"><span class="sm-team-avatar">C</span><strong>Developer</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
+<div class="sm-team-agent" data-agent="validator"><span class="sm-team-avatar">Q</span><strong>QA</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
+                            </div>
+                            <div class="sm-group-chat" id="sm-group-chat" role="log" aria-label="Production conversation" aria-live="polite" aria-relevant="additions text"><p class="sm-team-empty">Start a production job to open its conversation.</p></div>
+                            <div class="sm-group-footer"><div class="sm-production-actions" role="group" aria-label="Job execution controls">
+                                    <button type="button" class="sm-team-secondary" id="syndamorph-team-pause" disabled>Pause</button>
+                                    <button type="button" class="sm-team-secondary" id="syndamorph-team-resume" hidden disabled>Resume</button>
+                                    <button type="button" class="sm-team-secondary" id="syndamorph-team-stop" disabled>Stop</button>
+                                    <button type="button" class="sm-team-secondary sm-production-abort" id="syndamorph-team-abort" disabled>Abort</button>
+                                </div>
                                 <button type="button" class="sm-team-secondary sm-team-view-result" id="syndamorph-team-view-result" hidden>View Result</button>
                             </div>
                         </section>
@@ -328,7 +333,8 @@ add_action( 'admin_enqueue_scripts', static function ( string $hook ): void {
     wp_enqueue_script( 'wp-block-library' );
     wp_enqueue_script( 'syndamorph-ai-export', plugin_dir_url( __DIR__ ) . 'assets/production-ai-export.js', array( 'syndamorph-import', 'wp-blocks', 'wp-block-library', 'syndamorph-tabs-editor', 'syndamorph-header-editor', 'syndamorph-offer-editor', 'syndamorph-booking-editor', 'syndamorph-newsletter-editor' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-ai-export.js' ), true );
     wp_enqueue_script( 'syndamorph-production-scope', plugin_dir_url( __DIR__ ) . 'assets/production-scope.js', array( 'syndamorph-team', 'syndamorph-ai-export' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-scope.js' ), true );
-    wp_enqueue_script( 'syndamorph-real-team', plugin_dir_url( __DIR__ ) . 'assets/ai-team-real.js', array( 'syndamorph-team', 'syndamorph-rich-content', 'syndamorph-ai-export', 'syndamorph-production-scope' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/ai-team-real.js' ), true );
+    wp_enqueue_script( 'syndamorph-production-group', plugin_dir_url( __DIR__ ) . 'assets/production-group.js', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-group.js' ), true );
+    wp_enqueue_script( 'syndamorph-real-team', plugin_dir_url( __DIR__ ) . 'assets/ai-team-real.js', array( 'syndamorph-team', 'syndamorph-rich-content', 'syndamorph-ai-export', 'syndamorph-production-scope', 'syndamorph-production-group' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/ai-team-real.js' ), true );
     wp_add_inline_script( 'syndamorph-real-team', 'window.SyndaMorphRealTeam=' . wp_json_encode( array(
         'nonce' => wp_create_nonce( 'wp_rest' ),
         'url' => rest_url( 'syndamorph/v1/ai/team-stream' ),

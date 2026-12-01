@@ -3,10 +3,10 @@
 if (!defined('ABSPATH')) exit;
 function syndamorph_agent_scope(string $role,string $task): bool {
     return in_array($task,array(
-        'boss'=>array('boss','final_approval','scope_resolution','dispute_resolution','delivery_decision'),
+        'boss'=>array('boss','plan_agreement','final_approval','scope_resolution','dispute_resolution','delivery_decision'),
         'validator'=>array('validation','revision_validation'),
-        'designer'=>array('designer','design_correction'),
-        'developer'=>array('reference','developer','schema_repair','repair')
+        'designer'=>array('designer','plan_design','design_correction'),
+        'developer'=>array('reference','developer','plan_feasibility','schema_repair','repair')
     )[$role]??array(),true);
 }
 function syndamorph_repair_route(array $issues): string {

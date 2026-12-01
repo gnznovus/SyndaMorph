@@ -236,7 +236,14 @@ function syndamorph_team_sse_emit( string $event, array $data ): void {
     flush();
 }
 
-function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array $source = null ): void {
+/** Close PHP buffers and continue persisting even if the browser disconnects. */
+function syndamorph_team_stream_prepare(): void {
+    ignore_user_abort(true);
+    @ini_set('zlib.output_compression','0');
+    @ini_set('output_buffering','0');
+    while(ob_get_level()>0){if(!@ob_end_flush())break;}
+}
+function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array $source = null, bool $collaborativePlanning = false ): void {
     if ( ! headers_sent() ) {
         header( 'Content-Type: text/event-stream; charset=utf-8' );
         header( 'Cache-Control: no-cache, no-store, no-transform' );
@@ -244,12 +251,11 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
         header( 'X-Content-Type-Options: nosniff' );
     }
     // Do not retain results in PHP output buffers between agent chunks.
-    while ( ob_get_level() > 0 ) {
-        if ( ! @ob_end_flush() ) { break; }
-    }
+    syndamorph_team_stream_prepare();
     $settings = syndamorph_models_settings();
     $record = syndamorph_history_create( 'GEN', 'Untitled production', array(
         'brief' => $brief, 'outputType' => $format, 'workflow' => 'three-agent-v2', 'settings' => $settings,
+        'collaborativePlanning' => $collaborativePlanning,
         'standards' => syndamorph_production_standards(),
     ) + ($source===null?array():array('sourceEvidence'=>$source)) );
     if ( is_wp_error( $record ) ) {
@@ -259,6 +265,7 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
     }
     $id = $record['id'];
     $GLOBALS['syndamorph_active_job_id']=$id;
+    $GLOBALS['syndamorph_collaborative_planning']=$collaborativePlanning;
     // Persist each generated delta before delivery. An interrupted HTTP client
     // cannot erase already committed events. No retries of paid requests.
     $emit = static function ( string $type, array $data ) use ( $id ): void {
@@ -286,7 +293,7 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
         try { syndamorph_history_append( $id, 'job_error', $failure ); } catch ( Throwable $ignored ) {}
         syndamorph_team_sse_emit( 'job_error', $failure );
     } finally {
-        unset($GLOBALS['syndamorph_active_job_id']);
+        unset($GLOBALS['syndamorph_active_job_id'],$GLOBALS['syndamorph_collaborative_planning']);
         delete_transient( 'syndamorph_ai_real_job_lock' );
     }
     exit;
@@ -314,8 +321,9 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
         header('X-Accel-Buffering: no');
         header('X-Content-Type-Options: nosniff');
     }
-    while(ob_get_level()>0){if(!@ob_end_flush())break;}
+    syndamorph_team_stream_prepare();
     $GLOBALS['syndamorph_active_job_id']=$id;
+    $GLOBALS['syndamorph_collaborative_planning']=!empty($resume['collaborativePlanning']);
     $GLOBALS['syndamorph_resume_calls']=$calls;
     $GLOBALS['syndamorph_resume_index']=0;
     $emit=static function(string $type,array $data)use($id):void{
@@ -355,7 +363,7 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
         syndamorph_team_sse_emit('job_error',$failure);
     }finally{
         unset($GLOBALS['syndamorph_active_job_id'],$GLOBALS['syndamorph_resume_calls'],
-            $GLOBALS['syndamorph_resume_index'],$GLOBALS['syndamorph_resume_suppress'],$GLOBALS['syndamorph_resume_baseline']);
+            $GLOBALS['syndamorph_resume_index'],$GLOBALS['syndamorph_resume_suppress'],$GLOBALS['syndamorph_resume_baseline'],$GLOBALS['syndamorph_collaborative_planning']);
         delete_transient('syndamorph_ai_real_job_lock');
     }
     exit;
@@ -442,6 +450,7 @@ add_action( 'rest_api_init', static function (): void {
                 'The job was already claimed for continuation.',array('status'=>409));
             set_transient('syndamorph_ai_real_job_lock',1,20*MINUTE_IN_SECONDS);
             update_option('syndamorph_job_control_'.$id,'running',false);
+            if(!empty($context['collaborativePlanning']))$resume=array_replace($resume??array(),array('collaborativePlanning'=>true));
             syndamorph_team_sse_resume($id,$context['brief'],$context['outputType'],$calls,$source,$resume);
         },
     ));
@@ -462,7 +471,7 @@ add_action( 'rest_api_init', static function (): void {
             $source=syndamorph_production_source_load($request->get_param('sourceCapture'),$format);
             if(is_wp_error($source))return $source;
             set_transient( 'syndamorph_ai_real_job_lock', 1, 20 * MINUTE_IN_SECONDS );
-            syndamorph_team_sse_run( trim( $brief ), $format, $source );
+            syndamorph_team_sse_run( trim( $brief ), $format, $source, $format==='gutenberg'&&$request->get_param('collaborativePlanning')===true );
         },
     ) );
     register_rest_route( 'syndamorph/v1', '/ai/team-poc', array(

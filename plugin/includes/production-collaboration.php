@@ -11,6 +11,7 @@ require_once __DIR__.'/production-tools.php';
 require_once __DIR__.'/production-specification.php';
 require_once __DIR__.'/production-responsive.php';
 require_once __DIR__.'/production-dialogue.php';
+require_once __DIR__.'/production-preplanning.php';
 
 /**
  * Agent decisions are immutable facts. Execution gates belong to the
@@ -907,7 +908,14 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         } while(true);
     };
 
-    // Boss checks the reference against real browser evidence before implementation QA.
+    $productionPlan=array();
+    if(!empty($GLOBALS['syndamorph_collaborative_planning'])&&$archivedAssignment===null&&$nativeReview===null&&$scopeRegion===null){
+        $productionPlan=syndamorph_preplanning_run($brief,$bossBrief,$viewports,$call,$on_event,$sourceContext+$touchContext);
+        if(is_wp_error($productionPlan))return $productionPlan;
+        if($productionPlan['decision']!=='approved')return $reviewPending('preproduction_plan_needs_review',$assignmentBinding,$ledger,
+            array('stage'=>'preproduction_planning','reason'=>$productionPlan['summary']));
+    }
+        // Boss checks the reference against real browser evidence before implementation QA.
     $cssCheckpoint=$resume['designCssCheckpoint']??null;
     if($cssCheckpoint!==null){
         if($archivedAssignment===null||$scopeRegion===null||$nativeReview!==null)
@@ -923,7 +931,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'referenceSha256'=>hash('sha256',trim($reference))));
     }else{
         $reference=$resume['referenceHtml']??$collaborate('designer','Build ONE self-contained semantic HTML section with scoped CSS as the visual benchmark. Use the 1440px view for design identity and adapt continuously through 375px. Account for required checkpoints, neighboring breakpoint widths, and intermediate sizes. Use fluid containers and type while preserving content, hierarchy and required states. Implement only native-compatible design features. Include the requested complete sections with finished content, no external assets, scripts, JS or markdown. Respect the native layout contract. Return only the HTML artifact.'.$sourceNote.$tabsDesignNote.$scrollDesignNote.$disclosureDesignNote,
-            array('brief'=>$brief,'requirements'=>$bossBrief)+$sourceContext+$touchContext,
+            array('brief'=>$brief,'requirements'=>$bossBrief,'productionPlan'=>$productionPlan)+$sourceContext+$touchContext,
             syndamorph_collab_output_cap($provider,$model),$sourceImages,'designer',$assignmentBinding,$assignment,
             array('production-brief'=>$brief,'work-order'=>$bossBrief),array());
     }
@@ -1416,7 +1424,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         ($emptyDeveloperOutputRecovery?' Start directly with the JSON deliverable. Work from the approved reference and use only the native fields needed to reproduce its visible structure and behavior within the output limit.':'').
         ($scrollDesignNote!==''?' For a native horizontal-scroll interaction, use the exact interaction ID as the Group ID, scrollStrip:true and style.visibility mobile or compact, matching the approved reference. Keep two to six native Group cards with the approved order and copy.':'') ,
         array('brief'=>$brief,'design'=>array_replace($designMemo,array('requirementLedger'=>$agentLedger)),
-            'reference'=>$reference,'capabilityNotes'=>$capabilityNotes,
+            'reference'=>$reference,'capabilityNotes'=>$capabilityNotes,'productionPlan'=>$productionPlan,
             'imageOrder'=>array_intersect_key($viewports,array_flip($visionViewports)),
             'learnedRules'=>$useLearning?syndamorph_learning_retrieve('developer'):array(),
             'sourceImageOrder'=>$source===null?array():array(1440,375),

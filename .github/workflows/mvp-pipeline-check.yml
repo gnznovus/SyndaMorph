@@ -1,7 +1,7 @@
 name: MVP autonomous pipeline checks
 on:
   push:
-    branches: [feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, feat/shared-backend-playground-integration, integration/v0.12.74]
+    branches: [feat/mvp-autonomous-pipeline, feat/secure-gateway-leasing-v1, feat/shared-backend-playground-integration, integration/v0.12.74, feat/production-group-collaboration]
     paths:
       - 'backend/**'
       - 'compose.yaml'
@@ -28,6 +28,9 @@ on:
       - 'plugin/includes/ai-team-real.php'
       - 'plugin/includes/production-collaboration.php'
       - 'plugin/includes/production-dialogue.php'
+      - 'plugin/includes/production-preplanning.php'
+      - 'plugin/assets/production-group.js'
+      - 'tests/production-preplanning-test.php'
       - 'plugin/includes/production-specification.php'
       - 'plugin/includes/production-reference.php'
       - 'plugin/includes/production-touch.php'
@@ -87,6 +90,9 @@ on:
       - 'plugin/includes/production-repair.php'
       - 'plugin/includes/production-collaboration.php'
       - 'plugin/includes/production-dialogue.php'
+      - 'plugin/includes/production-preplanning.php'
+      - 'plugin/assets/production-group.js'
+      - 'tests/production-preplanning-test.php'
       - 'plugin/includes/production-specification.php'
       - 'plugin/includes/production-reference.php'
       - 'plugin/includes/production-touch.php'
@@ -184,6 +190,9 @@ jobs:
           php -l plugin/includes/production-block-plan.php
           php -l plugin/includes/production-collaboration.php
           php -l plugin/includes/production-dialogue.php
+          php -l plugin/includes/production-preplanning.php
+          node --check plugin/assets/production-group.js
+          php tests/production-preplanning-test.php
           php -l plugin/includes/production-specification.php
           php -l plugin/includes/production-reference.php
           php -l plugin/includes/production-touch.php

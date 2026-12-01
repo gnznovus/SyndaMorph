@@ -1139,3 +1139,28 @@
 #syndamorph-ai-integration .sm-provider-budget-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;}
 #syndamorph-ai-integration .sm-provider-budget-panel > .sm-hint {margin:0;}
 @media(max-width:600px){#syndamorph-ai-integration .sm-provider-budget-metrics {grid-template-columns:1fr;}}
+
+/* Production Group: independent technical and conversational projections. */
+#syndamorph-production-team .sm-team-production-grid {align-items:stretch}
+#syndamorph-production-team .sm-team-production-grid > .sm-card {min-width:0;min-height:0}
+#syndamorph-production-team .sm-production-group {display:flex;flex-direction:column;max-height:calc(100vh - 150px);min-height:440px;overflow:hidden}
+#syndamorph-production-team .sm-group-header {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+#syndamorph-production-team .sm-group-roster {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 8px;gap:4px;border-bottom:1px solid var(--sm-border);flex:none}
+#syndamorph-production-team .sm-group-roster .sm-team-agent {display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 0;border:0;min-width:0;text-align:center}
+#syndamorph-production-team .sm-group-roster .sm-status-pill {white-space:normal;text-align:center;font-size:10px;padding:3px;max-width:100%;line-height:1.3}
+#syndamorph-production-team .sm-group-chat {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px;background:#f7f9fc;display:flex;flex-direction:column;gap:14px}
+#syndamorph-production-team .sm-group-message {display:flex;align-items:flex-start;gap:8px;flex:none}
+#syndamorph-production-team .sm-group-avatar {display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:7px;background:#e2e8f0;color:#475569;font-weight:700}
+#syndamorph-production-team [data-role=boss] .sm-group-avatar {background:#fce8e6;color:#b91c1c}
+#syndamorph-production-team [data-role=designer] .sm-group-avatar {background:#ede9fe;color:#7c3aed}
+#syndamorph-production-team [data-role=developer] .sm-group-avatar {background:#dbeafe;color:#2563eb}
+#syndamorph-production-team .sm-group-message-content {flex:1;min-width:0}
+#syndamorph-production-team .sm-group-message-content strong {font-size:11px;color:var(--sm-muted)}
+#syndamorph-production-team .sm-group-bubble {padding:10px;margin:4px 0 0;background:white;border:1px solid var(--sm-border);border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55}
+#syndamorph-production-team .sm-group-footer {border-top:1px solid var(--sm-border);padding:10px;flex:none}
+#syndamorph-production-team .sm-group-footer .sm-production-actions {display:flex;flex-wrap:wrap;margin:0;gap:6px}
+#syndamorph-production-team .sm-group-footer .sm-production-actions button {flex:1;min-width:0}
+#syndamorph-production-team .sm-team-production-grid > .sm-card:first-child {max-height:calc(100vh - 150px);min-height:440px;display:flex;flex-direction:column;overflow:hidden}
+#syndamorph-production-team .sm-team-production-grid > .sm-card:first-child > .sm-card-body {flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+#syndamorph-production-team .sm-team-production-grid .sm-team-timeline {overflow-y:auto;min-height:0;flex:1;align-content:start}
+@media(max-width:900px){#syndamorph-production-team .sm-production-group,#syndamorph-production-team .sm-team-production-grid > .sm-card:first-child {height:65vh;min-height:360px;max-height:none}}

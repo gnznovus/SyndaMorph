@@ -70,7 +70,7 @@
     let exportControl = null;
     let exportReceipts = [];
     const clearReports = () => { if (exportControl) exportControl.destroy(); exportControl = null; reportRenderers.splice(0).forEach(renderer => renderer.destroy()); results.replaceChildren(); };
-    const clearMessages = () => { messageRenderers.splice(0).forEach(renderer => renderer.destroy()); messages.clear(); followFeed=true; };
+    const clearMessages = () => { window.SyndaMorphProductionGroup?.reset(); messageRenderers.splice(0).forEach(renderer => renderer.destroy()); messages.clear(); followFeed=true; };
     const text = (node, value) => { if (node) node.textContent = value; };
     const tab = name => {
         const button = root.querySelector('.sm-team-tabs [data-panel="' + name + '"]');
@@ -340,7 +340,9 @@
         timeline.scrollTop = timeline.scrollHeight;
     }
     const attemptCosts = new Map();
+    root.addEventListener('syndamorph-stream-diagnostic',e=>{const node=document.createElement('li');node.className='sm-team-step';node.textContent='Stream diagnostics: '+JSON.stringify(e.detail);timeline.append(node);});
     function onEvent(type, data) {
+        if(type!=='agent_reconciled')window.SyndaMorphProductionGroup?.event(type,data);
         if(type==='agent_reconciled'){
             onEvent('agent_start', data);
             onEvent('agent_delta', {...data,text:data.text});
@@ -383,6 +385,8 @@
             setFeed('Resumed · replaying completed operations','running');
         } else if (type === 'agent_start' && roles.includes(data.role)) {
             setAgent(data.role, 'running');
+            const activityPill=root.querySelector('[data-agent="'+data.role+'"] .sm-status-pill');
+            if(activityPill)activityPill.textContent=window.SyndaMorphProductionGroup?.taskLabel(data.task||data.role)||'Generating';
             text(activeAgent,(labels[data.role]||data.role)+' · '+(taskLabels[data.task]||data.task||'generation'));
             text(operation,taskLabels[data.task]||data.task||'Generating');
             addMessage(data.role,data.task || data.role);
@@ -537,10 +541,13 @@
         const decoder = new TextDecoder();
         let buffer = '';
         let finished = false;
+        const startTime=performance.now();let chunks=0,firstChunk=null,lastChunk=null,firstDelta=null,deltaCount=0;
         while (true) {
             const next = await reader.read();
             if (next.done) break;
-            buffer += decoder.decode(next.value, {stream:true}).replace(/\r\n/g, '\n');
+            const received=performance.now();chunks++;if(firstChunk===null)firstChunk=received-startTime;lastChunk=received-startTime;
+            buffer += decoder.decode(next.value, {stream:true});
+            buffer=buffer.replace(/\r\n/g,'\n');
             if (buffer.length > 2000000) throw new Error('Stream frame exceeded the client limit.');
             let boundary;
             while ((boundary = buffer.indexOf('\n\n')) !== -1) {
@@ -556,10 +563,12 @@
                 let payload;
                 try { payload = JSON.parse(parts.join('\n')); }
                 catch (_) { throw new Error('Malformed production event.'); }
+                if(event==='agent_delta'){deltaCount++;if(firstDelta===null)firstDelta=performance.now()-startTime;}
                 onEvent(event, payload);
                 if (event === 'job_complete') finished = true;
             }
         }
+        root.dispatchEvent(new CustomEvent('syndamorph-stream-diagnostic',{detail:{chunks,firstChunkMs:firstChunk,lastChunkMs:lastChunk,firstDeltaMs:firstDelta,deltaCount,elapsedMs:performance.now()-startTime,finished}}));
         if (!finished) throw new Error('Stream disconnected before completion; some provider calls may have been billed.');
     }
     root.addEventListener('syndamorph-native-verified', event => {
@@ -623,6 +632,7 @@
                 activeFormat = record.context?.outputType || 'html';
                 syncRoster();
                 currentIdentity = record;
+                window.SyndaMorphProductionGroup?.reset(record);
                 exportReceipts = (record.events || []).filter(e => e.type === 'export_receipt').map(e => e.data);
                 roles.forEach(role => setAgent(role, 'idle'));
                 text(current, record.jobId + ' : ' + record.title);
@@ -636,6 +646,7 @@
                 for (let i=0; i<events.length; i++) {
                     const event = events[i];
                     if (event.type === 'job_error') {
+                        window.SyndaMorphProductionGroup?.event('job_error',event.data||{});
                         showFailure(event.data || {});
                         continue;
                     }
@@ -748,6 +759,8 @@
                 if (reset) reset.disabled = false;
             }
         }
+        const collaborativePlanning=activeFormat==='gutenberg'&&$('sm-team-preplanning')?.checked===true;
+        if(collaborativePlanning&&!window.confirm('Enable three additional budget-checked planning calls before design? A disagreement stops production for review.'))return;
         if (!window.confirm(activeFormat === 'gutenberg' ? 'Start three agents with five initial paid tasks and optional budget-limited revisions? Nothing will be published.' : 'Start three agents with four paid tasks? Nothing will be published.')) return;
         running = true;
         paused = false;
@@ -777,7 +790,7 @@
             const response = await fetch(cfg.url, {
                 method:'POST', credentials:'same-origin',
                 headers:{'Content-Type':'application/json', 'X-WP-Nonce':cfg.nonce, 'Accept':'text/event-stream'},
-                body:JSON.stringify({brief:prompt,outputType:activeFormat,sourceCapture}),
+                body:JSON.stringify({brief:prompt,outputType:activeFormat,sourceCapture,collaborativePlanning}),
             });
             await readEvents(response);
         } catch(error) {
