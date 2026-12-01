@@ -1696,6 +1696,20 @@ expect(!is_wp_error($batched) && !is_wp_error($batched['error']) &&
     $batched['plan']['blocks'][0]['children'][2]['children'][0]['style']['padding']==='0.75rem' &&
     $batched['plan']['blocks'][0]['children'][0]===$componentPlan['blocks'][0]['children'][0],
     'GEN-045 component batch must compile atomically and leave unrelated siblings unchanged.');
+// A rejected measured font correction exposes height only in its candidate
+// verdict. The next assignment must promote to component scope without
+// accepting the rejected artifact or manufacturing a new issue.
+$regressionMemory=new SyndaMorph_Job_Memory('gen045-regression');
+$regressionMemory->record($ctaId,array('round'=>1,'status'=>'rejected','accepted'=>false,
+    'outcome'=>'visual_regression','geometryDeltas'=>array('cta-height'=>array('before'=>48,'after'=>52.8)),
+    'changes'=>array(array('target'=>$ctaId,'path'=>'style.fontSize','value'=>'clamp(1rem,1rem,1rem)')),
+    'touched'=>array($ctaId)));
+$afterRegression=syndamorph_repair_assignment($componentPlan,array($dependentFindings[0]),$regressionMemory);
+expect($afterRegression['id']===$buttonsId && $afterRegression['granularity']==='component' &&
+    count($afterRegression['focus'])===1 &&
+    in_array($ctaId,$afterRegression['nodes'],true) &&
+    !in_array($headingId,$afterRegression['nodes'],true),
+    'GEN-045 measured rejected geometry must promote the next repair without adding criteria.');
 $escapeBatch=$componentBatch;
 $escapeBatch['changes'][]=array('target'=>$headingId,'path'=>'style.fontSize','value'=>'3rem');
 expect(is_wp_error(syndamorph_surgery_operation($componentPlan,$escapeBatch,$componentAssignment)),
