@@ -1231,6 +1231,19 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 array('toolRequest'=>$request),$on_event);
             $toolResult=syndamorph_production_tool_request('boss',$request,
                 array('reference'=>$reference,'viewports'=>$viewports),$on_event);
+            if(is_wp_error($toolResult)&&$toolResult->get_error_code()==='sm_tool_input'){
+                // An unsupported diagnostic field is a correctable model request,
+                // not a broken reference or a fatal production error.
+                $pendingToolEvidence=array(
+                    'requestError'=>$toolResult->get_error_message(),
+                    'rejectedRequest'=>$request,
+                    'allowedQueryFields'=>syndamorph_inspection_surgery_allowed_fields(),
+                    'instruction'=>'Correct the tool request using only supported fields, or decide from existing evidence. Unsupported style fields cannot be measured by this inspector.'
+                );
+                if($on_event)$on_event('planning_correction',array(
+                    'message'=>'Unsupported inspection query; Boss must select supported fields or decide from existing evidence.'));
+                continue;
+            }
             if(is_wp_error($toolResult))return $toolResult;
             $evidenceDigest=hash('sha256',$referenceHash.wp_json_encode($toolResult['evidence']['viewports']??array()));
             if(isset($reviewEvidenceSeen[$evidenceDigest]))
