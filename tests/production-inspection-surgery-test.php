@@ -10,6 +10,16 @@ $request=syndamorph_inspection_surgery_query(array('mode'=>'targeted','query'=>$
 check($request['widths']===array(375),'Targeted width');
 check(is_wp_error(syndamorph_inspection_surgery_query(array('mode'=>'targeted','query'=>array('selector'=>'section > h2')),array(375))),'Reject arbitrary selector');
 check(is_wp_error(syndamorph_inspection_surgery_query(array('mode'=>'targeted','query'=>array('selector'=>'section','attributes'=>array('onclick'))),array(375))),'Reject arbitrary attributes');
+$styles=syndamorph_inspection_surgery_allowed_fields()['styles'];
+check(!in_array('outlineStyle',$styles,true)&&!in_array('boxShadow',$styles,true),
+    'GEN-044 unavailable focus fields must not be advertised as measurable.');
+check(is_wp_error(syndamorph_inspection_surgery_query(array('mode'=>'fresh','query'=>array(
+    'selector'=>'a.hero-cta','width'=>375,'styles'=>array('outlineStyle','outlineWidth','outlineColor','boxShadow'))),array(375))),
+    'GEN-044 unsupported inspection styles must be rejected before invocation.');
+check(syndamorph_inspection_surgery_query(array('mode'=>'fresh','query'=>array(
+    'selector'=>'a.hero-cta','width'=>375,'styles'=>array('color','backgroundColor'))),array(375))['widths']===array(375),
+    'GEN-044 valid targeted diagnostics must remain supported.');
+
 $element=array('tag'=>'SECTION','classes'=>array('hero-s'),'visible'=>true,'accessibility'=>array('attributes'=>array('aria-labelledby'=>'hero-s-title','aria-label'=>null),'labelledBy'=>array(array('id'=>'hero-s-title','found'=>true,'text'=>'Welcome')),'referencedLabelText'=>'Welcome','labelledByTruncated'=>false));
 check(syndamorph_inspection_surgery_matches($element,$query['selector']),'Compound selector');
 $fields=syndamorph_inspection_surgery_fields($element,$query);
