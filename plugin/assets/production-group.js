@@ -99,6 +99,7 @@ if(type==='agent_failure'){if(n?.row)n.row.update(partialSummary(n.text)||n.text
 if(!n)return;const result=report(task,role,n.text);
 if(result&&!task.startsWith('plan_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.update(result,true);}else append(role,'Report',clean(result));}
 return;}
+if(type==='planning_correction'){append('orchestrator','Message correction',clean(d.message)||'The agent will correct its message before routing.');return;}
 if(type==='planning_proposal'||type==='planning_agreement'){
 const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=(d.action==='approve'?'Approved':d.action==='escalate'?'Escalated':'Planning message')+(d.action==='send'?' → '+(labels[d.recipient]||d.recipient):'');
 const body=[d.decision,d.summary].filter(Boolean).join('\n\n');if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.update(body,true);}else append(actor,heading,body);return;}

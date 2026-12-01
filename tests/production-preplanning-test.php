@@ -1,6 +1,6 @@
 <?php
 define('ABSPATH',__DIR__);
-class WP_Error {public function __construct(public string $code,public string $message,public array $data=array()){}}
+class WP_Error {public function __construct(public string $code,public string $message,public array $data=array()){} public function get_error_message(){return $this->message;}}
 function is_wp_error($v){return $v instanceof WP_Error;}
 function syndamorph_native_json_text($v){return $v;}
 require __DIR__.'/../plugin/includes/production-preplanning.php';
@@ -10,7 +10,7 @@ function simulate(array $script,int &$count){
     return syndamorph_preplanning_run('Premium hotel hero',array(),array(1440,768,375),
         static function($role,$instruction,$context,$cap,$images,$stage)use($script,&$count){
             check($cap===16384&&$images===array(),'Bounded execution');
-            $step=$script[$count++]??null;check($step!==null&&$step[0]===$role,'Agent-selected route');
+            $step=$script[$count++]??null;if($step===null)return new WP_Error('test_exhausted','No scripted correction available');check($step[0]===$role,'Agent-selected route');
             check(count($context['discussion'])===$count-1,'Shared conversation');
             return json_encode(array('action'=>$step[1],'recipient'=>$step[2],'decision'=>$step[3],'summary'=>$step[4],'constraints'=>array('Native blocks')));
         },static function($type,$data)use(&$events){$events[]=$type;});
@@ -56,3 +56,24 @@ $result=simulate(array(array('designer','send','boss','approved','Not an authori
 check($result['action']==='escalate','Descriptive intent cannot authorize production');
 $result=simulate(array(array('designer','send','boss','','Missing intent')),$count);
 check(is_wp_error($result),'Empty intent rejected');
+
+// GEN-000036: complete valid planning message with a summary beyond the old byte cap.
+$route=array('task'=>'plan_design','actions'=>array('send'));
+$long=array('action'=>'send','recipient'=>'developer','decision'=>str_repeat('Design rationale. ',100),'summary'=>str_repeat('Preserve the design and verify native compatibility. ',40),'constraints'=>array_fill(0,12,str_repeat('Native constraint. ',30)));
+check(syndamorph_preplanning_message(json_encode($long),$route,'designer')===$long,'Long conversational fields are preserved without truncation');
+$attempts=0;$corrections=0;
+$result=syndamorph_preplanning_run('Hotel hero',array(),array(375),static function($role,$instruction,$context,$cap,$images,$stage)use(&$attempts,$long){
+    $attempts++;
+    if($attempts===1)return '{invalid';
+    if($attempts===2){check($role==='designer'&&isset($context['messageCorrection']['diagnostic'])&&count($context['discussion'])===0,'Correction stays with original role and is not routed');return json_encode($long);}
+    if($attempts===3)return json_encode(array('action'=>'send','recipient'=>'boss','decision'=>'Feasible','summary'=>'Ready','constraints'=>array()));
+    return json_encode(array('action'=>'approve','recipient'=>null,'decision'=>'Agreed','summary'=>'Proceed','constraints'=>array()));
+},static function($type,$data)use(&$corrections){if($type==='planning_correction')$corrections++;});
+check($attempts===4&&$corrections===1&&$result['action']==='approve'&&count($result['discussion'])===3,'Malformed message corrected before routing');
+$attempts=0;
+$result=syndamorph_preplanning_run('Hotel hero',array(),array(375),static function()use(&$attempts){$attempts++;return '{"action":"approve","recipient":null,"decision":"Approved","summary":"Proceed","constraints":[]}';},null);
+check(is_wp_error($result)&&$attempts===1+syndamorph_production_setting('schema_retries'),'Unauthorized actions never execute; retry limit enforced');
+$attempts=0;$budgetError=new WP_Error('sm_team_budget','No safe budget');
+$result=syndamorph_preplanning_run('Hotel hero',array(),array(375),static function()use(&$attempts,$budgetError){return ++$attempts===1?'invalid':$budgetError;},null);
+check($result===$budgetError&&$attempts===2,'Budget guard stops correction immediately');
+echo "PASS: GEN-000036 size regression and bounded message correction.\n";
