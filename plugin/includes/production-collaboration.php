@@ -859,6 +859,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
 
     $reference=null;$handoffs=array($assignment);
     $challenges=array();$pendingDesignDecision=null;$lastResolution=null;$ledger=array();
+    $rebaseSeen=array();
     $designVersions=array();
     $requirementIds=array_column($specification['requirements'],'id');
     $previousLedger=$resume['requirementLedger']??null;
@@ -1282,8 +1283,63 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $ledger=syndamorph_dialogue_ledger($specification,$requirementResults,$designBinding,$ledger);
         if($on_event)$on_event('requirement_ledger',$ledger);
         if($decision==='design_review_required') {
-            syndamorph_authority_gate($record,'pending_validation','Boss requested human design review.',$on_event);
-            return $reviewPending('design_review_required',$designBinding,$ledger,$record);
+            // A human-review request is a disputed decision, not proof of an
+            // irrecoverable blocker. Rebase all three agents onto the exact
+            // authoritative work order and measured reference once per receipt.
+            $rebaseKey=hash('sha256',$referenceHash.$specificationReceipt['specificationSha256'].
+                $designBinding['evidenceSha256']);
+            if(!isset($rebaseSeen[$rebaseKey])&&$savedDesignApproval===null){
+                $rebaseSeen[$rebaseKey]=true;
+                $rebaseContext=array('authoritativeRebase'=>array(
+                    'referenceSha256'=>$referenceHash,
+                    'specificationSha256'=>$specificationReceipt['specificationSha256'],
+                    'specificationReceipt'=>$specificationReceipt,
+                    'specification'=>$specification,
+                    'evidenceSha256'=>$designBinding['evidenceSha256'],
+                    'priorDecision'=>$approval,
+                    'priorPlan'=>$productionPlan,
+                    'applicationChecks'=>$reviewContext['applicationChecks']??array(),
+                    'requirementChecks'=>$requirementResults['checks']??array(),
+                    'responsive'=>$responsive));
+                $meetingRequest=array('action'=>'urgent_meeting',
+                    'participants'=>array('designer','developer'),
+                    'reason'=>'Boss requested design termination while the shared reference may require synchronization or reconsideration.',
+                    'question'=>'Compare the pinned authorized work order and independent browser findings against the rejected decision. Identify actual stale receipts, factual contradictions and corrections. Do not infer a stale version from disagreement alone.');
+                if($on_event)$on_event('rebase_open',array('referenceSha256'=>$referenceHash,
+                    'specificationSha256'=>$specificationReceipt['specificationSha256'],
+                    'evidenceSha256'=>$designBinding['evidenceSha256'],'stage'=>'design_approval'));
+                $rebase=syndamorph_production_meeting_run($meetingRequest,'boss','design_approval',
+                    $rebaseContext,$call,$on_event,0.0,array());
+                if(is_wp_error($rebase)){
+                    if($rebase->get_error_code()!=='sm_agent_review_pending')return $rebase;
+                    syndamorph_authority_gate($record,'pending_validation',
+                        'Bounded rebase meeting could not reconcile the design review.',$on_event);
+                    return $reviewPending('design_rebase_unresolved',$designBinding,$ledger,$record);
+                }
+                // Meeting discussion never approves production. The original
+                // decision owner must explicitly reassess under the same gates.
+                $fresh=$call('boss','Reassess your prior design_review_required decision against the synchronized production specification, current browser checks and the full three-agent rebase discussion. A current matching receipt is not evidence that an earlier reference was stale. Distinguish a proven defect from an unsupported inference or a later implementation-only check. Return only a complete final design review JSON: {"decision":"approved|changes_requested|design_review_required","issues":[],"acceptedCapabilityDeviations":[],"requirementChecks":[{"id":"existing requirement ID","status":"verified|failed|uncertain|not_applicable","evidence":["bound evidence ID"],"reason":"brief"}],"summary":"brief"}. Preserve every requirement row, evidence owner and verification status. You cannot modify the work order or claim unmeasured verification. Do not repeat the prior rejection without identifying new supporting evidence.',
+                    array('authoritativeRebase'=>$rebaseContext['authoritativeRebase'],
+                        'rebaseResolution'=>$rebase,'challengeBinding'=>$designBinding,
+                        'requirementLedger'=>$ledger),
+                    syndamorph_collab_output_cap($provider,$model),array(),'final_approval');
+                if(is_wp_error($fresh))return $fresh;
+                $freshDecision=json_decode(syndamorph_native_json_text($fresh),true);
+                if(!is_array($freshDecision)||!in_array($freshDecision['decision']??null,
+                    array('approved','changes_requested','design_review_required'),true)||
+                    !is_array($freshDecision['issues']??null)||
+                    !is_array($freshDecision['requirementChecks']??null))
+                    return new WP_Error('sm_rebase_decision_contract',
+                        'Rebase requires a new complete decision by the original design owner.');
+                $pendingDesignDecision=$freshDecision;
+                if($on_event)$on_event('rebase_reassessment',array(
+                    'referenceSha256'=>$referenceHash,'previousDecision'=>$decision,
+                    'newDecision'=>$freshDecision['decision'],'meetingStatus'=>$rebase['status']));
+                continue;
+            }
+            syndamorph_authority_gate($record,'pending_validation',
+                'Design review remains disputed after the bounded rebase attempt.',$on_event);
+            return $reviewPending('design_rebase_unresolved',$designBinding,$ledger,$record);
         }
         $designFindings=array('nativeConstraints'=>$nativeConstraints,'continuousResponsive'=>$responsive,
             'sourcePassed'=>$sourcePassed,'sourceCopy'=>$reviewContext['sourceCopyCheck']??null);
