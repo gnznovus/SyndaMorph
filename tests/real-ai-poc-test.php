@@ -2533,7 +2533,7 @@ expect(is_array($gen41Fixed)&&$gen41Fixed['compiled']===true&&
     $gen41Fixed['plan']['blocks'][0]['style']['gradient']==='linear-gradient(180deg,#18283a,#0d1520)'&&
     $gen41Fixed['plan']['blocks'][0]['children']===$gen41Plan['blocks'][0]['children']&&
     $gen41Plan['blocks'][0]['style']['gradient']==='linear-gradient(#18283a,#0d1520)',
-    'GEN-041 gradient recovery must be deterministic, lossless and preserve the original draft.');
+    'GEN-041 gradient recovery must be deterministic, lossless and preserve the original draft: '.wp_json_encode(is_array($gen41Fixed)?array('compiled'=>$gen41Fixed['compiled']??null,'gradient'=>$gen41Fixed['plan']['blocks'][0]['style']['gradient']??null,'children'=>$gen41Fixed['plan']['blocks'][0]['children']??null):$gen41Fixed));
 expect(syndamorph_native_gradient('linear-gradient(#18283a,#0d1520)')===null&&
     syndamorph_native_gradient('linear-gradient(#18283a,#0d1520)',true)==='linear-gradient(180deg,#18283a,#0d1520)'&&
     syndamorph_native_gradient('linear-gradient(to right,#18283a,#0d1520)',true)===null,
