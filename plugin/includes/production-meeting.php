@@ -15,6 +15,16 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
         !is_string($request['reason']??null)||trim($request['reason'])===''||
         !is_string($request['question']??null)||trim($request['question'])==='')
         return new WP_Error('sm_meeting_contract','Meeting needs distinct registered specialists, a concrete reason and a question.');
+    $rebase=$context['authoritativeRebase']??null;
+    if($rebase!==null){
+        if(!is_array($rebase)||!preg_match('/^[a-f0-9]{64}$/D',$rebase['referenceSha256']??'')||
+            !preg_match('/^[a-f0-9]{64}$/D',$rebase['specificationSha256']??'')||
+            !is_array($rebase['specificationReceipt']??null)||
+            ($rebase['specificationReceipt']['specificationSha256']??null)!==$rebase['specificationSha256'])
+            return new WP_Error('sm_rebase_contract','A rebase requires the pinned design and specification receipts.');
+        if($owner!=='boss'||$participants!==array('designer','developer'))
+            return new WP_Error('sm_rebase_contract','A design rebase must consult both other production specialists.');
+    }
     $routes=array();
     foreach(array_merge(array($owner),$participants) as $role){
         $actions=array('send');
@@ -26,9 +36,11 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
     if($emit)$emit('meeting_open',$opening);
     // Reuse factual stage context rather than sending screenshots or raw artifacts to every participant.
     $base=array('meeting'=>$opening,'stageContext'=>$context);
+    $heard=array();
     unset($base['stageContext']['meetingResolution'],$base['stageContext']['_meetingCount']);
-    $execute=static function($role,$route,$incoming,$history)use($base,$routes,$call,$reserve,$artifacts,$emit){
+    $execute=static function($role,$route,$incoming,$history)use($base,$routes,$call,$reserve,$artifacts,$emit,$rebase,&$heard){
         $instruction='Urgent specialist meeting. Discuss the precise issue and evidence; propose actionable alternatives. Do not generate or mutate artifacts or approve production. Return only JSON {"action":"send","recipient":"invited role","summary":"your substantive message"}. Allowed actions: '.implode(', ',$route['actions']).'. Invited roles: '.implode(', ',array_keys($routes)).'. Send to another invited role. Only the original requester can resolve, after obtaining relevant input; only Boss can escalate genuine human blockers. Terminal actions require recipient:null. For resolve, summarize the selected solution and required checks. No nested meetings.';
+        if($rebase!==null)$instruction.=' REBASE PROTOCOL: All participants must inspect the same pinned authoritative specification, artifact receipt, browser checks, and prior decisions. Compare against actual recorded prior versions, not guessed memories. A current receipt match proves synchronization now, not that an earlier version was stale. State any contradiction and proposed correction. All three agents must contribute before resolution. Echo authoritativeRebase.referenceSha256 exactly in referenceSha256 for every message. Re-evaluate a rejection against these facts; do not claim approval, change the work order, or invent evidence.';
         $ctx=$base+array('incoming'=>$incoming,'discussion'=>$history);
         for($attempt=0;;$attempt++){
             $raw=$call($role,$instruction,$ctx,0,array(),$route['task'],$reserve,$artifacts);
@@ -36,12 +48,15 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
             $a=json_decode(syndamorph_native_json_text($raw),true);
             $valid=is_array($a)&&is_string($a['action']??null)&&in_array($a['action'],$route['actions'],true)&&
                 array_key_exists('recipient',$a)&&is_string($a['summary']??null)&&trim($a['summary'])!==''&&
-                !array_diff(array_keys($a),array('action','recipient','summary'))&&
+                !array_diff(array_keys($a),$rebase===null?array('action','recipient','summary'):array('action','recipient','summary','referenceSha256'))&&
+                ($rebase===null||(($a['referenceSha256']??null)===$rebase['referenceSha256']&&
+                    ($a['action']!=='resolve'||count(array_unique(array_merge(array_keys($heard),array($role))))===3)))&&
                 ($a['action']==='send'?(is_string($a['recipient'])&&isset($routes[$a['recipient']])&&$a['recipient']!==$role):$a['recipient']===null);
             if($valid)break;
             if($attempt>=syndamorph_production_setting('schema_retries'))return new WP_Error('sm_meeting_contract','Meeting message correction exhausted.');
             $ctx['messageCorrection']=array('diagnostic'=>'Use an authorized action, valid recipient and nonempty summary.','rejectedResponse'=>$raw);
         }
+        $heard[$role]=true;
         if($emit)$emit('meeting_message',array('role'=>$role)+$a);
         return $a;
     };
@@ -50,6 +65,13 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
     if(is_wp_error($result)){if($emit)$emit('meeting_close',array('role'=>$owner,'status'=>'interrupted','summary'=>$result->get_error_message()));return $result;}
     $resolved=$result['state']==='terminal'&&$result['response']['action']==='resolve';
     $receipt=array('role'=>$owner,'status'=>$resolved?'resolved':'needs_review','summary'=>$result['response']['summary']??$result['reason']??'Meeting did not resolve.','discussion'=>$result['history']);
+    if($rebase!==null){
+        $receipt['rebase']=array('referenceSha256'=>$rebase['referenceSha256'],
+            'specificationSha256'=>$rebase['specificationSha256'],
+            'participants'=>array_keys($heard),
+            'synchronized'=>$resolved&&count($heard)===3);
+        if($emit)$emit('rebase_resolution',array('status'=>$receipt['status'])+$receipt['rebase']);
+    }
     if($emit)$emit('meeting_close',$receipt);
     if(!$resolved)return new WP_Error('sm_agent_review_pending','Urgent meeting requires review.',array('stage'=>$stage,'resolution'=>array('stage'=>$stage,'reason'=>$receipt['summary'],'meeting'=>$receipt)));
     return $receipt;
