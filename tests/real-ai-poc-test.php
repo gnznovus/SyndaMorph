@@ -553,7 +553,7 @@ expect(!str_contains($ui, 'id="syndamorph-real-brief"') &&
     'Legacy POC or simulator controls still exposed');
 expect(str_contains($client, "byId(") === false || str_contains($client, "const brief = $('syndamorph-team-brief')"),
     'The real client must use the Production Brief');
-expect(str_contains($client, 'JSON.stringify({brief:prompt,outputType:activeFormat,sourceCapture})') &&
+expect(str_contains($client, 'JSON.stringify({brief:prompt,outputType:activeFormat,sourceCapture,collaborativePlanning})') &&
     !str_contains($client, 'validateSource(') &&
     str_contains($client, 'response.body.getReader()') &&
     str_contains($client, 'agent_delta') &&

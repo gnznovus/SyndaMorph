@@ -621,6 +621,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $call=static function(string $role,string $instruction,array $context,int $cap,array $images=array(),string $stage='',
         float $nextAllowance=0.0,array $toolArtifacts=array()) use (&$call,$verifyResumeBaseline,&$usage,&$metrics,&$events,&$calls,&$unmeteredReserve,$provider,$model,$in,$out,$max,$cutoff,$stream,$on_event,$prefix,$viewports,$scopeRegion,$validatorRecovery,&$validationPending) {
         $stage=$stage ?: $role;
+        $planning=in_array($stage,array('plan_design','plan_feasibility','plan_agreement'),true);
         $control=syndamorph_job_control_gate();
         if(is_wp_error($control))return $control;
         $cached=syndamorph_job_resume_take($role,$stage);
@@ -633,6 +634,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $calls++;
             $events[]=array('role'=>$role,'task'=>$stage,'status'=>'completed',
                 'model'=>$model,'replayed'=>true);
+            if($planning)return $cached['text'];
             $followup=syndamorph_production_tool_followup($cached['text'],$role,$stage,
                 $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
             return $followup===null?$cached['text']:$followup;
@@ -645,12 +647,13 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         // Retain the legacy cap parameter for tool-followup call compatibility.
         $providerLimit=syndamorph_collab_output_cap($provider,$model);
         if($scopeRegion!==null)$providerLimit=min($providerLimit,16384);
-        $context['availableTools']=syndamorph_production_tool_catalog($role,$toolArtifacts);
+        if($planning)$providerLimit=min($providerLimit,2048);
+        $context['availableTools']=$planning?array():syndamorph_production_tool_catalog($role,$toolArtifacts);
         $encoded=wp_json_encode($context);
         $contextLimit=in_array($stage,array('repair','revision_validation'),true)?24000:160000;
         if (!is_string($encoded) || strlen($encoded)>$contextLimit) return new WP_Error('sm_team_context','Agent context exceeds safe limit.',array('stage'=>'context','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
-        $system=syndamorph_production_task_context($role,$stage)."\n".$instruction.
-            "\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
+        $system=syndamorph_production_task_context($role,$stage)."\n".$instruction;
+        if(!$planning)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
             '{"action":"tool_request","toolRequest":{"name":"registered tool name","target":"authorized artifact","reason":"specific measurable question"}}. '.
             'The orchestrator will return measured or cached evidence; then complete the original assignment. Never request a tool merely to defer work and never request write permissions.';
         $restored=$validationPending&&$validatorRecovery['mode']==='reconcile';
@@ -720,6 +723,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             if($restored)$on_event('agent_reconciled',$receipt+array('text'=>$result['text']));
             else $on_event('agent_complete',$receipt);
         }
+        if($planning)return $result['text'];
         $followup=syndamorph_production_tool_followup($result['text'],$role,$stage,
             $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
         return $followup===null?$result['text']:$followup;
@@ -931,7 +935,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'referenceSha256'=>hash('sha256',trim($reference))));
     }else{
         $reference=$resume['referenceHtml']??$collaborate('designer','Build ONE self-contained semantic HTML section with scoped CSS as the visual benchmark. Use the 1440px view for design identity and adapt continuously through 375px. Account for required checkpoints, neighboring breakpoint widths, and intermediate sizes. Use fluid containers and type while preserving content, hierarchy and required states. Implement only native-compatible design features. Include the requested complete sections with finished content, no external assets, scripts, JS or markdown. Respect the native layout contract. Return only the HTML artifact.'.$sourceNote.$tabsDesignNote.$scrollDesignNote.$disclosureDesignNote,
-            array('brief'=>$brief,'requirements'=>$bossBrief,'productionPlan'=>$productionPlan)+$sourceContext+$touchContext,
+            array('brief'=>$brief,'requirements'=>$bossBrief)+$sourceContext+$touchContext+($productionPlan?array('productionPlan'=>$productionPlan):array()),
             syndamorph_collab_output_cap($provider,$model),$sourceImages,'designer',$assignmentBinding,$assignment,
             array('production-brief'=>$brief,'work-order'=>$bossBrief),array());
     }
@@ -1424,14 +1428,14 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         ($emptyDeveloperOutputRecovery?' Start directly with the JSON deliverable. Work from the approved reference and use only the native fields needed to reproduce its visible structure and behavior within the output limit.':'').
         ($scrollDesignNote!==''?' For a native horizontal-scroll interaction, use the exact interaction ID as the Group ID, scrollStrip:true and style.visibility mobile or compact, matching the approved reference. Keep two to six native Group cards with the approved order and copy.':'') ,
         array('brief'=>$brief,'design'=>array_replace($designMemo,array('requirementLedger'=>$agentLedger)),
-            'reference'=>$reference,'capabilityNotes'=>$capabilityNotes,'productionPlan'=>$productionPlan,
+            'reference'=>$reference,'capabilityNotes'=>$capabilityNotes,
             'imageOrder'=>array_intersect_key($viewports,array_flip($visionViewports)),
             'learnedRules'=>$useLearning?syndamorph_learning_retrieve('developer'):array(),
             'sourceImageOrder'=>$source===null?array():array(1440,375),
             'compilerPitfalls'=>array(
                 'Use a top/bottom sides object for group, columns and buttons margins.',
                 'Use gradient linear-gradient(135deg,#18283a,#0f1a26) with exactly two hex color endpoints and no percentage stops.',
-                'Unsupported styles must not be emitted; preserve the approved design through native-compatible groups.'))+$sourceContext,
+                'Unsupported styles must not be emitted; preserve the approved design through native-compatible groups.'))+$sourceContext+($productionPlan?array('productionPlan'=>$productionPlan):array()),
         syndamorph_collab_output_cap($provider,$model),$emptyDeveloperOutputRecovery?$referenceImages:array_merge($referenceImages,$comparisonSourceImages),
         'developer',$designBinding,$approval,array('literalCopy'=>$literalCopy,'requirements'=>$ledger,'findings'=>$designFindings),
         array('reference'=>$reference,'viewports'=>$viewports));
