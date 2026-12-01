@@ -1,6 +1,10 @@
 <?php
 /** Read-only projections of server-owned renderer snapshots. */
 if(!defined('ABSPATH'))exit;
+function syndamorph_inspection_surgery_allowed_fields(): array {
+    return array('attributes'=>array('aria-label','aria-labelledby','aria-describedby','aria-hidden','role','title','alt'),
+        'styles'=>array('color','backgroundColor','backgroundImage','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','maxWidth','overflowWrap','padding','margin','gap','display','textAlign','textTransform','textWrapStyle','alignItems','justifyContent','borderRadius','borderTopWidth','borderTopStyle','borderTopColor'));
+}
 function syndamorph_inspection_surgery_query($request,array $widths) {
     $mode=$request['mode']??'auto';
     $query=$request['query']??array();
@@ -12,8 +16,7 @@ function syndamorph_inspection_surgery_query($request,array $widths) {
         return new WP_Error('sm_tool_input','Use a simple tag, class, ID, or tag with one class or ID.');
     if(isset($query['width'])&&!in_array($query['width'],$widths,true))
         return new WP_Error('sm_tool_input','Diagnostic width must be a required viewport.');
-    $allowed=array('attributes'=>array('aria-label','aria-labelledby','aria-describedby','aria-hidden','role','title','alt'),
-        'styles'=>array('color','backgroundColor','backgroundImage','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','maxWidth','overflowWrap','padding','margin','gap','display','textAlign','textTransform','textWrapStyle','alignItems','justifyContent','borderRadius','borderTopWidth','borderTopStyle','borderTopColor'));
+    $allowed=syndamorph_inspection_surgery_allowed_fields();
     foreach($allowed as $field=>$values)if(array_key_exists($field,$query)){
         if(!is_array($query[$field])||!array_is_list($query[$field])||
             count($query[$field])>count($values)||array_filter($query[$field],static fn($v)=>!is_string($v)||!in_array($v,$values,true)))
