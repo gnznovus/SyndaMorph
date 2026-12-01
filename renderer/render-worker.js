@@ -953,7 +953,7 @@ process.stdin.on('end', async () => {
                         const visible=el.matches(':focus-visible');
                         return {node:(el.getAttribute('data-sm-node')||el.parentElement?.getAttribute('data-sm-node')||'').slice(0,128),
                             href:el.getAttribute('href')?.slice(0,300)||null,
-                            text:(el.textContent||'').trim().replace(/\\s+/gu,' ').slice(0,160),
+                            text:(el.textContent||'').trim().replace(/\s+/gu,' ').slice(0,160),
                             keyboardFocused:true,focusVisible:visible,indicatorVisible:visible&&(outline||s.boxShadow!=='none')};
                     });
                     if(!proof)continue;

@@ -102,6 +102,13 @@ function append(role,heading,body,complete=true,meta={}){
  if(complete&&contentText.trim().length>=40)view.messages.set(key,entry);
  update(body,complete);return result;
 }
+function annotateRow(row,role,heading,meta={}){
+ if(!row)return;
+ const {people,topics}=tagsFor(meta);
+ row.title.textContent=(labels[role]||role)+' · '+heading+
+     (people.length?' '+people.join(' '):'')+
+     (topics.length?' '+topics.join(' '):'');
+}
 function rememberMessage(role,body,row,heading){
  const value=clean(body).trim();
  if(value.length<40||!row)return;
@@ -164,7 +171,7 @@ if(type==='proposal_surgery'){append(role,'Proposal surgery','Updated '+(d.chang
 if(type==='planning_correction'){append('orchestrator','Message correction',clean(d.message)||'The agent will correct its message before routing.');return;}
 if(type==='planning_proposal'||type==='planning_agreement'){
 const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=(d.action==='approve'?'Approved':d.action==='escalate'?'Escalated':'Planning message')+(d.action==='send'?' → '+(labels[d.recipient]||d.recipient):'');
-const body=[d.decision,d.summary].filter(Boolean).join('\n\n');if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.update(body,true);}else append(actor,heading,body,true,{receiver:type==='planning_agreement'?'all':d.recipient,topics:[...issueTopics(d),...(d.focusRefs||[])]});return;}
+const body=[d.decision,d.summary].filter(Boolean).join('\n\n');if(node?.row){node.row.update(body,true);annotateRow(node.row,actor,heading,{receiver:type==='planning_agreement'?'all':d.recipient,topics:[...issueTopics(d),...(d.focusRefs||[])]});}else append(actor,heading,body,true,{receiver:type==='planning_agreement'?'all':d.recipient,topics:[...issueTopics(d),...(d.focusRefs||[])]});return;}
 if(type==='handoff'&&d.type==='assignment'){append('boss','To Designer','The work order is ready. Please propose a design for '+(d.requirements?.title||'the assigned brief')+'.');return;}
 if(type==='agent_message'){if(role==='validator'&&['approval','changes_requested'].includes(d.type))return;const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' '),reason,true,{receiver:d.receiver,topics:issueTopics(p)});return;}
 if(type==='agent_decision'){

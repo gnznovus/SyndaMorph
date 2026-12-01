@@ -51,6 +51,16 @@ assert.equal(await chat.locator('.sm-group-bubble').filter({hasText:'The headlin
 assert.match(await chat.innerText(),/@Designer/);
 assert.match(await chat.innerText(),/@Developer/);
 assert.match(await chat.innerText(),/#hero-cta/);
+await page.evaluate(()=>{
+ const g=window.SyndaMorphProductionGroup;
+ g.reset({id:40,jobId:'GEN-000040',outputType:'gutenberg'});
+ const summary='Review the CTA component for keyboard visibility; preserve the approved layout.';
+ g.event('agent_start',{role:'designer',task:'plan_design'});
+ g.event('agent_delta',{role:'designer',task:'plan_design',text:JSON.stringify({summary})});
+ g.event('planning_proposal',{role:'designer',action:'send',recipient:'developer',summary,decision:'Check CTA',focusRefs:['hero-cta']});
+});
+assert.match(await chat.innerText(),/#hero-cta/);
+assert.match(await chat.innerText(),/@Developer/);
 await page.evaluate(()=>window.SyndaMorphProductionGroup.reset());
 assert.equal(await chat.locator('.sm-rich-diagram').count(),0);
 console.log('PASS: streamed conversation Markdown, color swatches, tables, safe flowcharts and cleanup.');
