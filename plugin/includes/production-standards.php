@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 function syndamorph_production_standards(): array {
     return array(
-        'version' => '1.3.0',
+        'version' => '1.3.1',
         'deliverable' => 'One independently embeddable semantic HTML section with a single scoped style element. Not a full HTML document. The host owns document language, title, metadata, viewport, page heading hierarchy and page-level structured data. Do not add document wrappers or demand them in review.',
         'skills' => array(
             'boss' => 'Requirement analysis, scope control, acceptance criteria, dependency planning and delivery contracts.',
@@ -30,6 +30,7 @@ function syndamorph_production_standards(): array {
             'PERF-01' => 'Minimal dependencies and reasonable markup/CSS; no measured performance claims without measurement.',
             'MAINT-01' => 'Scoped styles, reusable tokens, understandable structure, no unnecessary duplication.',
             'SAFE-01' => 'No executable scripts, external assets, remote URLs, forms, iframes or unrequested integrations in this review-only fragment.',
+            'TPL-01' => 'This is an editable template, not finalized client content. Unspecified copy, labels and local #fragment CTA destinations are replaceable placeholders. A provisional #fragment need not resolve within the generated artifact and must not trigger human review solely for lacking a destination. Label it configuration_required and never claim navigation is functional. Real user-specified destinations and required functionality must be verified; external URLs remain restricted by SAFE-01.',
             'WP-01' => 'Prefer native-block-compatible structure where feasible; Gutenberg editability remains unverified until actual conversion and editor checks.',
         ),
     );
