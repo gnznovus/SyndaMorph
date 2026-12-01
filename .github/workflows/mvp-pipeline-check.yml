@@ -29,6 +29,7 @@ on:
       - 'plugin/includes/production-collaboration.php'
       - 'plugin/includes/production-dialogue.php'
       - 'plugin/includes/production-preplanning.php'
+      - 'plugin/includes/production-dispatcher.php'
       - 'plugin/assets/production-group.js'
       - 'tests/production-preplanning-test.php'
       - 'plugin/includes/production-specification.php'
@@ -91,6 +92,7 @@ on:
       - 'plugin/includes/production-collaboration.php'
       - 'plugin/includes/production-dialogue.php'
       - 'plugin/includes/production-preplanning.php'
+      - 'plugin/includes/production-dispatcher.php'
       - 'plugin/assets/production-group.js'
       - 'tests/production-preplanning-test.php'
       - 'plugin/includes/production-specification.php'
@@ -190,6 +192,7 @@ jobs:
           php -l plugin/includes/production-block-plan.php
           php -l plugin/includes/production-collaboration.php
           php -l plugin/includes/production-dialogue.php
+          php -l plugin/includes/production-dispatcher.php
           php -l plugin/includes/production-preplanning.php
           node --check plugin/assets/production-group.js
           php tests/production-preplanning-test.php

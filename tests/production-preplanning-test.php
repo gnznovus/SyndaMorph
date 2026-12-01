@@ -5,18 +5,45 @@ function is_wp_error($v){return $v instanceof WP_Error;}
 function syndamorph_native_json_text($v){return $v;}
 require __DIR__.'/../plugin/includes/production-preplanning.php';
 function check($v,$label){if(!$v)throw new RuntimeException($label);}
-foreach(array('feasible','changes_required') as $feasibility){
-    $calls=array();$events=array();
-    $reply=static function($role,$instruction,$context,$cap,$images,$stage)use(&$calls,$feasibility){
-        $calls[]=$stage;
-        $decision=match($stage){'plan_design'=>'proposed','plan_feasibility'=>$feasibility,'plan_agreement'=>'approved'};
-        return json_encode(array('decision'=>$decision,'summary'=>'Recorded plan','constraints'=>array('Native blocks')));
-    };
-    $result=syndamorph_preplanning_run('Test brief',array(),array(1440,375),$reply,static function($type,$data)use(&$events){$events[]=$type;});
-    check($calls===array('plan_design','plan_feasibility','plan_agreement'),'Bounded role sequence');
-    check($events===array('planning_proposal','planning_proposal','planning_agreement'),'Recorded decisions');
-    check($feasibility==='feasible'?($result['decision']==='approved'):is_wp_error($result),'Feasibility gate');
+function simulate(array $script,int &$count){
+    $count=0;$events=array();
+    return syndamorph_preplanning_run('Premium hotel hero',array(),array(1440,768,375),
+        static function($role,$instruction,$context,$cap,$images,$stage)use($script,&$count){
+            check($cap===2048&&$images===array(),'Bounded execution');
+            $step=$script[$count++]??null;check($step!==null&&$step[0]===$role,'Agent-selected route');
+            check(count($context['discussion'])===$count-1,'Shared conversation');
+            return json_encode(array('action'=>$step[1],'recipient'=>$step[2],'decision'=>$step[3],'summary'=>$step[4],'constraints'=>array('Native blocks')));
+        },static function($type,$data)use(&$events){$events[]=$type;});
 }
+$count=0;
+$result=simulate(array(
+    array('designer','send','developer','proposed','Use clamp gap and semantic section'),
+    array('developer','send','designer','changes_required','Use simple gap and root group; clarify reference semantics'),
+    array('designer','send','developer','revised','Accept simple gap and native group; reference section remains separate'),
+    array('developer','send','boss','feasible','Revised proposal feasible; QA pending'),
+    array('boss','approve',null,'approved','Agreed native-compatible plan')
+),$count);
+check($count===5&&$result['decision']==='approved','GEN-000032 reconciliation scenario');
+$result=simulate(array(array('designer','send','boss','proposed','Ask Boss to clarify'),
+    array('boss','send','developer','discuss','Check constraints'),
+    array('developer','send','designer','changes_required','Need revision'),
+    array('designer','send','boss','challenge','Essential source unavailable'),
+    array('boss','escalate',null,'needs_review','Human input required')),$count);
+check($result['decision']==='needs_review'&&$count===5,'Dynamic route and agent-owned escalation');
+$result=simulate(array(array('designer','approve',null,'approved','Unauthorized approval')),$count);
+check(is_wp_error($result),'Unauthorized specialist approval rejected');
+$result=simulate(array(array('designer','send','unknown','proposed','Invalid recipient')),$count);
+check(is_wp_error($result),'Unknown recipient rejected');
+$loop=array(array('designer','send','developer','proposed','Same plan'),array('developer','send','designer','changes_required','Same objection'),array('designer','send','developer','proposed','Same plan'));
+$result=simulate($loop,$count);
+check($count===3&&$result['executionLimit']==='repeated_identical_message','Repeated message safety limit');
+$routes=array('a'=>array('actions'=>array('send')),'b'=>array('actions'=>array('send')));
+$result=syndamorph_dispatch_conversation(array('recipient'=>'a'),$routes,static fn($r,$route,$next,$h)=>array('action'=>'send','recipient'=>$r==='a'?'b':'a','summary'=>'turn '.count($h)),null,3);
+check($result['state']==='execution_limit'&&count($result['history'])===3,'Generic dispatcher turn limit');
+$error=new WP_Error('sm_team_budget','Budget exhausted');
+$result=syndamorph_dispatch_conversation(array('recipient'=>'a'),$routes,static fn()=>$error);
+check($result===$error,'Execution guard errors propagated unchanged');
+echo "PASS: agent-directed routing, reconciliation, authority and execution safeguards.\n";
 check(is_wp_error(syndamorph_preplanning_parse('{"decision":"approved","summary":"x","constraints":[1]}',array('approved'))),'Reject invalid constraint');
 echo "PASS: bounded collaborative planning and immutable feasibility gate.\n";
 

@@ -917,7 +917,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $productionPlan=syndamorph_preplanning_run($brief,$bossBrief,$viewports,$call,$on_event,$sourceContext+$touchContext);
         if(is_wp_error($productionPlan))return $productionPlan;
         if($productionPlan['decision']!=='approved')return $reviewPending('preproduction_plan_needs_review',$assignmentBinding,$ledger,
-            array('stage'=>'preproduction_planning','reason'=>$productionPlan['summary']));
+            array('stage'=>'preproduction_planning','reason'=>$productionPlan['summary'],'executionLimit'=>$productionPlan['executionLimit']??null));
     }
         // Boss checks the reference against real browser evidence before implementation QA.
     $cssCheckpoint=$resume['designCssCheckpoint']??null;

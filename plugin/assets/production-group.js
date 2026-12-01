@@ -64,7 +64,7 @@ if(!n)return;const result=report(task,role,n.text);
 if(result&&!task.startsWith('plan_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.text.textContent=clean(result);}else append(role,'Report',clean(result));}
 return;}
 if(type==='planning_proposal'||type==='planning_agreement'){
-const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=type==='planning_agreement'?'Plan decision: '+d.decision:'Proposal: '+d.decision;
+const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=(type==='planning_agreement'?'Plan decision: ':'Proposal: ')+d.decision+(d.action==='send'?' → '+(labels[d.recipient]||d.recipient):'');
 if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.text.textContent=clean(d.summary);}else append(actor,heading,clean(d.summary));return;}
 if(type==='handoff'&&d.type==='assignment'){append('boss','To Designer','The work order is ready. Please propose a design for '+(d.requirements?.title||'the assigned brief')+'.');return;}
 if(type==='agent_message'){const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' ')+' → '+(labels[d.receiver]||d.receiver||'Team'),reason);return;}
