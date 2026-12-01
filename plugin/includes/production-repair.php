@@ -111,6 +111,21 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
                 }
             }
         }
+        // A rejected measured candidate can reveal coupled geometry defects
+        // absent from the retained issue list. Reuse that evidence to expand
+        // the NEXT repair, without committing any regressed candidate output.
+        if(!$componentScope && in_array($lead['category']??'',$dependentCategories,true)) {
+            $feedback=$memory->feedback($lead['component'],array(),3);
+            foreach($feedback as $prior) {
+                if(($prior['outcome']??'')!=='visual_regression' ||
+                    (empty($prior['geometryDeltas'])&&empty($prior['introducedIssues'])))continue;
+                $shared=syndamorph_repair_component_owner($plan['blocks'],$owner,$owner);
+                if($shared!==null && $shared!==$plan['blocks'][0]['id'] && $shared!==$owner) {
+                    $owner=$shared;$componentScope=true;
+                    break;
+                }
+            }
+        }
         $node=syndamorph_collab_find($plan['blocks'],$owner);
         $focus=array();
         $nodes=array($owner);
