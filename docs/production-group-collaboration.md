@@ -48,3 +48,5 @@ The streamed planning bubble also displays structured focusRefs even when its bo
 Verification eligibility is regression-tested for both actual browser-measured issues and GEN-039's model-reported `style-<component hash>` typography issue. Only fresh independent browser measurements can close them; unrelated security, capability or model issues remain blocking.
 
 GEN-039 compatibility: `changes: []` without an `action` is also treated as a request for independently verified no-edit closure. Explicit `blocked` responses and actual edits cannot use that path. No empty edit alone can resolve an issue.
+
+When a repair tool follow-up exceeds the configured byte cap, progressive compaction removes excess DOM excerpts first, then retains width/coverage metadata and a stable tool receipt (artifact SHA, cache source, renderer build), then reduces historic attempts. It never drops issueFocus, authorized repair scope or verification identity to make a call fit. If those essential fields alone exceed the budget, the normal context-limit error remains mandatory.

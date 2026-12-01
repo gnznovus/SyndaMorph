@@ -47,3 +47,20 @@ check(!syndamorph_surgery_is_verification_request(array('blocked'=>'missing_evid
 check(!syndamorph_surgery_is_verification_request(array('changes'=>array(array('target'=>'hero-intro','path'=>'style.color','value'=>'red')))),
     'Actual edits must stay in surgery path');
 echo "PASS: Empty-edit proposals become independent measurement requests.\n";
+
+require __DIR__.'/../plugin/includes/production-repair.php';
+$big=array('issueFocus'=>array(array('id'=>'style-hero','detail'=>'Current measured issue')),
+    'repairScope'=>array('authorizedNodes'=>array('hero-intro'),'baseline'=>array('contentSha256'=>'test')),
+    'toolEvidence'=>array('receipt'=>array('artifactSha256'=>'original-hash','cache'=>'miss',
+        'rendererBuild'=>'build-1','query'=>array('selector'=>'#hero-intro')),
+        'evidence'=>array('viewports'=>array_map(static fn($w)=>array('width'=>$w,
+            'overflow'=>false,'matchedElementCount'=>20,'coverage'=>array('snapshotComplete'=>true),
+            'elements'=>array_fill(0,12,array('tag'=>'P','rect'=>array(1,2,3,4),
+                'text'=>str_repeat('long measured paragraph ',150),'fontFamily'=>'Manrope'))),array(1440,768,375)))));
+$trimmed=syndamorph_repair_compact_context($big,12000);
+check(strlen(wp_json_encode($trimmed))<=12000,'Large tool evidence still exceeds the repair context limit');
+check(($trimmed['toolEvidence']['receipt']['artifactSha256']??null)==='original-hash'&&
+    ($trimmed['issueFocus'][0]['id']??null)==='style-hero'&&
+    ($trimmed['repairScope']['authorizedNodes'][0]??null)==='hero-intro',
+    'Repair compaction lost evidence provenance or authorization');
+echo "PASS: Repair context bounded without losing provenance or authority.\n";

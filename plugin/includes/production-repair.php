@@ -398,12 +398,31 @@ function syndamorph_repair_compact_context(array $context,int $limit): array {
     // Tool receipts can be larger than the repair cap. Compact projections,
     // never the verified hashes, selected issue focus or requested evidence status.
     if(is_array($context['toolEvidence']['evidence']['viewports']??null)){
-        foreach($context['toolEvidence']['evidence']['viewports'] as &$viewport){
-            if(isset($viewport['elements'])&&is_array($viewport['elements']))
-                $viewport['elements']=array_slice($viewport['elements'],0,4);
+        foreach(array(4,2,1,0) as $count){
+            foreach($context['toolEvidence']['evidence']['viewports'] as &$viewport){
+                if(isset($viewport['elements'])&&is_array($viewport['elements']))
+                    $viewport['elements']=array_slice($viewport['elements'],0,$count);
+            }
+            unset($viewport);
+            $context['measurementExtraction']='Inspection projection compacted; tool receipt, requested widths and evidence coverage remain intact.';
+            if(strlen(wp_json_encode($context))<=$limit)return $context;
         }
-        unset($viewport);
-        $context['measurementExtraction']='Inspection tool evidence trimmed to focused elements; original receipt retained.';
+        // Preserve provenance and uncertainty rather than silently treating
+        // excerpted-out elements as absent or manufacturing measurements.
+        $views=$context['toolEvidence']['evidence']['viewports'];
+        $context['toolEvidence']['evidence']=array(
+            'status'=>'projection_compacted','source'=>'playwright.computed',
+            'viewports'=>array_map(static fn($view)=>array_intersect_key($view,array_flip(
+                array('width','overflow','matchedElementCount','visibleMatchCount','coverage','accessibilityIssueCount'))),$views));
+        if(strlen(wp_json_encode($context))<=$limit)return $context;
     }
+    if(is_array($context['previousAttempts']??null)){
+        $context['previousAttempts']=array_map(static fn($attempt)=>is_array($attempt)?
+            array_intersect_key($attempt,array_flip(array('id','status','reason','diagnosis','validation',
+                'contractDiagnostic','nextDirection','outcome'))):$attempt,$context['previousAttempts']);
+        if(strlen(wp_json_encode($context))<=$limit)return $context;
+    }
+    // An explicit context-limit error is safer than omitting the issue focus,
+    // authority, baseline hash or diagnostic provenance.
     return $context;
 }
