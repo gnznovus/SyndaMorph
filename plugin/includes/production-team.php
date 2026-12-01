@@ -187,15 +187,15 @@ function syndamorph_team_render_tab(): void {
                         </section>
                         <section class="sm-card sm-production-group" aria-labelledby="sm-team-roster-title">
                             <div class="sm-card-header sm-group-header"><div><h2 class="sm-card-title" id="sm-team-roster-title">Production Group</h2><p id="sm-group-job" class="sm-card-caption">No job selected</p></div>
-                                <button type="button" class="sm-team-secondary" id="sm-group-clear" disabled>Clear view</button></div>
-                            <div class="sm-group-roster" aria-label="Agent activity">
+                                <button type="button" class="sm-team-secondary" id="sm-group-clear">Threads</button></div>
+                            <div class="sm-group-roster" id="sm-group-roster" aria-label="Agent activity">
                                 <div class="sm-team-agent" data-agent="boss"><span class="sm-team-avatar">B</span><strong>Bossy</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
 <div class="sm-team-agent" data-agent="designer"><span class="sm-team-avatar">D</span><strong>Designer</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
 <div class="sm-team-agent" data-agent="developer"><span class="sm-team-avatar">C</span><strong>Developer</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
 <div class="sm-team-agent" data-agent="validator"><span class="sm-team-avatar">Q</span><strong>QA</strong><span class="sm-status-pill" data-state="idle">Standing by</span></div>
                             </div>
                             <div class="sm-group-chat" id="sm-group-chat" role="log" aria-label="Production conversation" aria-live="polite" aria-relevant="additions text"><p class="sm-team-empty">Start a production job to open its conversation.</p></div>
-                            <div class="sm-group-footer"><div class="sm-production-actions" role="group" aria-label="Job execution controls">
+                            <div class="sm-group-footer" id="sm-group-footer"><div class="sm-production-actions" role="group" aria-label="Job execution controls">
                                     <button type="button" class="sm-team-secondary" id="syndamorph-team-pause" disabled>Pause</button>
                                     <button type="button" class="sm-team-secondary" id="syndamorph-team-resume" hidden disabled>Resume</button>
                                     <button type="button" class="sm-team-secondary" id="syndamorph-team-stop" disabled>Stop</button>

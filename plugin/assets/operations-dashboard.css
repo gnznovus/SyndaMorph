@@ -1164,3 +1164,9 @@
 #syndamorph-production-team .sm-team-production-grid > .sm-card:first-child > .sm-card-body {flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 #syndamorph-production-team .sm-team-production-grid .sm-team-timeline {overflow-y:auto;min-height:0;flex:1;align-content:start}
 @media(max-width:900px){#syndamorph-production-team .sm-production-group,#syndamorph-production-team .sm-team-production-grid > .sm-card:first-child {height:65vh;min-height:360px;max-height:none}}
+
+#syndamorph-production-team .sm-group-roster[hidden],#syndamorph-production-team .sm-group-footer[hidden]{display:none!important}
+#syndamorph-production-team .sm-group-thread{display:flex;flex-direction:column;text-align:left;gap:6px;padding:12px;border:1px solid #dce3ec;border-radius:9px;background:white;cursor:pointer;color:var(--sm-ink)}
+#syndamorph-production-team .sm-group-thread:hover{border-color:#ed3832}
+#syndamorph-production-team .sm-group-thread small{color:var(--sm-muted)}
+#syndamorph-production-team .sm-group-pages{display:flex;justify-content:space-between;gap:8px}

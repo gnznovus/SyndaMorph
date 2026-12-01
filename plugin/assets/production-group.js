@@ -1,78 +1,110 @@
-/* Human-readable projection of the existing production event stream. No model calls or storage. */
+/* Read-only conversation projection; History owns durable storage. */
 (() => {
-    'use strict';
-    const chat=document.getElementById('sm-group-chat'), job=document.getElementById('sm-group-job'), clear=document.getElementById('sm-group-clear');
-    if(!chat||!job||!clear)return;
-    const labels={boss:'Bossy',designer:'Designer',developer:'Developer',validator:'QA',orchestrator:'Orchestrator'};
-    const tasks={boss:'Classifying requirements',designer:'Designing reference',developer:'Compiling native blocks',validation:'Validating implementation',validator:'Reviewing implementation',final_approval:'Reviewing design',repair:'Repairing component',revision_validation:'Checking revision',schema_repair:'Repairing schema',plan_design:'Proposing design strategy',plan_feasibility:'Checking feasibility',plan_agreement:'Deciding production plan'};
-    const nodes=new Map();let identity=null,cleared=false,follow=true,format='html';
-    const planTasks=new Set(['plan_design','plan_feasibility','plan_agreement']);
-    // Decode only the explicitly human-readable JSON summary field, never raw artifacts.
-    function partialSummary(text){
-        const match=text.match(/"summary"\s*:\s*"((?:[^"\\]|\\[\s\S])*)(?:"|$)/);
-        if(!match)return '';
-        try{return JSON.parse('"'+match[1]+'"');}catch{return '';}
-    }
-    const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!=null)n.textContent=String(value);if(cls)n.className=cls;return n;};
-    const clean=value=>typeof value==='string'?value.slice(0,1600):'';
-    function append(role,heading,body){
-        if(cleared)return null;
-        chat.querySelector('.sm-team-empty')?.remove();
-        const row=el('article',null,'sm-group-message');row.dataset.role=role;
-        const avatar=el('span',(labels[role]||role||'System').charAt(0),'sm-group-avatar');
-        const content=el('div',null,'sm-group-message-content');
-        const title=el('strong',(labels[role]||role||'System')+' · '+heading);
-        const text=el('p',body,'sm-group-bubble');content.append(title,text);row.append(avatar,content);chat.append(row);
-        if(follow)chat.scrollTop=chat.scrollHeight;return {text,title};
-    }
-    function reset(record=null){
-        identity=record;format=record?.outputType||record?.context?.outputType||'html';cleared=false;nodes.clear();follow=true;chat.replaceChildren(el('p','Start a production job to open its conversation.','sm-team-empty'));
-        job.textContent=record?.jobId||'No job selected';clear.disabled=!record;
-    }
-    clear.addEventListener('click',()=>{
-        if(!identity)return;
-        cleared=true;nodes.clear();chat.replaceChildren(el('p','Conversation cleared from this workspace. Open the job in History to restore it.','sm-team-empty'));clear.disabled=true;
-    });
-    chat.addEventListener('scroll',()=>{follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<70;},{passive:true});
-    function event(type,data){
-        const role=data.role||data.sender||'orchestrator',task=data.task||role, key=role+'|'+task;
-        if(type==='ready'){reset(data);return;}
-        if(type==='job_title'&&identity){job.textContent=identity.jobId+' · '+data.title;return;}
-        if(cleared)return;
-        if(type==='agent_start'){
-            const row=append(role,tasks[task]||'Working on '+task.replaceAll('_',' '),'Generating response…');
-            nodes.set(key,{row,text:'',task});return;
-        }
-        if(type==='agent_delta'){
-            const n=nodes.get(key);
-            if(n&&n.row&&typeof data.text==='string'){
-                const prose=format==='html'&&['boss','designer','validator'].includes(role);
-                const summary=planTasks.has(task)||['validation','revision_validation','final_approval','delivery_decision'].includes(task);
-                if(prose||summary){
-                    n.text=(n.text+data.text).slice(0,120000);
-                    const readable=prose?n.text:partialSummary(n.text);
-                    if(readable){n.row.text.textContent=clean(readable);if(follow)chat.scrollTop=chat.scrollHeight;}
-                }
-            }
-            return;
-        }
-        if(type==='agent_complete'||type==='agent_failure'){
-            const n=nodes.get(key);
-            if(n?.row){if(type==='agent_failure')n.row.text.textContent='Request failed. Inspect technical diagnostics.';else if(n.row.text.textContent==='Generating response…')n.row.text.textContent='Response completed. Technical output is available on the left.';}
-            return;
-        }
-        if(type==='planning_proposal'){const n=nodes.get(role+'|'+(role==='designer'?'plan_design':'plan_feasibility'));if(n?.row){n.row.title.textContent=labels[role]+' · Planning proposal';n.row.text.textContent=clean(data.summary);}else append(role,'Planning proposal',clean(data.summary));return;}
-        if(type==='planning_agreement'){const n=nodes.get('boss|plan_agreement');if(n?.row){n.row.title.textContent='Bossy · Planning decision: '+data.decision;n.row.text.textContent=clean(data.summary);}else append('boss','Planning decision: '+data.decision,clean(data.summary));return;}
-        if(type==='agent_message'){
-            const payload=data.payload||{}, reason=clean(payload.reason||payload.summary||payload.decision?.summary||payload.resolution?.reason);
-            append(role,(data.type||'Message').replaceAll('_',' ')+' → '+(labels[data.receiver]||data.receiver||'Team'),reason||'Recorded '+(data.stage||'production')+' handoff.');return;
-        }
-        if(type==='agent_decision'){append(data.owner||role,'Decision: '+data.decision,clean(data.summary)||'Decision recorded.');return;}
-        if(type==='tool_invocation'){append(role,'Tool request',clean(data.reason)||String(data.tool||'Diagnostic evidence'));return;}
-        if(type==='revision'){append('orchestrator','Repair '+data.round,data.accepted?'Candidate accepted.':'Candidate not accepted.');return;}
-        if(type==='job_resumed'){append('orchestrator','Resumed','Continuing from saved History.');return;}
-        if(type==='job_error'){append('orchestrator','Production interrupted',clean(data.message)||'Inspect History before retrying.');return;}
-        if(type==='job_complete'){append('orchestrator','Production status',String(data.controlAction||data.status||'Review required')+' · Recorded work remains in History.');}
-    }
-    window.SyndaMorphProductionGroup=Object.freeze({reset,event,taskLabel:task=>tasks[task]||String(task||'Generating').replaceAll('_',' ')});
+'use strict';
+const $=id=>document.getElementById(id), chat=$('sm-group-chat'), job=$('sm-group-job'), back=$('sm-group-clear'), roster=$('sm-group-roster'), footer=$('sm-group-footer');
+if(!chat||!job||!back)return;
+const labels={boss:'Bossy',designer:'Designer',developer:'Developer',validator:'QA',reference:'Developer',orchestrator:'Orchestrator'};
+const tasks={
+boss:['Analyzing requirements','I’ll review the brief and establish the production requirements.'],
+designer:['Designing reference','I’ll build the visual reference from the approved requirements.'],
+developer:['Compiling blocks','I’ll translate the approved design into editable native blocks.'],
+reference:['Building reference','I’ll create the HTML reference for visual comparison.'],
+validation:['Checking fidelity','I’ll compare the implementation with the reference and verify the requirements.'],
+validator:['Reviewing implementation','I’ll inspect the implementation for quality and correctness.'],
+final_approval:['Reviewing design','I’ll review the reference and its evidence before authorizing implementation.'],
+repair:['Applying surgical fix','I’ll address the identified defect without replacing approved work.'],
+revision_validation:['Verifying repair','I’ll verify the changed components and check for regressions.'],
+schema_repair:['Correcting schema','I’ll correct the invalid block schema while preserving the design.'],
+plan_design:['Planning layout','I’ll propose a responsive visual strategy and identify design constraints.'],
+plan_feasibility:['Assessing feasibility','I’ll check the design proposal against the native compiler capabilities.'],
+plan_agreement:['Reviewing strategy','I’ll evaluate both proposals against the work order before production begins.'],
+design_correction:['Refining design','I’ll address the design findings in the reference.'],
+dispute_resolution:['Resolving disagreement','I’ll review the specialist challenge against the recorded evidence.'],
+scope_resolution:['Resolving scope','I’ll assess the capability gap against the agreed scope.'],
+delivery_decision:['Reviewing delivery','I’ll assess the remaining findings and delivery readiness.']};
+const label=t=>tasks[t]?.[0]||String(t||'Assigned task').replaceAll('_',' ');
+const clean=v=>typeof v==='string'?v.slice(0,1600):'';
+const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!=null)n.textContent=String(value);if(cls)n.className=cls;return n;};
+let active=null,view=null,listMode=false,request=0,follow=true,historyPage=1;
+const make=record=>({record,events:[],nodes:new Map(),format:record?.context?.outputType||record?.outputType||'html',status:record?.status||'running'});
+function append(role,heading,body){
+chat.querySelector('.sm-team-empty')?.remove();
+const row=el('article',null,'sm-group-message');row.dataset.role=role;
+const avatar=el('span',(labels[role]||'System').charAt(0),'sm-group-avatar'), content=el('div',null,'sm-group-message-content'), title=el('strong',(labels[role]||'System')+' · '+heading), text=el('p',body,'sm-group-bubble');
+content.append(title,text);row.append(avatar,content);chat.append(row);if(follow)chat.scrollTop=chat.scrollHeight;return {text,title};
+}
+function partialSummary(text){const m=text.match(/"summary"\s*:\s*"((?:[^"\\]|\\[\s\S])*)(?:"|$)/);if(!m)return '';try{return JSON.parse('"'+m[1]+'"');}catch{return '';}}
+function parsed(text){try{return JSON.parse(text.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''));}catch{return null;}}
+function report(task,role,text){
+const a=parsed(text);
+if(a&&typeof a==='object'){
+if(task==='boss'&&Array.isArray(a.requirements))return 'I established '+a.requirements.length+' requirements for '+(a.title||'this job')+'. '+a.requirements.filter(x=>x.basis==='brief').slice(0,4).map(x=>x.requirement).filter(Boolean).join(' ');
+if(typeof a.summary==='string')return a.summary;
+if(typeof a.reason==='string')return a.reason;
+if(Array.isArray(a.blocks))return 'The native block plan contains '+a.blocks.length+' top-level blocks. Compiler and browser verification are still required.';
+if(Array.isArray(a.issues))return a.issues.length+' findings recorded'+(a.decision?' · '+a.decision:'')+'. '+a.issues.slice(0,3).map(x=>x.message||x.reason||x.description||'').filter(Boolean).join(' ');
+}
+if(view?.format==='html'&&['boss','designer','validator'].includes(role)&&!/^\s*</.test(text))return clean(text);
+if(/<section\b/i.test(text))return 'The HTML section reference is prepared. Rendering and review remain separate checks.';
+return '';
+}
+function render(type,d){
+const role=d.role||d.sender||d.from||'orchestrator', task=d.task||role,key=role+'|'+task,n=view.nodes.get(key);
+if(type==='agent_start'){
+append(role,label(task),tasks[task]?.[1]||'I’ll work on the assigned '+label(task)+' task.');
+view.nodes.set(key,{text:'',row:null});return;}
+if(type==='agent_delta'){
+if(!n||typeof d.text!=='string')return;n.text=(n.text+d.text).slice(0,120000);
+const prose=view.format==='html'&&['boss','designer','validator'].includes(role)&&!/^\s*</.test(n.text);
+const readable=prose?n.text:partialSummary(n.text);
+if(readable){if(!n.row)n.row=append(role,'Working update',clean(readable));else n.row.text.textContent=clean(readable);if(follow)chat.scrollTop=chat.scrollHeight;}return;}
+if(type==='agent_complete'||type==='agent_failure'){
+if(type==='agent_failure'){append(role,'Request interrupted',clean(d.message)||'The request failed; see the technical diagnostics.');return;}
+if(!n)return;const result=report(task,role,n.text);
+if(result&&!task.startsWith('plan_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.text.textContent=clean(result);}else append(role,'Report',clean(result));}
+return;}
+if(type==='planning_proposal'||type==='planning_agreement'){
+const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=type==='planning_agreement'?'Plan decision: '+d.decision:'Proposal: '+d.decision;
+if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.text.textContent=clean(d.summary);}else append(actor,heading,clean(d.summary));return;}
+if(type==='handoff'&&d.type==='assignment'){append('boss','To Designer','The work order is ready. Please propose a design for '+(d.requirements?.title||'the assigned brief')+'.');return;}
+if(type==='agent_message'){const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' ')+' → '+(labels[d.receiver]||d.receiver||'Team'),reason);return;}
+if(type==='agent_decision'){append(d.owner||role,'Decision: '+d.decision,clean(d.summary)||'Recorded decision: '+d.decision);return;}
+if(type==='tool_invocation'){append(role,'Tool request',clean(d.reason)||String(d.tool||'Browser evidence'));return;}
+if(type==='job_error'){append('orchestrator','Production interrupted',clean(d.message)||'Inspect History before retrying.');return;}
+if(type==='job_resumed'){append('orchestrator','Resumed','Continuing from the recorded checkpoint.');return;}
+if(type==='job_complete')append('orchestrator','Production status',String(d.controlAction||d.status||'Review required')+' · Work preserved in History.');
+}
+function recordEvent(thread,type,data){thread.events.push({type,data});if(type==='job_title')thread.record={...thread.record,title:data.title};if(type==='job_error')thread.status='failed';if(type==='job_complete')thread.status=data.status||data.controlAction||'completed';}
+function show(thread){
+++request;listMode=false;view=thread;follow=true;chat.replaceChildren();job.textContent=thread.record.jobId+' · '+(thread.record.title||'Production');
+roster.hidden=thread!==active;footer.hidden=thread!==active;back.textContent='Threads';
+thread.nodes.clear();for(const e of thread.events)render(e.type,e.data);
+if(!chat.children.length)chat.append(el('p','No conversation events yet.','sm-team-empty'));
+}
+async function get(path='',params={}){
+const cfg=window.SyndaMorphTeam,url=new URL(cfg.historyUrl+path,location.href);Object.entries(params).forEach(([k,v])=>url.searchParams.set(k,v));const res=await fetch(url,{credentials:'same-origin',headers:{'X-WP-Nonce':cfg.nonce}});if(!res.ok)throw Error('History request failed ('+res.status+').');return res.json();
+}
+async function openThread(id){
+if(active&&Number(active.record.id)===Number(id)){show(active);return;}
+const token=++request;chat.replaceChildren(el('p','Loading conversation…','sm-team-empty'));
+try{const record=await get('/'+encodeURIComponent(id));if(token!==request)return;const thread=make(record);thread.events=record.events||[];show(thread);}catch(e){if(token===request)chat.replaceChildren(el('p',e.message,'sm-team-empty'));}
+}
+async function threads(page=1){
+const token=++request;listMode=true;view=null;historyPage=page;roster.hidden=true;footer.hidden=true;job.textContent='Job conversations';back.textContent=active?'Current job':'Refresh';chat.replaceChildren(el('p','Loading threads…','sm-team-empty'));
+try{const data=await get('',{category:'GEN',sort:'newest',page});if(token!==request)return;chat.replaceChildren();const rows=data.jobs||[];
+for(const item of rows){const b=el('button',null,'sm-group-thread');b.type='button';b.append(el('strong',item.jobId+' · '+item.title),el('small',item.status+' · '+item.createdAt));b.addEventListener('click',()=>openThread(item.id));chat.append(b);}
+if(!rows.length)chat.append(el('p','No saved production conversations.','sm-team-empty'));
+const nav=el('div',null,'sm-group-pages');for(const [name,target,disabled] of [['Previous',page-1,page<=1],['Next',page+1,!data.more]]){const b=el('button',name,'sm-team-secondary');b.type='button';b.disabled=disabled;b.addEventListener('click',()=>threads(target));nav.append(b);}chat.append(nav);
+}catch(e){if(token===request)chat.replaceChildren(el('p',e.message,'sm-team-empty'));}
+}
+back.addEventListener('click',()=>listMode&&active?show(active):threads(listMode?historyPage:1));
+chat.addEventListener('scroll',()=>{follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<70;},{passive:true});
+function reset(record=null){++request;active=record?make(record):null;view=null;listMode=false;if(active)show(active);else{chat.replaceChildren(el('p','Start a job or open saved threads.','sm-team-empty'));job.textContent='No job selected';back.textContent='Threads';roster.hidden=false;footer.hidden=false;}}
+function event(type,data){
+if(type==='ready'){reset(data);return;}
+if(!active)return;
+recordEvent(active,type,data);
+if(view===active&&!listMode){if(type==='job_title')job.textContent=active.record.jobId+' · '+data.title;render(type,data);}
+}
+window.SyndaMorphProductionGroup=Object.freeze({reset,event,taskLabel:label});
 })();

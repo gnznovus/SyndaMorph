@@ -293,7 +293,7 @@
         const message = data.message || 'Production failed without a recorded explanation.';
         const failureLabel={budget:'Budget guard',message_integrity:'Handoff integrity',
             artifact_integrity:'Artifact integrity',infrastructure:'Model or browser transport'}[data.failureKind];
-        const label = failureLabel || ({compilation:'Native block compilation',generation:'Model generation',budget:'Budget guard',context:'Context preparation',output_limit:'Output size validation',output_safety:'Output safety validation',preflight:'Production preflight',system:'Production system',connection:'Connection / stream'})[stage] || 'Unclassified failure';
+        const label = failureLabel || ({planning:'Planning contract',compilation:'Native block compilation',generation:'Model generation',budget:'Budget guard',context:'Context preparation',output_limit:'Output size validation',output_safety:'Output safety validation',preflight:'Production preflight',system:'Production system',connection:'Connection / stream'})[stage] || 'Unclassified failure';
         const item = document.createElement('li');
         item.className = 'sm-team-step sm-team-failure';
         item.setAttribute('role','alert');
@@ -317,7 +317,7 @@
             if (generated) {
                 setAgent(role,'success');
                 const pill = root.querySelector('[data-agent="'+role+'"] .sm-status-pill');
-                if (pill) pill.textContent = 'Generated';
+                if (pill) {pill.textContent = 'Output rejected';pill.dataset.state='error';}
             } else if (stage === 'generation' || (!data.stage && entry)) setAgent(role,'error');
         }
         // Never leave an active model labelled "Generating" after a terminal event.
@@ -387,8 +387,8 @@
             setAgent(data.role, 'running');
             const activityPill=root.querySelector('[data-agent="'+data.role+'"] .sm-status-pill');
             if(activityPill)activityPill.textContent=window.SyndaMorphProductionGroup?.taskLabel(data.task||data.role)||'Generating';
-            text(activeAgent,(labels[data.role]||data.role)+' · '+(taskLabels[data.task]||data.task||'generation'));
-            text(operation,taskLabels[data.task]||data.task||'Generating');
+            text(activeAgent,(labels[data.role]||data.role)+' · '+(window.SyndaMorphProductionGroup?.taskLabel(data.task||data.role)||data.task||'Assigned task'));
+            text(operation,window.SyndaMorphProductionGroup?.taskLabel(data.task||data.role)||data.task||'Assigned task');
             addMessage(data.role,data.task || data.role);
             setFeed(labels[data.role] + ' generating', 'running');
         } else if (type === 'agent_delta' && messages.has(data.role) && typeof data.text === 'string') {
