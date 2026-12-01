@@ -2514,3 +2514,60 @@ expect(syndamorph_team_failure_payload(new WP_Error('sm_challenge_binding','Fixt
     'A malformed challenge was classified as an ordinary agent dispute or a budget stop.');
 $GLOBALS['wpdb']=$previousWpdb;
 echo "PASS: evidence-bound disputes, deterministic recovery, and failed-job cost accounting\n";
+
+
+// GEN-000041: CSS's implicit "to bottom" gradient must normalize locally,
+// without a second provider request or a guessed design change.
+$gen41Plan=array('version'=>1,'blocks'=>array(array('id'=>'hero','type'=>'group',
+    'style'=>array('gradient'=>'linear-gradient(#18283a,#0d1520)'),
+    'children'=>array(array('id'=>'welcome','type'=>'heading','text'=>'Welcome','level'=>2)))));
+$gen41Rejected=syndamorph_compile_block_plan(wp_json_encode($gen41Plan));
+expect(is_wp_error($gen41Rejected)&&
+    str_ends_with($gen41Rejected->get_error_message(),'Invalid two-color gradient.'),
+    'GEN-041 fixture must reproduce the compiler error before automatic normalization.');
+$gen41Diag=array('code'=>$gen41Rejected->get_error_code(),
+    'message'=>$gen41Rejected->get_error_message(),
+    'field'=>$gen41Rejected->get_error_data()['field']);
+$gen41Fixed=syndamorph_compiler_auto_repair($gen41Plan,$gen41Diag);
+expect(is_array($gen41Fixed)&&$gen41Fixed['compiled']===true&&
+    $gen41Fixed['plan']['blocks'][0]['style']['gradient']==='linear-gradient(180deg,#18283a,#0d1520)'&&
+    $gen41Fixed['plan']['blocks'][0]['children']===$gen41Plan['blocks'][0]['children']&&
+    $gen41Plan['blocks'][0]['style']['gradient']==='linear-gradient(#18283a,#0d1520)',
+    'GEN-041 gradient recovery must be deterministic, lossless and preserve the original draft.');
+expect(syndamorph_native_gradient('linear-gradient(#18283a,#0d1520)')===null&&
+    syndamorph_native_gradient('linear-gradient(#18283a,#0d1520)',true)==='linear-gradient(180deg,#18283a,#0d1520)'&&
+    syndamorph_native_gradient('linear-gradient(to right,#18283a,#0d1520)',true)===null,
+    'Only proven CSS-default normalization is authorized; unsupported directions still require review.');
+
+$quotaTransport=array('requestId'=>'safe-fixture-id','state'=>'not_dispatched',
+    'reason'=>'consumer_quota_exceeded','httpStatus'=>429,'responseDeltaBytes'=>0);
+$quotaError=new WP_Error('sm_generation_transport','Shared streaming did not finish.',
+    array('stage'=>'generation','role'=>'developer','task'=>'schema_repair','transport'=>$quotaTransport));
+expect(syndamorph_team_quota_pause_eligible($quotaError),
+    'GEN-041 quota failure should be safely suspendable when request was not dispatched.');
+expect(!syndamorph_team_quota_pause_eligible(new WP_Error('sm_generation_transport','Unknown request',
+    array('transport'=>array_replace($quotaTransport,array('state'=>'unknown')))))&&
+    !syndamorph_team_quota_pause_eligible(new WP_Error('sm_generation_transport','Other server failure',
+    array('transport'=>array_replace($quotaTransport,array('httpStatus'=>502)))))&&
+    !syndamorph_team_quota_pause_eligible(new WP_Error('sm_team_budget','Job budget reached',
+    array('transport'=>$quotaTransport))),
+    'Unknown/dispatched failures, non-429 errors and job-budget caps cannot use quota resume.');
+$GLOBALS['wpdb']=new class {
+    public string $prefix='fixture_';
+    public function prepare(string $sql,...$args):string {
+        foreach($args as $arg)$sql=preg_replace('/%[ds]/',(string)$arg,$sql,1);
+        return $sql;
+    }
+    public function get_results(string $sql,string $format):array {return array();}
+    public function get_var(string $sql) {return null;}
+};
+$quotaEvents=array();
+$quotaPaused=syndamorph_team_quota_suspend($quotaError,41,'gutenberg',
+    static function($type,$data)use(&$quotaEvents){$quotaEvents[$type]=$data;});
+expect($quotaPaused===true&&($quotaEvents['recovery_suspended']['transport']['state']??null)==='not_dispatched'&&
+    ($quotaEvents['job_complete']['status']??null)==='paused'&&
+    ($quotaEvents['job_complete']['resumeAvailable']??null)===true&&
+    is_string(get_option('syndamorph_job_resume_signature_41','')),
+    'GEN-041 must suspend safely with replay signature, reason and resumable state.');
+$GLOBALS['wpdb']=$previousWpdb;
+echo "PASS: GEN-000041 deterministic gradient and safe quota suspension.\\n";
