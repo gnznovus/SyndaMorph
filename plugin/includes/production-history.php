@@ -229,7 +229,7 @@ function syndamorph_job_control_requested(int $id): string {
  * never calls a provider for an already completed operation.
  */
 function syndamorph_job_resume_signature(): string {
-    $files=array('production-collaboration.php','ai-team-real.php','production-settings.php','production-dispatcher.php','production-preplanning.php',
+    $files=array('production-collaboration.php','ai-team-real.php','production-settings.php','production-dispatcher.php','production-preplanning.php','production-meeting.php','production-text-surgery.php',
         'production-block-plan.php','production-surgery.php','production-repair.php',
         'production-tools.php','production-visual-qa.php','production-job-memory.php','production-learning.php',
         'production-source.php','production-validation-recovery.php','shared-backend-bridge.php','production-standards.php','production-specification.php','production-reference.php',

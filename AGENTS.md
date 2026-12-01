@@ -9,3 +9,5 @@ The orchestrator is deterministic execution infrastructure, never a production d
 - Agent communication may use plain text or concise Markdown, tables, code spans and supported Mermaid flowcharts in existing human-readable fields. Reuse the safe shared rich-content renderer; preserve artifact schemas, raw technical evidence and execution authority.
 
 - Operational agent settings belong in the production settings registry and Model Configuration UI; resolve task > agent > global preferences, enforce provider/budget bounds, snapshot each job. Do not introduce duplicate hardcoded operational caps. Security and schema invariants remain code-enforced.
+
+- Urgent meetings are agent-initiated advisory discussions using the shared dispatcher; never automatically approve artifacts or replace stage ownership. Reuse existing budgets, role scope and validation gates. Prefer transactional targeted surgery for existing proposals, HTML and native plans; use artifact-specific adapters, preserve approved content and retain rejected candidates separately.

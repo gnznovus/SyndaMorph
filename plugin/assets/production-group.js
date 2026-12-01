@@ -5,6 +5,10 @@ const $=id=>document.getElementById(id), chat=$('sm-group-chat'), job=$('sm-grou
 if(!chat||!job||!back)return;
 const labels={boss:'Bossy',designer:'Designer',developer:'Developer',validator:'QA',reference:'Developer',orchestrator:'Orchestrator'};
 const tasks={
+meeting_boss:['Urgent meeting','I’ll help resolve the issue with the invited specialists.'],
+meeting_designer:['Urgent meeting','I’ll assess design alternatives with the team.'],
+meeting_developer:['Urgent meeting','I’ll assess implementation alternatives with the team.'],
+meeting_validator:['Urgent meeting','I’ll assess the quality risks and required verification.'],
 boss:['Analyzing requirements','I’ll review the brief and establish the production requirements.'],
 designer:['Designing reference','I’ll build the visual reference from the approved requirements.'],
 developer:['Compiling blocks','I’ll translate the approved design into editable native blocks.'],
@@ -23,12 +27,12 @@ dispute_resolution:['Resolving disagreement','I’ll review the specialist chall
 scope_resolution:['Resolving scope','I’ll assess the capability gap against the agreed scope.'],
 delivery_decision:['Reviewing delivery','I’ll assess the remaining findings and delivery readiness.']};
 const label=t=>tasks[t]?.[0]||String(t||'Assigned task').replaceAll('_',' ');
-const clean=v=>typeof v==='string'?v.slice(0,1600):'';
+const clean=v=>typeof v==='string'?v:'';
 const el=(tag,value,cls)=>{const n=document.createElement(tag);if(value!=null)n.textContent=String(value);if(cls)n.className=cls;return n;};
 let active=null,view=null,listMode=false,request=0,follow=true,historyPage=1;
 const renderers=new Set();
 let replay=false, activity=null, activityNode=null, activityTimer=null, queueTimer=null, pending=[], lastShown=0;
-const pace=400, stall=20000;
+const pace=650, stall=20000;
 function removeActivity(){if(activityTimer!==null)clearInterval(activityTimer);activityTimer=null;activityNode?.remove();activityNode=null;}
 function paintActivity(){
  if(!activity||replay||view!==active||listMode){removeActivity();return;}
@@ -71,10 +75,20 @@ update(body,complete);return {text,title,update};
 }
 function partialSummary(text){const m=text.match(/"summary"\s*:\s*"((?:[^"\\]|\\[\s\S])*)(?:"|$)/);if(!m)return '';let value=m[1];for(let i=0;i<6;i++){try{return JSON.parse('"'+value+'"');}catch{value=value.slice(0,-1);}}return '';}
 function parsed(text){try{return JSON.parse(text.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''));}catch{return null;}}
+function qaReport(a){
+const issues=Array.isArray(a.issues)?a.issues:[],summary=clean(a.summary);
+const findings=issues.map(x=>{
+ const detail=clean(x.detail||x.problem||x.message||x.reason||x.description);
+ if(!detail)return '';
+ return '- **'+[x.severity,x.component||x.target,x.category].filter(Boolean).join(' · ')+'** — '+detail+(x.requiredChange?'\n  Requested change: '+clean(x.requiredChange):'');
+}).filter(Boolean);
+return [summary,findings.length?'**Actionable findings**\n'+findings.join('\n'):'',!summary&&!findings.length?'QA recorded '+String(a.decision||'a review')+'. See the technical evidence for verification details.':''].filter(Boolean).join('\n\n');
+}
 function report(task,role,text){
 const a=parsed(text);
 if(a&&typeof a==='object'){
 if(task==='boss'&&Array.isArray(a.requirements))return 'I established '+a.requirements.length+' requirements for '+(a.title||'this job')+'. '+a.requirements.filter(x=>x.basis==='brief').slice(0,4).map(x=>x.requirement).filter(Boolean).map(x=>'\n- '+x).join('');
+if(role==='validator'&&Array.isArray(a.issues))return qaReport(a);
 if(typeof a.summary==='string')return a.summary;
 if(typeof a.reason==='string')return a.reason;
 if(Array.isArray(a.blocks))return 'The native block plan contains '+a.blocks.length+' top-level blocks. Compiler and browser verification are still required.';
@@ -88,7 +102,7 @@ function render(type,d){
 const role=d.role||d.sender||d.from||'orchestrator', task=d.task||role,key=role+'|'+task,n=view.nodes.get(key);
 if(type==='agent_start'){
 append(role,label(task),tasks[task]?.[1]||'I’ll work on the assigned '+label(task)+' task.');
-view.nodes.set(key,{text:'',row:null});return;}
+view.nodes.set(key,{text:'',row:null,reported:false});return;}
 if(type==='agent_delta'){
 if(!n||typeof d.text!=='string')return;n.text=(n.text+d.text).slice(0,120000);
 const prose=view.format==='html'&&['boss','designer','validator'].includes(role)&&!/^\s*[<{\[]/.test(n.text);
@@ -97,15 +111,31 @@ if(readable){if(!n.row)n.row=append(role,'Working update',readable,false);else n
 if(type==='agent_complete'||type==='agent_failure'){
 if(type==='agent_failure'){if(n?.row)n.row.update(partialSummary(n.text)||n.text,true);append(role,'Request interrupted',clean(d.message)||'The request failed; see the technical diagnostics.');return;}
 if(!n)return;const result=report(task,role,n.text);
-if(result&&!task.startsWith('plan_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.update(result,true);}else append(role,'Report',clean(result));}
+if(result&&!task.startsWith('plan_')&&!task.startsWith('meeting_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.update(result,true);}else n.row=append(role,'Report',clean(result));n.reported=true;}
 return;}
+if(type==='meeting_open'){append(role,'Urgent meeting · '+(d.participants||[]).map(x=>labels[x]||x).join(', '),[d.reason,d.question].filter(Boolean).join('\n\n'));return;}
+if(type==='meeting_message'){
+ const node=view.nodes.get(role+'|meeting_'+role),heading=d.action==='send'?'Meeting → '+(labels[d.recipient]||d.recipient):'Meeting · '+d.action;
+ if(node?.row){node.row.title.textContent=(labels[role]||role)+' · '+heading;node.row.update(d.summary,true);}else append(role,heading,d.summary);return;
+}
+if(type==='meeting_close'){append('orchestrator',d.status==='resolved'?'Meeting resolved · Resuming task':'Meeting '+d.status,d.summary);return;}
+if(type==='proposal_surgery'){append(role,'Proposal surgery','Updated '+(d.changes||[]).length+' targeted fragment(s); previous discussion preserved.');return;}
 if(type==='planning_correction'){append('orchestrator','Message correction',clean(d.message)||'The agent will correct its message before routing.');return;}
 if(type==='planning_proposal'||type==='planning_agreement'){
 const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=(d.action==='approve'?'Approved':d.action==='escalate'?'Escalated':'Planning message')+(d.action==='send'?' → '+(labels[d.recipient]||d.recipient):'');
 const body=[d.decision,d.summary].filter(Boolean).join('\n\n');if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.update(body,true);}else append(actor,heading,body);return;}
 if(type==='handoff'&&d.type==='assignment'){append('boss','To Designer','The work order is ready. Please propose a design for '+(d.requirements?.title||'the assigned brief')+'.');return;}
-if(type==='agent_message'){const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' ')+' → '+(labels[d.receiver]||d.receiver||'Team'),reason);return;}
-if(type==='agent_decision'){append(d.owner||role,'Decision: '+d.decision,clean(d.summary)||'Recorded decision: '+d.decision);return;}
+if(type==='agent_message'){if(role==='validator'&&['approval','changes_requested'].includes(d.type))return;const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' ')+' → '+(labels[d.receiver]||d.receiver||'Team'),reason);return;}
+if(type==='agent_decision'){
+ const owner=d.owner||role;
+ if(owner==='validator'){
+   const t=d.stage==='implementation_qa'?'validation':d.stage, node=view.nodes.get(owner+'|'+t);
+   const body=qaReport({...d.payload,summary:d.payload?.summary||d.summary,issues:d.issues||[]});
+   if(node?.row){node.row.title.textContent='QA · '+String(d.decision).replaceAll('_',' ');node.row.update(body,true);node.reported=true;}
+   else append(owner,String(d.decision).replaceAll('_',' '),body);
+ }else append(owner,'Decision: '+d.decision,clean(d.summary)||'Recorded decision: '+d.decision);
+ return;
+}
 if(type==='tool_invocation'){append(role,'Tool request',clean(d.reason)||String(d.tool||'Browser evidence'));return;}
 if(type==='job_error'){append('orchestrator','Production interrupted',clean(d.message)||'Inspect History before retrying.');return;}
 if(type==='job_resumed'){append('orchestrator','Resumed','Continuing from the recorded checkpoint.');return;}

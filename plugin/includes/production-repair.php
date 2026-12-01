@@ -3,6 +3,7 @@ require_once __DIR__.'/production-settings.php';
 /** Native production scope, capability and repair policy. No provider calls here. */
 if (!defined('ABSPATH')) exit;
 function syndamorph_agent_scope(string $role,string $task): bool {
+    if($task==='meeting_'.$role&&in_array($role,array('boss','designer','developer','validator'),true))return true;
     return in_array($task,array(
         'boss'=>array('boss','plan_agreement','final_approval','scope_resolution','dispute_resolution','delivery_decision'),
         'validator'=>array('validation','revision_validation'),
@@ -379,4 +380,20 @@ function syndamorph_repair_container(array $node,array $reference,array $native)
     if($direction===null||($node['style']['justifyContent']??'left')===$direction)return null;
     $replacement=$node;$replacement['style']['justifyContent']=$direction;
     return array('id'=>$node['id'],'replacement'=>$replacement);
+}
+
+/** Compact repeated optional evidence only; never silently discard the assigned scope or findings. */
+function syndamorph_repair_compact_context(array $context,int $limit): array {
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
+    $keys=array('referenceMeasurements','nativeMeasurements','measurements');
+    // Keep each viewport and at least one matching measurement; prioritize the original scoped order.
+    foreach(array(6,4,2,1) as $count){
+        foreach($keys as $key)if(is_array($context[$key]??null)){
+            foreach($context[$key] as &$sample)if(is_array($sample['elements']??null))$sample['elements']=array_slice($sample['elements'],0,$count);
+            unset($sample);
+        }
+        $context['measurementExtraction']='Scoped evidence excerpts compacted; issue focus, authorized nodes and independent validation retained. Request a precise diagnostic for missing evidence.';
+        if(strlen(wp_json_encode($context))<=$limit)return $context;
+    }
+    return $context;
 }

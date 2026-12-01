@@ -73,6 +73,7 @@ function syndamorph_production_cached_contract(): string {
 function syndamorph_production_task_context(string $role,string $task): string {
     $s=syndamorph_production_standards();
     $skills=in_array($task,array('validation','revision_validation'),true)?'validator':$role;
+    $qa=$role==='validator'?' Communicate directly to the team: distinguish verified successes from actionable defects and unverified checks. Describe measured evidence, impact and next steps in readable prose or bullets in the available summary and detail fields. Avoid status-only reports and invented findings.':'';
     return 'Task: '.$task.'. Skills: '.($s['skills'][$skills]??'').
-        ($task==='designer'||$task==='design_correction' ? '\nDesigner owns the scoped HTML/CSS visual reference. Follow the stage response contract. Never add scripts or external dependencies.' : '\nPerform only the assigned task. Keep reports compact. Do not generate artifacts in planning. In QA, distinguish actionable defects from host responsibilities. JSON requests must return only JSON.') . "\n" . syndamorph_agent_communication();
+        ($task==='designer'||$task==='design_correction' ? '\nDesigner owns the scoped HTML/CSS visual reference. Follow the stage response contract. Never add scripts or external dependencies.' : '\nPerform only the assigned task. Keep reports compact. Do not generate artifacts in planning. In QA, distinguish actionable defects from host responsibilities. JSON requests must return only JSON.') . "\n" . syndamorph_agent_communication().$qa;
 }

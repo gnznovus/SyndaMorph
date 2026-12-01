@@ -31,6 +31,10 @@ await page.evaluate(()=>window.SyndaMorphProductionGroup.event('agent_delta',{ro
 await chat.locator('.sm-group-activity-label').filter({hasText:'Developer is typing'}).waitFor();
 await page.evaluate(()=>window.SyndaMorphProductionGroup.streamClosed());
 assert.equal(await chat.locator('.sm-group-activity').count(),0);
+await page.evaluate(()=>{const g=window.SyndaMorphProductionGroup;g.reset({id:2,jobId:'GEN-2',outputType:'gutenberg'});g.setReplay(true);g.event('agent_start',{role:'validator',task:'revision_validation'});g.event('agent_delta',{role:'validator',task:'revision_validation',text:JSON.stringify({decision:'changes_requested',issues:[{component:'hero',severity:'high',detail:'CTA contrast is 2.4:1'}]})});g.event('agent_complete',{role:'validator',task:'revision_validation'});g.event('agent_decision',{owner:'validator',stage:'revision_validation',decision:'changes_requested',issues:[{component:'hero',severity:'high',detail:'CTA contrast is 2.4:1'}]});g.event('meeting_open',{role:'developer',participants:['designer'],reason:'Contrast blocker',question:'Alternative?'});g.event('meeting_close',{role:'developer',status:'resolved',summary:'Use supported fields'});g.setReplay(false);});
+assert.equal(await chat.locator('.sm-group-bubble').filter({hasText:'CTA contrast is 2.4:1'}).count(),1);
+assert.match(await chat.innerText(),/Urgent meeting/);
+assert.match(await chat.innerText(),/Meeting resolved/);
 await page.evaluate(()=>window.SyndaMorphProductionGroup.reset());
 assert.equal(await chat.locator('.sm-rich-diagram').count(),0);
 console.log('PASS: streamed conversation Markdown, color swatches, tables, safe flowcharts and cleanup.');

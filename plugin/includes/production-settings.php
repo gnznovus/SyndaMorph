@@ -2,7 +2,7 @@
 /** Registry of local operational preferences; backend and protocol limits remain authoritative. */
 if(!defined('ABSPATH'))exit;
 function syndamorph_production_settings_tasks(): array {
-    return array('boss'=>'boss','plan_agreement'=>'boss','final_approval'=>'boss','scope_resolution'=>'boss','dispute_resolution'=>'boss','delivery_decision'=>'boss','designer'=>'designer','plan_design'=>'designer','design_correction'=>'designer','reference'=>'developer','developer'=>'developer','plan_feasibility'=>'developer','schema_repair'=>'developer','repair'=>'developer','validator'=>'validator','validation'=>'validator','revision_validation'=>'validator');
+    return array('boss'=>'boss','plan_agreement'=>'boss','final_approval'=>'boss','scope_resolution'=>'boss','dispute_resolution'=>'boss','delivery_decision'=>'boss','designer'=>'designer','plan_design'=>'designer','design_correction'=>'designer','reference'=>'developer','developer'=>'developer','plan_feasibility'=>'developer','schema_repair'=>'developer','repair'=>'developer','validator'=>'validator','validation'=>'validator','revision_validation'=>'validator','meeting_boss'=>'boss','meeting_designer'=>'designer','meeting_developer'=>'developer','meeting_validator'=>'validator');
 }
 function syndamorph_production_settings_registry(): array {
     $r=array(
@@ -14,6 +14,7 @@ function syndamorph_production_settings_registry(): array {
         'job_seconds'=>array('Global Defaults','Job execution time (seconds)',1200,60,1200,'PHP execution time preference; server limits still apply.'),
         'repair_seconds'=>array('Recovery & Adaptive Surgery','Repair elapsed limit (seconds)',1000,30,1000,'Elapsed job time before ending repair.'),
         'review_percent'=>array('Recovery & Adaptive Surgery','Review reserve (% of working budget)',10,1,25,'Reserve for final review during repair.'),
+        'meeting_requests'=>array('Collaboration','Urgent meetings per task',3,1,12,'Maximum meeting requests before the affected task requires review.'),
         'conversation_turns'=>array('Collaboration','Conversation turns',12,3,40,'Maximum messages before execution suspension.'),
         'identical_messages'=>array('Collaboration','Identical message occurrences',2,2,4,'Suspend on this occurrence of the same sender response.'),
         'design_tool_requests'=>array('Collaboration','Design diagnostic requests',3,1,12,'Maximum design review tool requests.'),

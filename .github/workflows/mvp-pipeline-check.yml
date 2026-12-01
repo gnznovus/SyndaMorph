@@ -29,6 +29,9 @@ on:
       - 'plugin/includes/production-collaboration.php'
       - 'plugin/includes/production-dialogue.php'
       - 'plugin/includes/production-preplanning.php'
+      - 'plugin/includes/production-meeting.php'
+      - 'plugin/includes/production-text-surgery.php'
+      - 'tests/production-meeting-test.php'
       - 'plugin/includes/production-settings.php'
       - 'plugin/includes/production-settings-admin.php'
       - 'tests/production-settings-test.php'
@@ -96,6 +99,9 @@ on:
       - 'plugin/includes/production-collaboration.php'
       - 'plugin/includes/production-dialogue.php'
       - 'plugin/includes/production-preplanning.php'
+      - 'plugin/includes/production-meeting.php'
+      - 'plugin/includes/production-text-surgery.php'
+      - 'tests/production-meeting-test.php'
       - 'plugin/includes/production-settings.php'
       - 'plugin/includes/production-settings-admin.php'
       - 'tests/production-settings-test.php'
@@ -207,6 +213,9 @@ jobs:
           php -l plugin/includes/production-settings-admin.php
           php tests/production-settings-test.php
           php tests/production-preplanning-test.php
+          php -l plugin/includes/production-meeting.php
+          php -l plugin/includes/production-text-surgery.php
+          php tests/production-meeting-test.php
           php -l plugin/includes/production-specification.php
           php -l plugin/includes/production-reference.php
           php -l plugin/includes/production-touch.php

@@ -13,6 +13,8 @@ require_once __DIR__.'/production-specification.php';
 require_once __DIR__.'/production-responsive.php';
 require_once __DIR__.'/production-dialogue.php';
 require_once __DIR__.'/production-preplanning.php';
+require_once __DIR__.'/production-meeting.php';
+require_once __DIR__.'/production-text-surgery.php';
 
 /**
  * Agent decisions are immutable facts. Execution gates belong to the
@@ -477,19 +479,9 @@ function syndamorph_repair_image_index(array $focus,array $viewports): int {
  * reference. A mismatch is a rejected transaction, never a partial mutation.
  */
 function syndamorph_design_surgery(string $reference,array $response) {
-    $edits=$response['edits']??null;
-    if(!is_array($edits)||!array_is_list($edits)||count($edits)<1||count($edits)>5)
-        return new WP_Error('sm_design_surgery_contract','Expected one to five scoped {find,replace} edits.');
-    $candidate=$reference;$changed=array();
-    foreach($edits as $edit){
-        $find=$edit['find']??null;$replace=$edit['replace']??null;
-        if(!is_string($find)||!is_string($replace)||$find===''||strlen($find)>2400||strlen($replace)>3600||
-            substr_count($candidate,$find)!==1||$find===$replace)
-            return new WP_Error('sm_design_surgery_scope','Edit must replace exactly one existing bounded fragment.');
-        $candidate=str_replace($find,$replace,$candidate);
-        $changed[]=array('beforeHash'=>hash('sha256',$find),'afterHash'=>hash('sha256',$replace),
-            'beforeBytes'=>strlen($find),'afterBytes'=>strlen($replace));
-    }
+    $patched=syndamorph_text_surgery($reference,$response['edits']??null,5,2400,3600);
+    if(is_wp_error($patched))return $patched;
+    $candidate=$patched['text'];$changed=$patched['changes'];
     if(strlen($candidate)>120000||!preg_match('~<section\\b~i',$candidate)||
         preg_match('~<\\s*(?:script|iframe|object|embed|form|link|meta)\\b|\\bon[a-z]+\\s*=|\\b(?:javascript:|https?://|@import)~i',$candidate))
         return new WP_Error('sm_reference_unsafe','Surgical design candidate failed HTML safety checks.');
@@ -623,6 +615,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         float $nextAllowance=0.0,array $toolArtifacts=array()) use (&$call,$verifyResumeBaseline,&$usage,&$metrics,&$events,&$calls,&$unmeteredReserve,$provider,$model,$in,$out,$max,$cutoff,$stream,$on_event,$prefix,$viewports,$scopeRegion,$validatorRecovery,&$validationPending) {
         $stage=$stage ?: $role;
         $planning=in_array($stage,array('plan_design','plan_feasibility','plan_agreement'),true);
+        $meetingStage=str_starts_with($stage,'meeting_');
         $control=syndamorph_job_control_gate();
         if(is_wp_error($control))return $control;
         $cached=syndamorph_job_resume_take($role,$stage);
@@ -635,7 +628,9 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $calls++;
             $events[]=array('role'=>$role,'task'=>$stage,'status'=>'completed',
                 'model'=>$model,'replayed'=>true);
-            if($planning)return $cached['text'];
+            $meeting=syndamorph_production_meeting_followup($cached['text'],$role,$stage,$instruction,$context,$cap,$images,$nextAllowance,$toolArtifacts,$call,$on_event);
+            if($meeting!==null)return $meeting;
+            if($planning||str_starts_with($stage,'meeting_'))return $cached['text'];
             $followup=syndamorph_production_tool_followup($cached['text'],$role,$stage,
                 $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
             return $followup===null?$cached['text']:$followup;
@@ -647,12 +642,15 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(!syndamorph_agent_scope($role,$stage))return new WP_Error('sm_agent_scope','Task outside agent scope.');
         // Retain the legacy cap parameter for tool-followup call compatibility.
         $providerLimit=syndamorph_production_token_preference($role,$stage,syndamorph_collab_output_cap($provider,$model));
-        $context['availableTools']=$planning?array():syndamorph_production_tool_catalog($role,$toolArtifacts);
+        $context['availableTools']=($planning||$meetingStage)?array():syndamorph_production_tool_catalog($role,$toolArtifacts);
         $encoded=wp_json_encode($context);
         $contextLimit=in_array($stage,array('repair','revision_validation'),true)?syndamorph_production_setting('repair_context_bytes'):syndamorph_production_setting('context_bytes');
+        if(in_array($stage,array('repair','revision_validation'),true))$context=syndamorph_repair_compact_context($context,$contextLimit);
+        $encoded=wp_json_encode($context);
         if (!is_string($encoded) || strlen($encoded)>$contextLimit) return new WP_Error('sm_team_context','Agent context exceeds safe limit.',array('stage'=>'context','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
         $system=syndamorph_production_task_context($role,$stage).syndamorph_production_extra_instructions($role)."\n".$instruction;
-        if(!$planning)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
+        if(!$meetingStage)$system.=syndamorph_production_meeting_contract();
+        if(!$planning&&!$meetingStage)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
             '{"action":"tool_request","toolRequest":{"name":"registered tool name","target":"authorized artifact","reason":"specific measurable question"}}. '.
             'The orchestrator will return measured or cached evidence; then complete the original assignment. Never request a tool merely to defer work and never request write permissions.';
         $restored=$validationPending&&$validatorRecovery['mode']==='reconcile';
@@ -722,7 +720,9 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             if($restored)$on_event('agent_reconciled',$receipt+array('text'=>$result['text']));
             else $on_event('agent_complete',$receipt);
         }
-        if($planning)return $result['text'];
+        $meeting=syndamorph_production_meeting_followup($result['text'],$role,$stage,$instruction,$context,$cap,$images,$nextAllowance,$toolArtifacts,$call,$on_event);
+        if($meeting!==null)return $meeting;
+        if($planning||$meetingStage)return $result['text'];
         $followup=syndamorph_production_tool_followup($result['text'],$role,$stage,
             $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
         return $followup===null?$result['text']:$followup;
@@ -933,7 +933,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'retainedHtmlSha256'=>$cssCheckpoint['htmlSha256'],'rawSha256'=>$cssCheckpoint['rawSha256'],
             'referenceSha256'=>hash('sha256',trim($reference))));
     }else{
-        $reference=$resume['referenceHtml']??$collaborate('designer','Build ONE self-contained semantic HTML section with scoped CSS as the visual benchmark. Use the 1440px view for design identity and adapt continuously through 375px. Account for required checkpoints, neighboring breakpoint widths, and intermediate sizes. Use fluid containers and type while preserving content, hierarchy and required states. Implement only native-compatible design features. Include the requested complete sections with finished content, no external assets, scripts, JS or markdown. Respect the native layout contract. Return only the HTML artifact.'.$sourceNote.$tabsDesignNote.$scrollDesignNote.$disclosureDesignNote,
+        $reference=$resume['referenceHtml']??$collaborate('designer','Build ONE self-contained semantic HTML section with scoped CSS as the visual benchmark. Use the 1440px view for design identity and adapt continuously through 375px. Account for required checkpoints, neighboring breakpoint widths, and intermediate sizes. Use fluid containers and type while preserving content, hierarchy and required states. Implement only native-compatible design features. Resolve any known unsupported design dependency with the relevant specialist before submitting; do not defer a known contrast or layout defect as ordinary QA. Include the requested complete sections with finished content, no external assets, scripts, JS or markdown. Respect the native layout contract. Return only the HTML artifact.'.$sourceNote.$tabsDesignNote.$scrollDesignNote.$disclosureDesignNote,
             array('brief'=>$brief,'requirements'=>$bossBrief)+$sourceContext+$touchContext+($productionPlan?array('productionPlan'=>$productionPlan):array()),
             syndamorph_collab_output_cap($provider,$model),$sourceImages,'designer',$assignmentBinding,$assignment,
             array('production-brief'=>$brief,'work-order'=>$bossBrief),array());
@@ -1925,7 +1925,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     array_flip(array('id','rule','pattern'))),$injectedLessons),
                 'imageScope'=>$repairScope['mode'],
                 'imageOrder'=>$imageOrder);
-            $instruction='Use the Boss instructions, prior attempts and measured geometry to select the smallest supported operation. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to eight combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
+            $instruction='Use the Boss instructions, prior attempts and measured geometry to select the smallest supported operation. For normal letter spacing use 0px or remove the override, not the literal normal. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to eight combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
             if($assignment['strategy']==='contract_correction')$instruction.=' Correct the specific contract failure in previousAttempts before trying new style values.';
             if($assignment['wrapParents'])$instruction.=' For structure, include wraps:[{"parent":"authorized parent","children":["consecutive direct child id"],"id":"new-group-id","style":{"contentWidth":"40rem"}}]. Preserve existing IDs and order. Include both wraps and changes for a hybrid operation. Core discards fluid blockGap; use supported child spacing if needed.';
             if($assignment['wrapParents']&&in_array('columns',array_column($editableNodes,'type'),true))
@@ -2103,7 +2103,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         syndamorph_dialogue_message('submission',$route,'validator','revision_validation',$reviewBinding,
             array('baseline'=>$best['identity'],'unresolved'=>$ledger['unresolved']),$on_event);
         $targetReview=$collaborate('validator',
-            'Inspect changed components and affected layout with the browser evidence. Return JSON {"decision":"approved|changes_requested","issues":[{"id":"stable id","component":"existing id","category":"alignment|spacing|height|typography|wrapping|other","scope":"section|component","severity":"high|medium|low","detail":"reference, previous and candidate evidence","repairStrategy":"optional: style|structure|hybrid"}]}. Use category content for literal copy disputes and consult copyComparison. Reuse issue IDs. A newly noticed defect does not imply a regression. Before claiming copy was added or removed, compare literal reference and candidate text; do not mistake excerpted measurements for complete copy. Report only open actionable issues; compiler checks are authoritative.',
+            'Inspect changed components and affected layout with the browser evidence. Return JSON {"decision":"approved|changes_requested","issues":[{"id":"stable id","component":"existing id","category":"alignment|spacing|height|typography|wrapping|other","scope":"section|component","severity":"high|medium|low","detail":"reference, previous and candidate evidence","repairStrategy":"optional: style|structure|hybrid"}],"summary":"human-readable evidence-based report"}. Use category content for literal copy disputes and consult copyComparison. Reuse issue IDs. A newly noticed defect does not imply a regression. Before claiming copy was added or removed, compare literal reference and candidate text; do not mistake excerpted measurements for complete copy. Report only open actionable issues; compiler checks are authoritative. Include a human-readable summary describing verified changes, remaining findings, and actionable next steps; distinguish measured facts from unknowns.',
             array('id'=>$id,'candidateHandoff'=>$candidateHandoff,'changedNodes'=>syndamorph_surgery_context(
                     syndamorph_collab_find($candidate['plan']['blocks'],$id)),
                 'baseline'=>$best['identity'],'previousIssues'=>array_values(array_filter($issues,static fn($issue)=>isset($affected[$issue['component']??'']))),
