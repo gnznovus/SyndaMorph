@@ -57,6 +57,21 @@ $sample['snapshot']['elements'][1]['checkTextTruncated']=false;
 expect(syndamorph_design_run_check($long,array($sample))['status']==='failed','Unrelated section text satisfied an explicit paragraph check.');
 $sample['snapshot']['elements'][1]['checkText']=$paragraph;
 expect(syndamorph_design_run_check($long,array($sample))['status']==='verified','The complete scoped literal was not recognized.');
+// GEN-044: a valid local fragment link does not need a target inside this section.
+$localLink=syndamorph_design_check_contract(array('kind'=>'link','selector'=>'#cta','value'=>'#reserve','widths'=>array(375)));
+$localSample=array('width'=>375,'snapshot'=>array('elementCount'=>1,'elements'=>array(
+    array('tag'=>'A','id'=>'cta','visible'=>true,'href'=>'#reserve','fragmentTarget'=>false,'keyboardReachable'=>true)
+)));
+expect(syndamorph_design_run_check($localLink,array($localSample))['status']==='verified',
+    'GEN-044 local href is valid even when the destination is absent.');
+$localSample['snapshot']['elements'][0]['href']='#wrong';
+expect(syndamorph_design_run_check($localLink,array($localSample))['status']==='failed',
+    'GEN-044 must still reject the wrong href.');
+$localSample['snapshot']['elements'][0]['href']='#reserve';
+$localSample['snapshot']['elements'][0]['keyboardReachable']=false;
+expect(syndamorph_design_run_check($localLink,array($localSample))['status']==='failed',
+    'GEN-044 must still enforce keyboard reachability.');
+
 $footerRows=array_fill(0,28,array('tag'=>'DIV','visible'=>true,'styles'=>array('backgroundColor'=>'rgb(240, 240, 240)')));
 $footerRows[]=array('tag'=>'P','visible'=>false,'normalizedText'=>'View all offers','rect'=>array(0,0,0,0));
 $footerRows[]=array('tag'=>'P','visible'=>true,'normalizedText'=>'1 / 3','rect'=>array(20,735,27,22));
