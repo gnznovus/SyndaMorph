@@ -89,13 +89,15 @@ $recovered=syndamorph_production_meeting_run($rebaseRequest,'boss','design_appro
             'summary'=>'My current reference is pinned.','referenceSha256'=>$sha));
         if($role==='boss'){
             $premature++;
-            return json_encode(array('action'=>$premature===1?'resolve':'send',
-                'recipient'=>$premature===1?null:'developer','summary'=>'Consult all specialists.',
+            $hasDeveloper=(bool)array_filter($ctx['discussion'],static fn($entry)=>$entry['sender']==='developer');
+            return json_encode(array('action'=>$premature===1||$hasDeveloper?'resolve':'send',
+                'recipient'=>$premature===1||$hasDeveloper?null:'developer',
+                'summary'=>$hasDeveloper?'All three synchronized.':'Consult all specialists.',
                 'referenceSha256'=>$sha));
         }
         return json_encode(array('action'=>'send','recipient'=>'boss',
             'summary'=>'Developer confirms current reference.','referenceSha256'=>$sha));
     },null);
-check(is_wp_error($recovered)&&$recovered->code==='sm_meeting_contract',
-    'Premature resolution cannot skip the missing specialist or manufacture agreement');
+check(!is_wp_error($recovered)&&$recovered['rebase']['synchronized']===true&&$premature===3,
+    'Premature resolution must be corrected and both specialists consulted');
 echo "PASS: urgent meetings, permissions, proposal surgery and repair context extraction.\n";
