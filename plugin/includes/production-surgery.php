@@ -151,6 +151,20 @@ function syndamorph_surgery_check_response($proposal,array $authority): ?WP_Erro
     return null;
 }
 
+/** Verification is permitted only for independently measurable, stable issue IDs. */
+function syndamorph_surgery_verifiable_focus(array $issues): bool {
+    if(!$issues)return false;
+    foreach($issues as $issue){
+        if(!is_array($issue))return false;
+        $measured=($issue['source']??null)==='browser'&&($issue['measurement']??false)===true;
+        $modelTypography=($issue['source']??null)==='model'&&($issue['category']??null)==='typography'&&
+            is_string($issue['component']??null)&&
+            ($issue['id']??null)==='style-'.substr(hash('sha256',$issue['component']),0,12);
+        if(!$measured&&!$modelTypography)return false;
+    }
+    return true;
+}
+
 /** Identify the ordered edit intent independently of strategy labels and explanation. */
 function syndamorph_surgery_operation_identity(array $patch,array $assignment): array {
     $changes=$patch['changes']??array();

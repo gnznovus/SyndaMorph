@@ -23,3 +23,17 @@ check(syndamorph_inspection_surgery_fields($sample['snapshot']['elements'][0],$q
 $GLOBALS['syndamorph_production_renderer_build']='a';$key=syndamorph_inspection_surgery_key('hero',array(375));
 $GLOBALS['syndamorph_production_renderer_build']='b';check($key!==syndamorph_inspection_surgery_key('hero',array(375)),'Renderer build invalidates cache identity');
 echo "PASS: Inspection Surgery query, accessibility evidence and cache identity.\n";
+
+require __DIR__.'/../plugin/includes/production-surgery.php';
+$stableComponent='hero-intro';
+$stableStyle='style-'.substr(hash('sha256',$stableComponent),0,12);
+check(syndamorph_surgery_verifiable_focus(array(array('id'=>$stableStyle,'component'=>$stableComponent,
+    'source'=>'model','category'=>'typography'))),'GEN-039 model typography issue requires verification, not a forced edit');
+check(syndamorph_surgery_verifiable_focus(array(array('id'=>'geometry-a','component'=>'hero-copy',
+    'source'=>'browser','measurement'=>true))),'Measured browser issue can request verification');
+check(!syndamorph_surgery_verifiable_focus(array(array('id'=>'invented','component'=>'hero-intro',
+    'source'=>'model','category'=>'typography'))),'Unbound model findings cannot be self-closed');
+check(!syndamorph_surgery_verifiable_focus(array(array('id'=>$stableStyle,'component'=>'hero-intro',
+    'source'=>'model','category'=>'typography'),array('id'=>'security-warning','source'=>'security'))),
+    'Verification cannot silently close non-measured issues');
+echo "PASS: GEN-039 verification-only eligibility contract.\n";

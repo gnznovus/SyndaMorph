@@ -1999,14 +1999,11 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(is_array($patch)&&($patch['action']??null)==='verify'&&
             ($patch['changes']??null)===array()&&empty($patch['wraps'])&&!isset($patch['squareGrid'])){
             if($responseError){$reject($responseError->get_error_message(),'rejected','patch_contract');continue;}
-            $verifiable=array_values(array_filter($focus,static fn($issue)=>
-                (($issue['source']??null)==='browser'&&($issue['measurement']??false)===true)||
-                (($issue['source']??null)==='model'&&($issue['category']??null)==='typography'&&
-                    ($issue['id']??null)==='style-'.substr(hash('sha256',(string)($issue['component']??'')),0,12))));
-            if(!$verifiable||count($verifiable)!==count($focus)){
-                $reject('Verification-only closure requires every focused issue to be a browser-measured finding.','rejected','verification_contract');
+            if(!syndamorph_surgery_verifiable_focus($focus)){
+                $reject('Verification-only closure requires independently measurable, stable issue IDs.','rejected','verification_contract');
                 $terminationReason='verification_unavailable';break;
             }
+            $verifiable=$focus;
             $fresh=syndamorph_production_tool('developer','playwright.inspect',
                 array('html'=>$artifact['preview'],'viewports'=>$viewports));
             if(is_wp_error($fresh)){

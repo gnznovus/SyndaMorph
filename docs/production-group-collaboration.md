@@ -44,3 +44,5 @@ The renderer records independent Tab-key navigation, :focus-visible and visible 
 Collaborative planning messages optionally carry `focusRefs` (at most six unique work-order section or requirement IDs). The dispatcher forwards the validated IDs alongside summary to the selected recipient, and the receiving agent gets only the matching `focusedRequirements` excerpt as attention context while retaining full shared work order and discussion. UI renders matching `#id` tags. This is metadata guidance, not a permission change, new AI call, hard instruction, or automatic routing; `recipient` and authorized `action` remain the sole execution controls. Legacy messages without focusRefs are unchanged.
 
 The streamed planning bubble also displays structured focusRefs even when its body row already exists before the final proposal event; no duplicate message is added.
+
+Verification eligibility is regression-tested for both actual browser-measured issues and GEN-039's model-reported `style-<component hash>` typography issue. Only fresh independent browser measurements can close them; unrelated security, capability or model issues remain blocking.
