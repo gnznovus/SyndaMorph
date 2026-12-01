@@ -20,7 +20,8 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
         if(!is_array($rebase)||!preg_match('/^[a-f0-9]{64}$/D',$rebase['referenceSha256']??'')||
             !preg_match('/^[a-f0-9]{64}$/D',$rebase['specificationSha256']??'')||
             !is_array($rebase['specificationReceipt']??null)||
-            ($rebase['specificationReceipt']['specificationSha256']??null)!==$rebase['specificationSha256'])
+            ($rebase['specificationReceipt']['specificationSha256']??null)!==$rebase['specificationSha256']||
+            (isset($rebase['specification'])&&hash('sha256',wp_json_encode($rebase['specification']))!==$rebase['specificationSha256']))
             return new WP_Error('sm_rebase_contract','A rebase requires the pinned design and specification receipts.');
         if($owner!=='boss'||$participants!==array('designer','developer'))
             return new WP_Error('sm_rebase_contract','A design rebase must consult both other production specialists.');
@@ -29,7 +30,7 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
     foreach(array_merge(array($owner),$participants) as $role){
         $actions=array('send');
         if($role===$owner)$actions[]='resolve';
-        if($role==='boss')$actions[]='escalate';
+        if($role==='boss'&&$rebase===null)$actions[]='escalate';
         $routes[$role]=array('task'=>'meeting_'.$role,'actions'=>$actions);
     }
     $opening=array('role'=>$owner,'task'=>$stage,'participants'=>$participants,'reason'=>$request['reason'],'question'=>$request['question']);
@@ -39,7 +40,7 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
     $heard=array();
     unset($base['stageContext']['meetingResolution'],$base['stageContext']['_meetingCount']);
     $execute=static function($role,$route,$incoming,$history)use($base,$routes,$call,$reserve,$artifacts,$emit,$rebase,&$heard){
-        $instruction='Urgent specialist meeting. Discuss the precise issue and evidence; propose actionable alternatives. Do not generate or mutate artifacts or approve production. Return only JSON {"action":"send","recipient":"invited role","summary":"your substantive message"}. Allowed actions: '.implode(', ',$route['actions']).'. Invited roles: '.implode(', ',array_keys($routes)).'. Send to another invited role. Only the original requester can resolve, after obtaining relevant input; only Boss can escalate genuine human blockers. Terminal actions require recipient:null. For resolve, summarize the selected solution and required checks. No nested meetings.';
+        $instruction='Urgent specialist meeting. Discuss the precise issue and evidence; propose actionable alternatives. Do not generate or mutate artifacts or approve production. Return only JSON {"action":"send","recipient":"invited role","summary":"your substantive message"}. Allowed actions: '.implode(', ',$route['actions']).'. Invited roles: '.implode(', ',array_keys($routes)).'. Send to another invited role. Only the original requester can resolve, after obtaining relevant input. Escalation is available only when authorized by allowed actions; rebase meetings cannot escalate. Terminal actions require recipient:null. For resolve, summarize the selected solution and required checks. No nested meetings.';
         if($rebase!==null)$instruction.=' REBASE PROTOCOL: All participants must inspect the same pinned authoritative specification, artifact receipt, browser checks, and prior decisions. Compare against actual recorded prior versions, not guessed memories. A current receipt match proves synchronization now, not that an earlier version was stale. State any contradiction and proposed correction. All three agents must contribute before resolution. Echo authoritativeRebase.referenceSha256 exactly in referenceSha256 for every message. Re-evaluate a rejection against these facts; do not claim approval, change the work order, or invent evidence.';
         $ctx=$base+array('incoming'=>$incoming,'discussion'=>$history);
         for($attempt=0;;$attempt++){
