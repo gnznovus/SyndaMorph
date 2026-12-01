@@ -35,6 +35,22 @@ await page.evaluate(()=>{const g=window.SyndaMorphProductionGroup;g.reset({id:2,
 assert.equal(await chat.locator('.sm-group-bubble').filter({hasText:'CTA contrast is 2.4:1'}).count(),1);
 assert.match(await chat.innerText(),/Urgent meeting/);
 assert.match(await chat.innerText(),/Meeting resolved/);
+// GEN-039: four persisted events describing the same approval become one bubble.
+await page.evaluate(()=>{
+ const g=window.SyndaMorphProductionGroup;
+ g.reset({id:39,jobId:'GEN-000039',outputType:'gutenberg'});
+ const summary='Approved. The headline wrap fix is confirmed in computed styles at all three widths. Carry the CTA focus check to implementation QA.';
+ g.event('agent_start',{role:'boss',task:'final_approval'});
+ g.event('agent_delta',{role:'boss',task:'final_approval',text:JSON.stringify({summary})});
+ g.event('agent_complete',{role:'boss',task:'final_approval'});
+ g.event('agent_decision',{owner:'boss',stage:'final_approval',decision:'approved',summary});
+ for(const receiver of ['designer','developer'])
+   g.event('agent_message',{sender:'boss',receiver,type:'approval',payload:{decision:{summary},unresolved:['hero-cta']}});
+});
+assert.equal(await chat.locator('.sm-group-bubble').filter({hasText:'The headline wrap fix is confirmed'}).count(),1);
+assert.match(await chat.innerText(),/@Designer/);
+assert.match(await chat.innerText(),/@Developer/);
+assert.match(await chat.innerText(),/#hero-cta/);
 await page.evaluate(()=>window.SyndaMorphProductionGroup.reset());
 assert.equal(await chat.locator('.sm-rich-diagram').count(),0);
 console.log('PASS: streamed conversation Markdown, color swatches, tables, safe flowcharts and cleanup.');

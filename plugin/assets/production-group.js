@@ -62,16 +62,57 @@ function streamClosed(){activity=null;removeActivity();flushQueue();}
 function setReplay(value){replay=Boolean(value);if(replay)streamClosed();}
 function clearChat(...children){if(queueTimer!==null)clearTimeout(queueTimer);queueTimer=null;pending=[];lastShown=0;removeActivity();for(const renderer of renderers)renderer.destroy();renderers.clear();chat.replaceChildren(...children);}
 function followChat(){if(follow)chat.scrollTop=chat.scrollHeight;}
-const make=record=>({record,events:[],nodes:new Map(),format:record?.context?.outputType||record?.outputType||'html',status:record?.status||'running'});
-function append(role,heading,body,complete=true){
-chat.querySelector('.sm-team-empty')?.remove();
-const row=el('article',null,'sm-group-message');row.dataset.role=role;
-const avatar=el('span',(labels[role]||'System').charAt(0),'sm-group-avatar'), content=el('div',null,'sm-group-message-content'), title=el('strong',(labels[role]||'System')+' · '+heading,'sm-group-message-title'), text=el('div',null,'sm-group-bubble');
-content.append(title,text);row.append(avatar,content);present(row,!complete);
-const renderer=window.SyndaMorphRichContent?.mount(text,'markdown',{toolbar:false,onPaint:followChat});
-if(renderer)renderers.add(renderer);
-const update=(value,done=true)=>{if(!done&&!row.isConnected){flushQueue();if(!row.isConnected)insertRow(row);}if(renderer)renderer.update(clean(value),done);else{text.textContent=clean(value);followChat();}};
-update(body,complete);return {text,title,update};
+const make=record=>({record,events:[],nodes:new Map(),messages:new Map(),messageSeq:0,format:record?.context?.outputType||record?.outputType||'html',status:record?.status||'running'});
+// Projection only: mentions come from event metadata; they never route model calls.
+const safeTag=value=>typeof value==='string'&&/^[a-z][a-z0-9_-]{0,63}$/i.test(value)?value:null;
+function tagsFor(meta={}){
+ const receivers=Array.isArray(meta.receivers)?meta.receivers:[meta.receiver];
+ const people=[...new Set(receivers.map(safeTag).filter(Boolean))].map(x=>x==='all'?'@all':'@'+(labels[x]||x));
+ const topics=[...new Set((Array.isArray(meta.topics)?meta.topics:[]).map(safeTag).filter(Boolean))].slice(0,3).map(x=>'#'+x);
+ return {people,topics};
+}
+function append(role,heading,body,complete=true,meta={}){
+ chat.querySelector('.sm-team-empty')?.remove();
+ const contentText=clean(body),key=role+'|'+contentText.trim();
+ const ordinal=++view.messageSeq,prior=complete&&contentText.trim().length>=40?view.messages.get(key):null;
+ const incoming=tagsFor(meta);
+ if(prior&&ordinal-prior.ordinal<=6){
+   for(const mention of incoming.people)prior.people.add(mention);
+   for(const topic of incoming.topics)prior.topics.add(topic);
+   if(/Approval|approved|Decision:/.test(heading))prior.heading=heading;
+   prior.title.textContent=(labels[role]||role)+' · '+prior.heading+
+       (prior.people.size?' '+[...prior.people].join(' '):'')+
+       (prior.topics.size?' '+[...prior.topics].join(' '):'');
+   prior.ordinal=ordinal;
+   return prior.result;
+ }
+ const row=el('article',null,'sm-group-message');row.dataset.role=role;
+ const avatar=el('span',(labels[role]||'System').charAt(0),'sm-group-avatar'),
+ content=el('div',null,'sm-group-message-content'),
+ title=el('strong','','sm-group-message-title'),text=el('div',null,'sm-group-bubble');
+ content.append(title,text);row.append(avatar,content);present(row,!complete);
+ const renderer=window.SyndaMorphRichContent?.mount(text,'markdown',{toolbar:false,onPaint:followChat});
+ if(renderer)renderers.add(renderer);
+ const update=(value,done=true)=>{if(!done&&!row.isConnected){flushQueue();if(!row.isConnected)insertRow(row);}if(renderer)renderer.update(clean(value),done);else{text.textContent=clean(value);followChat();}};
+ const result={text,title,update};
+ const entry={result,title,heading,people:new Set(incoming.people),topics:new Set(incoming.topics),ordinal};
+ title.textContent=(labels[role]||role)+' · '+heading+
+     (entry.people.size?' '+[...entry.people].join(' '):'')+
+     (entry.topics.size?' '+[...entry.topics].join(' '):'');
+ if(complete&&contentText.trim().length>=40)view.messages.set(key,entry);
+ update(body,complete);return result;
+}
+function rememberMessage(role,body,row,heading){
+ const value=clean(body).trim();
+ if(value.length<40||!row)return;
+ const entry={result:row,title:row.title,heading,people:new Set(),topics:new Set(),ordinal:++view.messageSeq};
+ view.messages.set(role+'|'+value,entry);
+}
+function issueTopics(payload){
+ const rows=payload?.decision?.issues||payload?.issues||[];
+ const explicit=Array.isArray(rows)?rows.flatMap(x=>[x.component,x.id]):[];
+ const unresolved=Array.isArray(payload?.unresolved)?payload.unresolved:[];
+ return [...explicit,...unresolved].filter(Boolean).slice(0,3);
 }
 function partialSummary(text){const m=text.match(/"summary"\s*:\s*"((?:[^"\\]|\\[\s\S])*)(?:"|$)/);if(!m)return '';let value=m[1];for(let i=0;i<6;i++){try{return JSON.parse('"'+value+'"');}catch{value=value.slice(0,-1);}}return '';}
 function parsed(text){try{return JSON.parse(text.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,''));}catch{return null;}}
@@ -111,21 +152,21 @@ if(readable){if(!n.row)n.row=append(role,'Working update',readable,false);else n
 if(type==='agent_complete'||type==='agent_failure'){
 if(type==='agent_failure'){if(n?.row)n.row.update(partialSummary(n.text)||n.text,true);append(role,'Request interrupted',clean(d.message)||'The request failed; see the technical diagnostics.');return;}
 if(!n)return;const result=report(task,role,n.text);
-if(result&&!task.startsWith('plan_')&&!task.startsWith('meeting_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.update(result,true);}else n.row=append(role,'Report',clean(result));n.reported=true;}
+if(result&&!task.startsWith('plan_')&&!task.startsWith('meeting_')){if(n.row){n.row.title.textContent=(labels[role]||role)+' · Report';n.row.update(result,true);}else n.row=append(role,'Report',clean(result));rememberMessage(role,result,n.row,'Report');n.reported=true;}
 return;}
-if(type==='meeting_open'){append(role,'Urgent meeting · '+(d.participants||[]).map(x=>labels[x]||x).join(', '),[d.reason,d.question].filter(Boolean).join('\n\n'));return;}
+if(type==='meeting_open'){append(role,'Urgent meeting',[d.reason,d.question].filter(Boolean).join('\n\n'),true,{receivers:d.participants||[]});return;}
 if(type==='meeting_message'){
  const node=view.nodes.get(role+'|meeting_'+role),heading=d.action==='send'?'Meeting → '+(labels[d.recipient]||d.recipient):'Meeting · '+d.action;
- if(node?.row){node.row.title.textContent=(labels[role]||role)+' · '+heading;node.row.update(d.summary,true);}else append(role,heading,d.summary);return;
+ if(node?.row){node.row.title.textContent=(labels[role]||role)+' · '+heading;node.row.update(d.summary,true);}else append(role,heading,d.summary,true,{receiver:d.recipient});return;
 }
 if(type==='meeting_close'){append('orchestrator',d.status==='resolved'?'Meeting resolved · Resuming task':'Meeting '+d.status,d.summary);return;}
 if(type==='proposal_surgery'){append(role,'Proposal surgery','Updated '+(d.changes||[]).length+' targeted fragment(s); previous discussion preserved.');return;}
 if(type==='planning_correction'){append('orchestrator','Message correction',clean(d.message)||'The agent will correct its message before routing.');return;}
 if(type==='planning_proposal'||type==='planning_agreement'){
 const actor=type==='planning_agreement'?'boss':role, t=type==='planning_agreement'?'plan_agreement':role==='designer'?'plan_design':'plan_feasibility', node=view.nodes.get(actor+'|'+t), heading=(d.action==='approve'?'Approved':d.action==='escalate'?'Escalated':'Planning message')+(d.action==='send'?' → '+(labels[d.recipient]||d.recipient):'');
-const body=[d.decision,d.summary].filter(Boolean).join('\n\n');if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.update(body,true);}else append(actor,heading,body);return;}
+const body=[d.decision,d.summary].filter(Boolean).join('\n\n');if(node?.row){node.row.title.textContent=labels[actor]+' · '+heading;node.row.update(body,true);}else append(actor,heading,body,true,{receiver:type==='planning_agreement'?'all':d.recipient,topics:issueTopics(d)});return;}
 if(type==='handoff'&&d.type==='assignment'){append('boss','To Designer','The work order is ready. Please propose a design for '+(d.requirements?.title||'the assigned brief')+'.');return;}
-if(type==='agent_message'){if(role==='validator'&&['approval','changes_requested'].includes(d.type))return;const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' ')+' → '+(labels[d.receiver]||d.receiver||'Team'),reason);return;}
+if(type==='agent_message'){if(role==='validator'&&['approval','changes_requested'].includes(d.type))return;const p=d.payload||{}, reason=clean(p.reason||p.summary||p.decision?.summary||p.resolution?.reason);if(reason)append(role,(d.type||'Message').replaceAll('_',' '),reason,true,{receiver:d.receiver,topics:issueTopics(p)});return;}
 if(type==='agent_decision'){
  const owner=d.owner||role;
  if(owner==='validator'){
@@ -133,7 +174,7 @@ if(type==='agent_decision'){
    const body=qaReport({...d.payload,summary:d.payload?.summary||d.summary,issues:d.issues||[]});
    if(node?.row){node.row.title.textContent='QA · '+String(d.decision).replaceAll('_',' ');node.row.update(body,true);node.reported=true;}
    else append(owner,String(d.decision).replaceAll('_',' '),body);
- }else append(owner,'Decision: '+d.decision,clean(d.summary)||'Recorded decision: '+d.decision);
+ }else append(owner,'Decision: '+d.decision,clean(d.summary)||'Recorded decision: '+d.decision,true,{topics:issueTopics(d)});
  return;
 }
 if(type==='tool_invocation'){append(role,'Tool request',clean(d.reason)||String(d.tool||'Browser evidence'));return;}
