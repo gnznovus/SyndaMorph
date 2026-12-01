@@ -550,6 +550,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     }
     $renderer=syndamorph_inspection_ready($viewports);
     if(is_wp_error($renderer))return syndamorph_inspection_with_stage($renderer,'preflight','',0);
+    $GLOBALS['syndamorph_production_renderer_build']=$renderer['build'];
     if($on_event)$on_event('renderer_ready',$renderer+array('expectedWidths'=>$viewports));
     $visionViewports=array_values(array_unique(array(0,count($viewports)-1)));
     $sourceContext=$source===null?array():array('capturedSource'=>syndamorph_production_source_context($source));

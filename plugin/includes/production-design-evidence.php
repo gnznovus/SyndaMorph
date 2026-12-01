@@ -85,7 +85,7 @@ function syndamorph_design_browser_facts(array $samples,array $specification): a
                 !in_array($style['backgroundColor']??'',array('','rgba(0, 0, 0, 0)','transparent'),true);
             if($index!==0&&!$selected&&!$control&&!$paint&&empty($element['normalizedText']))continue;
             $record=array('id'=>'view-'.$width.'-element-'.$index)+array_intersect_key($element,array_flip(
-                array('tag','classes','rect','visible','role','name','href','fragmentTarget','keyboardReachable','clipped')));
+                array('tag','classes','rect','visible','role','name','href','fragmentTarget','keyboardReachable','clipped','accessibility')));
             $record['domId']=$element['id']??null;
             $record['text']=mb_substr((string)($element['normalizedText']??''),0,100);
             $record['styles']=array_intersect_key($style,array_flip(

@@ -216,3 +216,13 @@ test('browser facts expose painted markers, typography and live fragment semanti
     assert.equal(link.keyboardReachable,true);
     assert.equal(broken.fragmentTarget,false);
 });
+
+ test('GEN-000038: DOM accessibility label references are observed, not inferred absent',async()=>{
+    const html='<section class="hero-s" aria-labelledby="hero-s-title"><h2 id="hero-s-title">Welcome to our hotel</h2><a href="#rooms">Explore rooms</a></section>';
+    const {evidence}=await request('/inspect',html,[375]);
+    const section=evidence[0].snapshot.elements.find(el=>el.tag==='SECTION');
+    assert.equal(section.accessibility.attributes['aria-labelledby'],'hero-s-title');
+    assert.equal(section.accessibility.attributes['aria-label'],null);
+    assert.deepEqual(section.accessibility.labelledBy,[{id:'hero-s-title',found:true,text:'Welcome to our hotel'}]);
+    assert.equal(section.accessibility.referencedLabelText,'Welcome to our hotel');
+});

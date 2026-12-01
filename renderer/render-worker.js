@@ -888,6 +888,16 @@ process.stdin.on('end', async () => {
                                 classes:[...el.classList].slice(0,12).map(name=>name.slice(0,64)),
                                 visible:r.width>0&&r.height>0&&el.checkVisibility({opacityProperty:true,visibilityProperty:true}),
                                 role:el.getAttribute('role')?.slice(0,80)??null,
+                                accessibility: (() => {
+                                    const attrs = Object.fromEntries(['aria-label','aria-labelledby','aria-describedby','aria-hidden','role','title','alt'].map(key=>[key,el.getAttribute(key)?.slice(0,512)??null]));
+                                    const refs = (attrs['aria-labelledby']||'').trim().split(/\s+/u).filter(Boolean);
+                                    const targets = refs.slice(0,16).map(id=>{
+                                        const target=document.getElementById(id);
+                                        return {id,found:target!==null,text:target===null?null:target.textContent.replace(/\s+/gu,' ').trim().slice(0,512)};
+                                    });
+                                    return {attributes:attrs,labelledBy:targets,labelledByTruncated:refs.length>16,
+                                        referencedLabelText:targets.length&&targets.every(t=>t.found)?targets.map(t=>t.text).join(' ').slice(0,512):null};
+                                })(),
                                 name:el.getAttribute('aria-label')?.slice(0,128)??null,
                                 href:href?.slice(0,300)??null,fragmentTarget,
                                 keyboardReachable:el.tabIndex>=0&&!el.matches(':disabled')&&!el.closest('[inert]'),

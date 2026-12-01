@@ -57,10 +57,12 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
         return array('decision'=>'escalated','reason'=>'repeated_unchanged_challenge','challengeId'=>$message['id']);
     }
     $seen[$key]=true;
-    $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact.';
+    $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact. Missing fields are unknown, not absent. For an attribute dispute use targeted playwright.inspect with query.selector, query.attributes and query.resolveAccessibleName; use fresh mode if evidence is stale. If the evidence remains inconclusive, you may call an urgent meeting with the relevant specialist instead of repeating the same request or escalating. Meetings are advisory; issue the original stage decision afterward.';
     $context=array('challenge'=>$message,'evidence'=>$evidence,'priorDecision'=>$prior);
     for($step=0;$step<syndamorph_production_setting('dispute_steps');$step++){
-        $answer=$call('boss',$instruction,$context,0,array(),'dispute_resolution',0.0,$artifacts);
+        $context['availableTools']=syndamorph_production_tool_catalog('boss',$artifacts);
+        $context['verificationRemaining']=syndamorph_production_setting('dispute_steps')-$step-1;
+        $answer=$call('boss',$instruction.' If verificationRemaining is zero, decide using existing evidence or call an urgent meeting; do not request another inspection in this dispute.',$context,0,array(),'dispute_resolution',0.0,$artifacts);
         if(is_wp_error($answer))return $answer;
         $result=json_decode(syndamorph_native_json_text($answer),true);
         if(!is_array($result)||($result['challengeId']??null)!==$message['id']||
