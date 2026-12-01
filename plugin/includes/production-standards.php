@@ -35,6 +35,10 @@ function syndamorph_production_standards(): array {
     );
 }
 
+/** Presentation guidance only; never changes the stage response schema. */
+function syndamorph_agent_communication(): string {
+    return 'For human-readable report text and existing summary or reason fields, choose the clearest format: natural prose, short paragraphs, Markdown headings, bullets, tables, inline code (including hex colors), or a small fenced mermaid flowchart TD/LR with simple nodes and arrows. Use formatting only when useful. Avoid walls of text and redundant restatements. Preserve exact JSON field types, enums, length limits and artifact-only contracts; inside JSON escape newlines and quotes normally. Never emit Markdown around a required JSON or HTML artifact. Do not include active HTML, external images or interactive diagram directives.';
+}
 function syndamorph_production_context( string $role, string $format = 'html' ): string {
     $s = syndamorph_production_standards();
     if ($format === 'gutenberg') {
@@ -54,6 +58,7 @@ function syndamorph_production_context( string $role, string $format = 'html' ):
     if ($role === 'reference') { $lines[count($lines)-1] = 'Reference agent returns only one self-contained semantic HTML section with scoped CSS, no Markdown or external dependencies.'; }
     if ($format === 'gutenberg') { $lines[] = 'Use stable IDs. Fix only pending or impacted components in revisions. Preserve approved siblings. Browser and visual evidence are required for quality claims; a structural block parse is not editor verification.'; }
     if ($role !== 'validator') { $lines[] = 'Apply mandatory standards silently; do not repeat the full checklist. Report only role-specific decisions.'; }
+    $lines[] = syndamorph_agent_communication();
     return implode( "\n", $lines );
 }
 
@@ -69,5 +74,5 @@ function syndamorph_production_task_context(string $role,string $task): string {
     $s=syndamorph_production_standards();
     $skills=in_array($task,array('validation','revision_validation'),true)?'validator':$role;
     return 'Task: '.$task.'. Skills: '.($s['skills'][$skills]??'').
-        ($task==='designer'||$task==='design_correction' ? '\nDesigner owns the scoped HTML/CSS visual reference. Follow the stage response contract. Never add scripts or external dependencies.' : '\nPerform only the assigned task. Keep reports compact. Do not generate artifacts in planning. In QA, distinguish actionable defects from host responsibilities. JSON requests must return only JSON.');
+        ($task==='designer'||$task==='design_correction' ? '\nDesigner owns the scoped HTML/CSS visual reference. Follow the stage response contract. Never add scripts or external dependencies.' : '\nPerform only the assigned task. Keep reports compact. Do not generate artifacts in planning. In QA, distinguish actionable defects from host responsibilities. JSON requests must return only JSON.') . "\n" . syndamorph_agent_communication();
 }

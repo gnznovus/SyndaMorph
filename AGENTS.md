@@ -5,3 +5,5 @@ The orchestrator is deterministic execution infrastructure, never a production d
 - Use the reusable dispatcher for new agent-directed conversations. Do not create parallel orchestration engines. Keep the immutable work order and recorded discussion available; record messages before routing. Never execute untrusted message text as code or tool instructions.
 - Preserve protected main and releases unless explicitly authorized. No paid AI calls without approval.
 - Test dynamic routing, ordinary disagreement reconciliation, unauthorized actions, termination limits and propagation of execution guard failures. Migrate existing workflows incrementally; do not claim global compliance while legacy decision paths remain.
+
+- Agent communication may use plain text or concise Markdown, tables, code spans and supported Mermaid flowcharts in existing human-readable fields. Reuse the safe shared rich-content renderer; preserve artifact schemas, raw technical evidence and execution authority.

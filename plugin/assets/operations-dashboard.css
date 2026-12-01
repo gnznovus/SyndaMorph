@@ -1155,7 +1155,7 @@
 #syndamorph-production-team [data-role=designer] .sm-group-avatar {background:#ede9fe;color:#7c3aed}
 #syndamorph-production-team [data-role=developer] .sm-group-avatar {background:#dbeafe;color:#2563eb}
 #syndamorph-production-team .sm-group-message-content {flex:1;min-width:0}
-#syndamorph-production-team .sm-group-message-content strong {font-size:11px;color:var(--sm-muted)}
+#syndamorph-production-team .sm-group-message-title {font-size:11px;color:var(--sm-muted)}
 #syndamorph-production-team .sm-group-bubble {padding:10px;margin:4px 0 0;background:white;border:1px solid var(--sm-border);border-radius:9px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55}
 #syndamorph-production-team .sm-group-footer {border-top:1px solid var(--sm-border);padding:10px;flex:none}
 #syndamorph-production-team .sm-group-footer .sm-production-actions {display:flex;flex-wrap:wrap;margin:0;gap:6px}
@@ -1170,3 +1170,13 @@
 #syndamorph-production-team .sm-group-thread:hover{border-color:#ed3832}
 #syndamorph-production-team .sm-group-thread small{color:var(--sm-muted)}
 #syndamorph-production-team .sm-group-pages{display:flex;justify-content:space-between;gap:8px}
+
+#syndamorph-production-team .sm-rich-swatch{display:inline-block;width:.85em;height:.85em;border:1px solid #64748b;border-radius:3px;margin-inline-end:4px;vertical-align:baseline;box-sizing:border-box}
+#syndamorph-production-team .sm-group-bubble{white-space:normal;min-width:0;overflow:hidden}
+#syndamorph-production-team .sm-group-bubble .sm-rich-content{font-size:12px;line-height:1.55}
+#syndamorph-production-team .sm-group-bubble .sm-rich-markdown>:first-child{margin-top:0}
+#syndamorph-production-team .sm-group-bubble .sm-rich-markdown>:last-child{margin-bottom:0}
+#syndamorph-production-team .sm-group-bubble .sm-rich-content :is(h3,h4,h5,h6){font-size:12px;margin:10px 0 5px}
+#syndamorph-production-team .sm-group-bubble .sm-rich-content ul,#syndamorph-production-team .sm-group-bubble .sm-rich-content ol{padding-inline-start:18px;margin:5px 0}
+#syndamorph-production-team .sm-group-bubble .sm-rich-content :is(th,td){padding:5px 6px;font-size:11px}
+#syndamorph-production-team .sm-group-bubble .sm-rich-content pre{max-height:220px;padding:8px;font-size:11px}

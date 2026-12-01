@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {join}=require('node:path');
+const {chromium}=require('../backend/node_modules/playwright');
+(async()=>{
+const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+try{
+const page=await browser.newPage({viewport:{width:375,height:700}});
+await page.setContent('<main id="syndamorph-production-team"><div id="sm-group-job"></div><button id="sm-group-clear">Threads</button><div id="sm-group-roster"></div><div id="sm-group-chat"></div><div id="sm-group-footer"></div></main>');
+for(const file of ['production-rich-content.js','production-group.js'])await page.addScriptTag({path:join(__dirname,'../plugin/assets',file)});
+await page.evaluate(()=>{
+const g=window.SyndaMorphProductionGroup;
+g.reset({id:1,jobId:'GEN-000001',outputType:'gutenberg'});
+g.event('agent_start',{role:'designer',task:'plan_design'});
+const summary='**Palette**\n- Ivory `#F5F1EA`\n- Ink `#1B2430`\n\n| Item | Value |\n| --- | --- |\n| Width | 40rem |\n\n```mermaid\nflowchart TD\nA[Design] --> B[Review]\n```\n<img src=x onerror=alert(1)>\n[Unsafe](javascript:alert(1))';
+const response=JSON.stringify({summary});
+for(let i=0;i<response.length;i+=7)g.event('agent_delta',{role:'designer',task:'plan_design',text:response.slice(i,i+7)});
+g.event('planning_proposal',{role:'designer',decision:'proposed',summary});
+});
+const chat=page.locator('#sm-group-chat');
+assert.equal(await chat.locator('li').count(),2);
+assert.equal(await chat.locator('.sm-rich-swatch').count(),2);
+assert.equal(await chat.locator('table').count(),1);
+assert.equal(await chat.locator('svg.sm-rich-diagram').count(),1);
+assert.equal(await chat.locator('img,a,script').count(),0);
+assert.match(await chat.innerText(),/<img src=x onerror=alert\(1\)>/);
+await page.evaluate(()=>window.SyndaMorphProductionGroup.reset());
+assert.equal(await chat.locator('.sm-rich-diagram').count(),0);
+console.log('PASS: streamed conversation Markdown, color swatches, tables, safe flowcharts and cleanup.');
+}finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -31,6 +31,7 @@ on:
       - 'plugin/includes/production-preplanning.php'
       - 'plugin/includes/production-dispatcher.php'
       - 'plugin/assets/production-group.js'
+      - 'tests/production-group-browser.cjs'
       - 'tests/production-preplanning-test.php'
       - 'plugin/includes/production-specification.php'
       - 'plugin/includes/production-reference.php'
@@ -94,6 +95,7 @@ on:
       - 'plugin/includes/production-preplanning.php'
       - 'plugin/includes/production-dispatcher.php'
       - 'plugin/assets/production-group.js'
+      - 'tests/production-group-browser.cjs'
       - 'tests/production-preplanning-test.php'
       - 'plugin/includes/production-specification.php'
       - 'plugin/includes/production-reference.php'
@@ -303,6 +305,7 @@ jobs:
           cd backend && npx playwright install --with-deps chromium && cd ..
           node tests/gutenberg-native-browser.cjs
           node tests/production-scope-browser.cjs
+          node tests/production-group-browser.cjs
           docker compose --profile gateway-tunnel up -d --wait --wait-timeout 90 backend gateway gateway-tunnel
           node tests/gateway-tunnel-smoke.cjs
           docker compose exec -T wordpress php -r 'require "/var/www/html/wp-load.php"; require_once ABSPATH . "wp-admin/includes/plugin.php"; $result = activate_plugin("syndamorph/syndamorph.php"); if (is_wp_error($result)) { exit(1); } $subscriber = wp_insert_user(["user_login"=>"transport_subscriber","user_pass"=>"subscriber-local-test-password","role"=>"subscriber"]); if (is_wp_error($subscriber)) { exit(1); }'

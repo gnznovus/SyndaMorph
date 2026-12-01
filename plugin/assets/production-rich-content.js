@@ -18,7 +18,15 @@
         for (const match of source.matchAll(pattern)) {
             node.append(document.createTextNode(source.slice(offset, match.index)));
             const token = match[0];
-            if (token.startsWith('\x60')) node.append(el('code', token.slice(1, -1)));
+            if (token.startsWith('\x60')) {
+                const value=token.slice(1,-1), code=el('code',value);
+                if(/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(value)){
+                    const swatch=el('span');swatch.className='sm-rich-swatch';
+                    swatch.style.backgroundColor=value;swatch.setAttribute('aria-hidden','true');
+                    node.append(swatch);
+                }
+                node.append(code);
+            }
             else if (token.startsWith('**') || token.startsWith('__')) node.append(el('strong', token.slice(2, -2)));
             else if (token.startsWith('*')) node.append(el('em', token.slice(1, -1)));
             else {
@@ -156,16 +164,21 @@
         }
         return root;
     }
-    function mount(parent, kind='markdown') {
+    function mount(parent, kind='markdown', options={}) {
         const toolbar=el('div');toolbar.className='sm-rich-toolbar';
         const toggle=el('button',(kind==='html'||kind==='json')?'Formatted':'Raw');toggle.type='button';
         const content=el('div');content.className='sm-rich-content';
-        toolbar.append(toggle);parent.append(toolbar,content);
+        toolbar.append(toggle);if(options.toolbar!==false)parent.append(toolbar);parent.append(content);
         let value='',raw=(kind==='html'||kind==='json'),done=false,timer=null;
         function paint() {
             timer=null;
             toggle.textContent=raw?'Rendered':'Raw';
-            content.replaceChildren(raw?el('pre',value):(kind==='html'||kind==='json')?codeBlock(value,kind,done):markdown(value,done));
+            try {
+                content.replaceChildren(raw?el('pre',value):(kind==='html'||kind==='json')?codeBlock(value,kind,done):markdown(value,done));
+            } catch (_) {
+                content.replaceChildren(el('pre',value));
+            }
+            if(typeof options.onPaint==='function')options.onPaint();
         }
         toggle.addEventListener('click',()=>{raw=!raw;if(timer!==null)clearTimeout(timer);paint();});
         return {

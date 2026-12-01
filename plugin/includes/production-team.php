@@ -333,7 +333,7 @@ add_action( 'admin_enqueue_scripts', static function ( string $hook ): void {
     wp_enqueue_script( 'wp-block-library' );
     wp_enqueue_script( 'syndamorph-ai-export', plugin_dir_url( __DIR__ ) . 'assets/production-ai-export.js', array( 'syndamorph-import', 'wp-blocks', 'wp-block-library', 'syndamorph-tabs-editor', 'syndamorph-header-editor', 'syndamorph-offer-editor', 'syndamorph-booking-editor', 'syndamorph-newsletter-editor' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-ai-export.js' ), true );
     wp_enqueue_script( 'syndamorph-production-scope', plugin_dir_url( __DIR__ ) . 'assets/production-scope.js', array( 'syndamorph-team', 'syndamorph-ai-export' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-scope.js' ), true );
-    wp_enqueue_script( 'syndamorph-production-group', plugin_dir_url( __DIR__ ) . 'assets/production-group.js', array(), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-group.js' ), true );
+    wp_enqueue_script( 'syndamorph-production-group', plugin_dir_url( __DIR__ ) . 'assets/production-group.js', array( 'syndamorph-rich-content' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/production-group.js' ), true );
     wp_enqueue_script( 'syndamorph-real-team', plugin_dir_url( __DIR__ ) . 'assets/ai-team-real.js', array( 'syndamorph-team', 'syndamorph-rich-content', 'syndamorph-ai-export', 'syndamorph-production-scope', 'syndamorph-production-group' ), (string) filemtime( plugin_dir_path( __DIR__ ) . 'assets/ai-team-real.js' ), true );
     wp_add_inline_script( 'syndamorph-real-team', 'window.SyndaMorphRealTeam=' . wp_json_encode( array(
         'nonce' => wp_create_nonce( 'wp_rest' ),
