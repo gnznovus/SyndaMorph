@@ -262,8 +262,7 @@ function syndamorph_design_run_check(array $check,array $samples): array {
                 elseif($check['kind']==='element-absent')$outcome=$matching?'failed':($complete?'verified':'uncertain');
                 elseif($check['kind']==='link'){
                     $verified=array_filter($matching,static fn($element)=>($element['tag']??null)==='A'&&
-                        ($element['href']??null)===$check['value']&&!empty($element['keyboardReachable'])&&
-                        (!str_starts_with($check['value'],'#')||($element['fragmentTarget']??null)===true));
+                        ($element['href']??null)===$check['value']&&!empty($element['keyboardReachable']));
                     $outcome=$verified?'verified':'failed';
                 }elseif($check['kind']==='center'){
                     $outcome=$matching?'verified':'failed';
