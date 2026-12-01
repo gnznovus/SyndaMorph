@@ -63,6 +63,31 @@ function syndamorph_repair_handoff(array $findings,array $assignment,array $plan
         'unsupported'=>!$assignment['wrapParents'] && (isset($requested['structure'])||isset($requested['hybrid'])));
 }
 
+/**
+ * Return the smallest existing non-root group containing two dependent findings.
+ * Never broaden a leaf repair to the page root just to include unrelated siblings.
+ */
+function syndamorph_repair_component_owner(array $blocks,string $first,string $second): ?string {
+    $paths=array();
+    $walk=static function(array $nodes,array $trail)use(&$walk,&$paths):void {
+        foreach($nodes as $node) {
+            if(!is_array($node)||!is_string($node['id']??null))continue;
+            $path=array_merge($trail,array($node['id']));
+            $paths[$node['id']]=$path;
+            $walk($node['children']??array(),$path);
+        }
+    };
+    $walk($blocks,array());
+    if(!isset($paths[$first],$paths[$second]))return null;
+    $common=array_values(array_intersect($paths[$first],$paths[$second]));
+    for($i=count($common)-1;$i>=0;$i--) {
+        $id=$common[$i];
+        $node=syndamorph_collab_find($blocks,$id);
+        if($node!==null && in_array($node['type']??'',array('group','column','buttons'),true) &&
+            (count($paths[$id])>1 || $id===$first || $id===$second))return $id;
+    }
+    return null;
+}
 function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_Memory $memory,bool $useLearning=true,array $metrics=array(),?array &$deferredScopes=null): ?array {
     $editable=array_values(array_filter(syndamorph_repair_prioritize($issues),
         static fn($issue)=>($issue['category']??'')!=='content' &&
@@ -72,11 +97,25 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
     $fingerprints=syndamorph_collab_fingerprints($plan);
     foreach($editable as $lead) {
         $owner=$lead['component'];
+        $dependentCategories=array('typography','spacing','height','wrapping','alignment');
+        $componentScope=false;
+        // When QA reports coupled typography/geometry defects, repair their
+        // nearest shared component atomically instead of bouncing between leaves.
+        if(in_array($lead['category']??'',$dependentCategories,true)) {
+            foreach($editable as $issue) {
+                if($issue===$lead||!in_array($issue['category']??'',$dependentCategories,true))continue;
+                $shared=syndamorph_repair_component_owner($plan['blocks'],$owner,$issue['component']);
+                if($shared!==null && $shared!==$plan['blocks'][0]['id']) {
+                    $owner=$shared;$componentScope=true;
+                    break;
+                }
+            }
+        }
         $node=syndamorph_collab_find($plan['blocks'],$owner);
         $focus=array();
         $nodes=array($owner);
         $layoutCategories=array('spacing','alignment','height','wrapping');
-        $layout=in_array($lead['category']??'', $layoutCategories,true) ||
+        $layout=$componentScope || in_array($lead['category']??'', $layoutCategories,true) ||
             in_array($lead['repairStrategy']??'',array('structure','hybrid'),true) ||
             preg_match('/spacing|layout|align|position|wrap/i',$lead['id']??'');
         $descendants=array_column(syndamorph_surgery_context($node,121),'id');
@@ -138,6 +177,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
             }
         }
         return array('id'=>$owner,'node'=>$node,'focus'=>$focus,'group'=>$group,'strategy'=>$strategy,
+            'granularity'=>$componentScope?'component':'element',
             'mode'=>$wrapParents?($strategy==='structure'?'structure':'adaptive'):'style',
             'nodes'=>array_slice($nodes,0,syndamorph_production_setting('repair_nodes')),
             'wrapParents'=>$wrapParents,'baselineFingerprint'=>$fingerprint,'strategyFingerprint'=>$scopeFingerprint);
