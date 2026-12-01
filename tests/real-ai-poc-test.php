@@ -570,23 +570,24 @@ expect(str_contains($server, "\$emit( 'job_complete'") &&
     str_contains($models, '$on_delta( $delta[\'text\'] )'),
     'Server-side incremental event delivery missing');
 
-// GEN-042: editable template links are provisional, never a preproduction blocker by themselves.
-$gen42Policy=syndamorph_preplanning_placeholder_policy();
-expect(isset(syndamorph_production_standards()['criteria']['TPL-01'])&&
-    str_contains($gen42Policy,'configuration_required')&&
-    str_contains($gen42Policy,'do not escalate it')&&
-    str_contains($gen42Policy,'keyboard access')&&
-    str_contains($gen42Policy,'explicitly supplied target URL')&&
-    str_contains($gen42Policy,'No external URLs'),
-    'GEN-042 placeholder policy must allow provisional local CTAs without disabling real QA or external URL restrictions.');
-$gen42BriefPrompt=file_get_contents(dirname(__DIR__).'/plugin/includes/production-collaboration.php');
-expect(str_contains($gen42BriefPrompt,'do not create a hard acceptance condition that it resolves inside the artifact')&&
-    str_contains($gen42BriefPrompt,'Keep real user-requested navigation'),
-    'GEN-042 Boss classification must not convert a provisional local CTA into a hard link-resolution requirement.');
-$gen42Preplanning=file_get_contents(dirname(__DIR__).'/plugin/includes/production-preplanning.php');
-expect(str_contains($gen42Preplanning,'syndamorph_preplanning_placeholder_policy().'),
-    'GEN-042 specialists must receive the placeholder policy within their planning instructions.');
-echo "PASS: GEN-042 provisional CTA planning contract and hard-requirement guard.\\n";
+// GEN-043: local fragment links are allowed without marker or target verification.
+$gen43Standards=syndamorph_production_standards();
+$gen43Safe=$gen43Standards['criteria']['SAFE-01']??'';
+expect(!isset($gen43Standards['criteria']['TPL-01'])&&
+    str_contains($gen43Safe,'Local #fragment links are allowed')&&
+    str_contains($gen43Safe,'missing fragment targets alone are not defects')&&
+    str_contains($gen43Safe,'remote URLs')&&
+    !str_contains($gen43Safe,'configuration_required'),
+    'GEN-043 must use only the agreed SAFE-01 exception, not an invented template contract.');
+$gen43Preplanning=file_get_contents(dirname(__DIR__).'/plugin/includes/production-preplanning.php');
+$gen43Boss=file_get_contents(dirname(__DIR__).'/plugin/includes/production-collaboration.php');
+expect(str_contains($gen43Preplanning,'Local #fragment links are allowed without matching destinations')&&
+    str_contains($gen43Boss,'A missing local fragment target alone is not a defect or review blocker')&&
+    !str_contains($gen43Preplanning,'configuration_required')&&
+    !str_contains($gen43Boss,'configuration_required')&&
+    !str_contains($gen43Preplanning,'syndamorph_preplanning_placeholder_policy'),
+    'GEN-043 classification and planning must not invent marker or verification requirements.');
+echo "PASS: GEN-043 minimal local fragment exception without invented marker policy.\\n";
 $standards = syndamorph_production_standards();
 expect($result['standardsVersion'] === $standards['version'], 'Standards version missing from result');
 foreach ($GLOBALS['generations'] as $generation) {
