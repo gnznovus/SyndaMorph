@@ -46,3 +46,5 @@ Collaborative planning messages optionally carry `focusRefs` (at most six unique
 The streamed planning bubble also displays structured focusRefs even when its body row already exists before the final proposal event; no duplicate message is added.
 
 Verification eligibility is regression-tested for both actual browser-measured issues and GEN-039's model-reported `style-<component hash>` typography issue. Only fresh independent browser measurements can close them; unrelated security, capability or model issues remain blocking.
+
+GEN-039 compatibility: `changes: []` without an `action` is also treated as a request for independently verified no-edit closure. Explicit `blocked` responses and actual edits cannot use that path. No empty edit alone can resolve an issue.

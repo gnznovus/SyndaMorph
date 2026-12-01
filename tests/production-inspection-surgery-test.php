@@ -37,3 +37,13 @@ check(!syndamorph_surgery_verifiable_focus(array(array('id'=>$stableStyle,'compo
     'source'=>'model','category'=>'typography'),array('id'=>'security-warning','source'=>'security'))),
     'Verification cannot silently close non-measured issues');
 echo "PASS: GEN-039 verification-only eligibility contract.\n";
+
+check(syndamorph_surgery_is_verification_request(array('changes'=>array(),'diagnosis'=>'Matches baseline')),
+    'GEN-039 no-edit response must trigger measured verification');
+check(syndamorph_surgery_is_verification_request(array('action'=>'verify','changes'=>array())),
+    'Explicit verification action supported');
+check(!syndamorph_surgery_is_verification_request(array('blocked'=>'missing_evidence','changes'=>array())),
+    'Explicit capability blocker cannot be reclassified as verification');
+check(!syndamorph_surgery_is_verification_request(array('changes'=>array(array('target'=>'hero-intro','path'=>'style.color','value'=>'red')))),
+    'Actual edits must stay in surgery path');
+echo "PASS: Empty-edit proposals become independent measurement requests.\n";

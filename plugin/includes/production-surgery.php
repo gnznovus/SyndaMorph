@@ -151,6 +151,14 @@ function syndamorph_surgery_check_response($proposal,array $authority): ?WP_Erro
     return null;
 }
 
+/** A well-formed empty edit is a request to measure, never a silent approval. */
+function syndamorph_surgery_is_verification_request($patch): bool {
+    return is_array($patch)&&
+        in_array($patch['action']??'verify',array('verify'),true)&&
+        !isset($patch['blocked'])&&($patch['changes']??null)===array()&&
+        empty($patch['wraps'])&&!isset($patch['squareGrid']);
+}
+
 /** Verification is permitted only for independently measurable, stable issue IDs. */
 function syndamorph_surgery_verifiable_focus(array $issues): bool {
     if(!$issues)return false;
