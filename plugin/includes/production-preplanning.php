@@ -18,6 +18,7 @@ function syndamorph_preplanning_parse(string $text,array $decisions,string $role
 function syndamorph_preplanning_contract(array $decisions): string {
     return ' Return ONLY a JSON object, e.g. {"decision":"'.$decisions[0].'","summary":"Human-readable proposal or explanation.","constraints":["Specific constraint."]}. The decision field is an enum: copy exactly one of '.implode(', ',$decisions).'. Never put a sentence in decision. Put all explanations in summary. Use nonempty summary text and a list of nonempty constraint strings. No code, tools or artifact generation.';
 }
+require_once __DIR__.'/production-standards.php';
 require_once __DIR__.'/production-dispatcher.php';
 require_once __DIR__.'/production-settings.php';
 require_once __DIR__.'/production-text-surgery.php';
