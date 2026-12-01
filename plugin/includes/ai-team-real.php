@@ -51,6 +51,35 @@ function syndamorph_team_failure_payload( WP_Error $error, ?int $jobId=null ): a
     return $payload;
 }
 
+/**
+ * A 429 can be retried without duplicate billing only when the shared gateway
+ * explicitly confirms the model request was never dispatched.
+ * Unknown/dispatched requests still use the existing reconciliation safeguards.
+ */
+function syndamorph_team_quota_pause_eligible(WP_Error $error): bool {
+    if($error->get_error_code()!=='sm_generation_transport')return false;
+    $data=(array)$error->get_error_data();
+    $transport=$data['transport']??null;
+    return is_array($transport)&&($transport['httpStatus']??null)===429&&
+        ($transport['state']??null)==='not_dispatched'&&
+        !empty($transport['requestId'])&&
+        in_array($transport['reason']??'',array('consumer_quota_exceeded',
+            'rate_limit_exceeded','rate_limit','too_many_requests'),true);
+}
+/** Persist the transport cause and pause, never equating provider quota with job budget. */
+function syndamorph_team_quota_suspend(WP_Error $error,int $id,string $format,callable $emit): bool {
+    if(!syndamorph_team_quota_pause_eligible($error))return false;
+    $transport=(array)$error->get_error_data()['transport'];
+    // Completed calls remain in History; resume replays them without paid requests.
+    update_option('syndamorph_job_resume_signature_'.$id,syndamorph_job_resume_signature(),false);
+    $emit('recovery_suspended',array('cause'=>'provider_quota','stage'=>$error->get_error_data()['task']??'',
+        'transport'=>array_intersect_key($transport,array_flip(array('requestId','state','reason','httpStatus'))),
+        'resumeMode'=>'manual','nextRetryAt'=>null));
+    $emit('job_complete',syndamorph_job_control_payload($id,$format,'paused',
+        'Provider quota temporarily unavailable. Completed work is retained; resume the same job after quota recovers.'));
+    return true;
+}
+
 function syndamorph_team_real_run( string $brief, bool $stream = true, ?callable $on_event = null, string $format = 'html', ?array $source = null ) {
     if ( ! in_array( $format, array('html','gutenberg'), true ) ) { return new WP_Error('sm_format','Unsupported output type.',array('status'=>400)); }
     if ('gutenberg' === $format) { return syndamorph_collab_run($brief,$stream,$on_event,true,$source); }
@@ -283,7 +312,8 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
                 if($status==='paused')
                     update_option('syndamorph_job_resume_signature_'.$id,syndamorph_job_resume_signature(),false);
                 $emit('job_complete',syndamorph_job_control_payload($id,$format,$status,$result->get_error_message()));
-            }else $emit( 'job_error', syndamorph_team_failure_payload( $result,$id ) );
+            }elseif(!syndamorph_team_quota_suspend($result,$id,$format,$emit))
+                $emit('job_error',syndamorph_team_failure_payload($result,$id));
         } else {
             $emit( 'job_complete', $result );
         }
@@ -354,7 +384,8 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
                 if($validationRecovery!==null)$emit('job_error',$validationRecovery['failure']);
                 else $emit('job_complete',syndamorph_job_control_payload($id,$format,'paused',
                     'Resume is blocked by checkpoint divergence; no earlier paid call was retried.'));
-            }else $emit('job_error',syndamorph_team_failure_payload($result,$id));
+            }elseif(!syndamorph_team_quota_suspend($result,$id,$format,$emit))
+                $emit('job_error',syndamorph_team_failure_payload($result,$id));
         }else $emit('job_complete',$result);
     }catch(Throwable $error){
         $failure=syndamorph_team_failure_payload(new WP_Error('sm_team_internal',
