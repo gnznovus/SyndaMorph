@@ -933,6 +933,39 @@ process.stdin.on('end', async () => {
                 });
                 if(fontFrame)snapshot.installedFonts={sha256:createHash('sha256').update(fontFrame.css).digest('hex'),
                     status:fontFrame.ready?'ready':'failed',loaded:fontFrame.loaded};
+                // Independent keyboard-tab focus evidence. Browser navigation
+                // never activates links; clear focus before screenshot capture.
+                const priorBodyTabIndex=await page.evaluate(()=>document.body.getAttribute('tabindex'));
+                await page.evaluate(()=>{
+                    document.body.setAttribute('tabindex','-1');
+                    document.body.focus();
+                });
+                const keyboardFocus=[];
+                const observed=new Set();
+                for(let step=0;step<12;step++){
+                    await page.keyboard.press('Tab');
+                    const proof=await page.evaluate(()=>{
+                        const el=document.activeElement;
+                        if(!el||el.tagName!=='A')return null;
+                        const s=getComputedStyle(el),outline=parseFloat(s.outlineWidth)>0&&
+                            !['none','hidden'].includes(s.outlineStyle)&&
+                            !['transparent','rgba(0, 0, 0, 0)'].includes(s.outlineColor);
+                        const visible=el.matches(':focus-visible');
+                        return {node:(el.getAttribute('data-sm-node')||el.parentElement?.getAttribute('data-sm-node')||'').slice(0,128),
+                            href:el.getAttribute('href')?.slice(0,300)||null,
+                            text:(el.textContent||'').trim().replace(/\\s+/gu,' ').slice(0,160),
+                            keyboardFocused:true,focusVisible:visible,indicatorVisible:visible&&(outline||s.boxShadow!=='none')};
+                    });
+                    if(!proof)continue;
+                    const key=proof.node+'|'+proof.href+'|'+proof.text;
+                    if(!observed.has(key)){keyboardFocus.push(proof);observed.add(key);}
+                }
+                await page.evaluate(old=>{
+                    if(old===null)document.body.removeAttribute('tabindex');
+                    else document.body.setAttribute('tabindex',old);
+                    document.activeElement?.blur();
+                },priorBodyTabIndex);
+                snapshot.keyboardFocus=keyboardFocus;
                 await a11yPage.setViewportSize({width,height:HEIGHT});
                 await waitForInstalledFonts(a11yPage);
                 if(snapshot.literal) snapshot.literal.scrollStrips=snapshot.literal.scrollStrips.map(strip=>strip===null?null:{

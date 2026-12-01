@@ -226,3 +226,11 @@ test('browser facts expose painted markers, typography and live fragment semanti
     assert.deepEqual(section.accessibility.labelledBy,[{id:'hero-s-title',found:true,text:'Welcome to our hotel'}]);
     assert.equal(section.accessibility.referencedLabelText,'Welcome to our hotel');
 });
+
+test('GEN-000039: keyboard focus detects a native provisional CTA and rejects hidden indicators',async()=>{
+ const base='<section><a data-sm-node="hero-cta" href="#rooms">Explore rooms</a></section>';
+ const ok=(await request('/inspect',base,[375])).evidence[0].snapshot.keyboardFocus;
+ assert.equal(ok.some(row=>row.node==='hero-cta'&&row.href==='#rooms'&&row.keyboardFocused&&row.focusVisible&&row.indicatorVisible),true);
+ const bad=(await request('/inspect','<style>a:focus-visible{outline:none!important;box-shadow:none!important}</style>'+base,[375])).evidence[0].snapshot.keyboardFocus;
+ assert.equal(bad.some(row=>row.node==='hero-cta'&&row.indicatorVisible),false);
+});

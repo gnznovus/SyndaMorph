@@ -137,12 +137,58 @@ function syndamorph_tabs_design_copy(string $html,array $interactions): array {
     return $copy;
 }
 
+/**
+ * Verify provisional native CTA links against independent browser DOM and
+ * keyboard focus receipts; this does not claim the host destination exists.
+ */
+function syndamorph_native_local_link_checks(array $specification,array $samples): array {
+    $requirements=array_values(array_filter($specification['requirements']??array(),
+        static fn($row)=>is_array($row)&&
+            (in_array($row['dimension']??null,array('functional','accessibility'),true))&&
+            is_string($row['target']??null)&&is_string($row['id']??null)));
+    $result=array();
+    foreach($requirements as $requirement){
+        $text=strtolower(($requirement['requirement']??'').' '.($requirement['acceptance']??''));
+        $provisional=($requirement['dimension']==='functional'&&str_contains($text,'provisional')&&
+            (str_contains($text,'link')||str_contains($text,'button')||str_contains($text,'call-to-action')));
+        $focus=($requirement['dimension']==='accessibility'&&str_contains($text,'focus')&&
+            (str_contains($text,'link')||str_contains($text,'cta')||str_contains($text,'keyboard')));
+        if(!$provisional&&!$focus)continue;
+        $views=array();
+        foreach($samples as $sample){
+            $matches=array_values(array_filter($sample['snapshot']['elements']??array(),
+                static fn($el)=>($el['node']??null)===$requirement['target']&&($el['tag']??null)==='A'&&
+                    ($el['visible']??false)===true));
+            $links=array_values(array_filter($matches,static fn($el)=>
+                is_string($el['href']??null)&&
+                (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$el['href'])===1||
+                 preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$el['href'])===1)&&
+                trim((string)($el['normalizedText']??$el['text']??''))!==''&&
+                ($el['keyboardReachable']??false)===true));
+            $proofs=array_values(array_filter($sample['snapshot']['keyboardFocus']??array(),
+                static fn($proof)=>($proof['node']??null)===$requirement['target']&&
+                    ($proof['keyboardFocused']??false)===true&&
+                    ($proof['focusVisible']??false)===true&&
+                    ($proof['indicatorVisible']??false)===true));
+            $passed=count($matches)===1&&count($links)===1&&count($proofs)===1&&
+                $links[0]['href']===$proofs[0]['href']&&
+                trim((string)($links[0]['normalizedText']??$links[0]['text']))===$proofs[0]['text'];
+            $views[]=array('width'=>$sample['width']??null,'passed'=>$passed,
+                'href'=>count($links)===1?$links[0]['href']:null,'keyboardProof'=>count($proofs)===1);
+        }
+        $verified=$views&&array_filter($views,static fn($row)=>!$row['passed'])===array();
+        $result[$requirement['id']]=array('status'=>$verified?'verified':'uncertain','owner'=>'browser',
+            'evidence'=>$views,'destinationStatus'=>$provisional?'provisional_host_integration':'not_applicable');
+    }
+    return $result;
+}
+
 function syndamorph_tabs_verify(array $artifact,array $widths,array $interactions=array(),array $designTabs=array(),
     array $nativeChecks=array()): array {
     $expected=$artifact['tabWidgets']??array();
     $strips=$artifact['scrollStrips']??array();
     $disclosures=$artifact['disclosureGroups']??array();
-    if(!$expected&&!$interactions&&!$strips&&!$disclosures)
+    if(!$expected&&!$interactions&&!$strips&&!$disclosures&&!$nativeChecks)
         return array('status'=>'not_applicable','viewports'=>array());
     $receipt=array('artifactSha256'=>hash('sha256',$artifact['content']),'viewports'=>array(),
         'requestedWidths'=>$widths,'status'=>'pending','blockers'=>array(),'nativeChecks'=>$nativeChecks);
@@ -178,8 +224,17 @@ function syndamorph_tabs_verify(array $artifact,array $widths,array $interaction
             $receipt['blockers'][]=array('id'=>$id,'reason'=>'approved_panel_copy_mismatched_or_unavailable');
     }
     if(!$expected){
+        foreach($nativeChecks as $id=>$check){
+            if(($check['status']??null)==='failed')$nativeFailed=true;
+            elseif(($check['status']??null)!=='verified')
+                $receipt['blockers'][]=array('id'=>$id,'reason'=>'independent_native_proof_incomplete');
+        }
         if($nativeFailed)$receipt['status']='failed';
-        elseif(!$receipt['blockers'])$receipt['status']='passed';
+        elseif(!$receipt['blockers']){
+            $receipt['status']='passed';
+            $receipt['verifiedRequirements']=array_keys($nativeChecks);
+            $receipt['viewports']=array_map(static fn($width)=>array('width'=>$width,'passed'=>true),$widths);
+        }
         return $receipt;
     }
     $script=syndamorph_tabs_asset('production-tabs-view.js');

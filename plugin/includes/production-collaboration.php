@@ -1685,7 +1685,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     if($initialSource!==null&&!$initialSource['passed'])$issues[]=syndamorph_source_issue($initialSource,$plan['blocks'][0]['id']);
     $functionalCheck=static function(array $candidate,array $evidence)use($viewports,$interactions,$designMemo,$specification,
         $reference,$sourceDisclosure,$sourceScroll,$scopeRegion,$verifyScope):array {
-        $nativeChecks=array();$byRequirement=array_column($specification['requirements'],null,'id');
+        $nativeChecks=syndamorph_native_local_link_checks($specification,$evidence);
+        $byRequirement=array_column($specification['requirements'],null,'id');
         foreach($interactions as $interaction){
             $check=$byRequirement[$interaction['requirementId']]['check']??null;
             if($interaction['classification']==='native'&&$interaction['kind']==='link'&&($check['kind']??'')==='link')

@@ -85,6 +85,27 @@ $expect(!is_wp_error($styled)&&substr_count(do_blocks($styled['content']),'sm-ta
 $bad=$first+array('appearance'=>'custom-css');
 $expect(is_wp_error(syndamorph_compile_block_plan(wp_json_encode($make(array($bad))))),'An unsupported Tabs appearance compiled.');
 $widths=array(1440,768,375);
+$provisionalSpec=array('requirements'=>array(
+    array('id'=>'hero-cta','target'=>'hero-cta','dimension'=>'functional',
+        'requirement'=>'Provide a clear CTA with a local provisional destination.','acceptance'=>'A local fragment or path link.'),
+    array('id'=>'hero-focus','target'=>'hero-cta','dimension'=>'accessibility',
+        'requirement'=>'Keep the CTA keyboard operable with visible focus.','acceptance'=>'Visible focus indicator.'),
+));
+$ctaSamples=array_map(static fn($width)=>array('width'=>$width,'snapshot'=>array(
+    'elements'=>array(array('tag'=>'A','node'=>'hero-cta','visible'=>true,'href'=>'#rooms',
+        'normalizedText'=>'Explore rooms','keyboardReachable'=>true)),
+    'keyboardFocus'=>array(array('node'=>'hero-cta','href'=>'#rooms','text'=>'Explore rooms',
+        'keyboardFocused'=>true,'focusVisible'=>true,'indicatorVisible'=>true)))),$widths);
+$ctaChecks=syndamorph_native_local_link_checks($provisionalSpec,$ctaSamples);
+$ctaReceipt=syndamorph_tabs_verify($missing??array('content'=>'native-cta'),$widths,array(),array(),$ctaChecks);
+$expect($ctaChecks['hero-cta']['status']==='verified'&&$ctaChecks['hero-focus']['status']==='verified'&&
+    $ctaReceipt['status']==='passed','Provisional CTA and keyboard focus proof were not accepted.');
+$noFocus=$ctaSamples;
+$noFocus[2]['snapshot']['keyboardFocus'][0]['indicatorVisible']=false;
+$noFocusChecks=syndamorph_native_local_link_checks($provisionalSpec,$noFocus);
+$expect($noFocusChecks['hero-cta']['status']==='uncertain'&&$noFocusChecks['hero-focus']['status']==='uncertain',
+    'Hidden keyboard focus indicator incorrectly verified provisional CTA.');
+
 $receipt=syndamorph_tabs_verify($artifact,$widths,$interactions,$design);
 $expect($receipt['status']==='passed'&&array_column($receipt['viewports'],'width')===$widths,
     'Chromium functional receipt failed: '.wp_json_encode($receipt));
