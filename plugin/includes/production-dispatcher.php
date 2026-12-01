@@ -27,7 +27,8 @@ function syndamorph_dispatch_conversation(array $initial,array $routes,callable 
         $seen[$fingerprint]=($seen[$fingerprint]??0)+1;
         if($seen[$fingerprint]>=$repeatLimit)
             return array('state'=>'execution_limit','reason'=>'repeated_identical_message','history'=>$history);
-        $next=array('recipient'=>$target,'sender'=>$recipient,'message'=>$answer['summary']);
+        $next=array('recipient'=>$target,'sender'=>$recipient,'message'=>$answer['summary'],
+            'focusRefs'=>array_slice((array)($answer['focusRefs']??array()),0,6));
     }
     return array('state'=>'execution_limit','reason'=>'conversation_turn_limit','history'=>$history);
 }

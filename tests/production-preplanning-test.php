@@ -77,3 +77,19 @@ $attempts=0;$budgetError=new WP_Error('sm_team_budget','No safe budget');
 $result=syndamorph_preplanning_run('Hotel hero',array(),array(375),static function()use(&$attempts,$budgetError){return ++$attempts===1?'invalid':$budgetError;},null);
 check($result===$budgetError&&$attempts===2,'Budget guard stops correction immediately');
 echo "PASS: GEN-000036 size regression and bounded message correction.\n";
+
+// Structured focusRefs are bounded to real work-order identities and survive routing.
+$focusedRoute=array('task'=>'plan_design','actions'=>array('send'),'focusOptions'=>array('hero','hero-cta'));
+$focused=array('action'=>'send','recipient'=>'developer','decision'=>'Please check the CTA','summary'=>'Check focus and local destination','constraints'=>array(),'focusRefs'=>array('hero-cta'));
+check(syndamorph_preplanning_message(json_encode($focused),$focusedRoute,'designer')===$focused,'Known focused requirement accepted');
+$badFocus=$focused;$badFocus['focusRefs']=array('made-up-id');
+check(is_wp_error(syndamorph_preplanning_message(json_encode($badFocus),$focusedRoute,'designer')),'Unknown focus reference rejected');
+$received=null;
+$focusRoutes=array('designer'=>array('actions'=>array('send')),'developer'=>array('actions'=>array('approve')));
+$result=syndamorph_dispatch_conversation(array('recipient'=>'designer'),$focusRoutes,
+    static function($role,$route,$incoming)use(&$received){
+        if($role==='developer'){$received=$incoming;return array('action'=>'approve','recipient'=>null,'summary'=>'Confirmed');}
+        return array('action'=>'send','recipient'=>'developer','summary'=>'Please inspect CTA','focusRefs'=>array('hero-cta'));
+    });
+check($result['state']==='terminal'&&$received['focusRefs']===array('hero-cta'),'Focus references preserved through recipient routing');
+echo "PASS: Focused mentions are validated against work order and propagated as metadata.\n";
