@@ -56,10 +56,11 @@ function syndamorph_production_tool(string $role,string $name,array $args) {
  * agents cannot substitute URLs, markup, filesystem paths or write operations.
  */
 function syndamorph_production_tool_catalog(string $role,array $artifacts=array()): array {
+    $inspectionFields=syndamorph_inspection_surgery_allowed_fields();
     $catalog=array(
         'playwright.inspect'=>array('purpose'=>'Inspect the indicated rendered artifact at the required viewports.',
             'readOnly'=>true,'targets'=>isset($artifacts['native'])?array('reference','native'):array('reference'),
-            'input'=>'mode: auto (default), fresh (bypass cache), targeted (selector required; reuse compatible evidence or refresh). query: selector (simple tag, class, ID or tag.class/tag#id), width (required viewport), attributes (aria-label, aria-labelledby, aria-describedby, aria-hidden, role, title, alt), styles (supported computed fields), resolveAccessibleName (returns DOM label references, not full accessible name). Missing evidence is unknown, not absent. Use a precise selector and fresh mode when measurements are disputed.'),
+            'input'=>'mode: auto (default), fresh (bypass cache), targeted (selector required; reuse compatible evidence or refresh). query: selector (simple tag, class, ID or tag.class/tag#id), width (required viewport), attributes: '.implode(', ',$inspectionFields['attributes']).'; styles: '.implode(', ',$inspectionFields['styles']).'; resolveAccessibleName (DOM label references only). Only request listed fields; unavailable measurements are unknown, not absent. Use a precise selector and fresh mode for disputed measurements.'),
         'playwright.compare'=>array('purpose'=>'Compare reference and native screenshots and metrics.','readOnly'=>true,'targets'=>array('reference','native')),
         'playwright.crop'=>array('purpose'=>'Extract targeted screenshot evidence.','readOnly'=>true,'targets'=>array('reference','native')),
         'compiler.validate'=>array('purpose'=>'Validate native Gutenberg plan.','readOnly'=>true,'targets'=>array('plan')),
