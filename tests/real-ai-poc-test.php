@@ -2570,4 +2570,18 @@ expect($quotaPaused===true&&($quotaEvents['recovery_suspended']['transport']['st
     is_string(get_option('syndamorph_job_resume_signature_41','')),
     'GEN-041 must suspend safely with replay signature, reason and resumable state.');
 $GLOBALS['wpdb']=$previousWpdb;
+// A nondispatched call must not become part of the replayed paid prefix.
+$gen41Rows=array(
+    array('event_type'=>'agent_start','payload'=>wp_json_encode(array('role'=>'boss','task'=>'boss'))),
+    array('event_type'=>'agent_delta','payload'=>wp_json_encode(array('role'=>'boss','task'=>'boss','text'=>'accepted work order'))),
+    array('event_type'=>'agent_complete','payload'=>wp_json_encode(array('role'=>'boss','task'=>'boss',
+        'metric'=>array('inputTokens'=>10,'outputTokens'=>5)))),
+    array('event_type'=>'agent_start','payload'=>wp_json_encode(array('role'=>'developer','task'=>'schema_repair'))),
+    array('event_type'=>'agent_failure','payload'=>wp_json_encode(array('role'=>'developer','task'=>'schema_repair',
+        'transport'=>$quotaTransport)))
+);
+$gen41Replay=syndamorph_job_resume_call_records($gen41Rows);
+expect(is_array($gen41Replay)&&count($gen41Replay)===1&&
+    $gen41Replay[0]['text']==='accepted work order'&&$gen41Replay[0]['task']==='boss',
+    'GEN-041 quota replay must retain completed calls and exclude the nondispatched attempt.');
 echo "PASS: GEN-000041 deterministic gradient and safe quota suspension.\\n";
