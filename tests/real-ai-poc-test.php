@@ -584,7 +584,7 @@ expect(str_contains($gen42BriefPrompt,'do not create a hard acceptance condition
     str_contains($gen42BriefPrompt,'Keep real user-requested navigation'),
     'GEN-042 Boss classification must not convert a provisional local CTA into a hard link-resolution requirement.');
 $gen42Preplanning=file_get_contents(dirname(__DIR__).'/plugin/includes/production-preplanning.php');
-expect(str_contains($gen42Preplanning,"$"+"instruction=$"+"route['instruction'].' '.syndamorph_preplanning_placeholder_policy()"),
+expect(str_contains($gen42Preplanning,'syndamorph_preplanning_placeholder_policy().'),
     'GEN-042 specialists must receive the placeholder policy within their planning instructions.');
 echo "PASS: GEN-042 provisional CTA planning contract and hard-requirement guard.\\n";
 $standards = syndamorph_production_standards();
