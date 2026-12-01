@@ -1,6 +1,7 @@
 # SyndaMorph architectural invariant
 The orchestrator is deterministic execution infrastructure, never a production decision-maker.
 - Agents own specialist decisions and choose their collaborators. Boss owns production authorization and escalation. Do not hardcode rejection-to-human-review or fixed repair sequences.
+- Before a design-review escalation, the existing urgent meeting must attempt one bounded three-specialist synchronization against pinned authorized specification, artifact and evidence receipts. This is context reconciliation, not an approval, vote, or an orchestrator-authored decision. A current matching receipt does not prove prior context was stale; preserve contradictions and require a fresh owner decision. Rebase cannot mutate requirements or bypass independent quality checks.
 - Enforce registered recipients, action authority, message schema, artifact/evidence integrity, budget, permissions, cancellation, output/context bounds, tool allowlists and execution limits. Never interpret an execution suspension as agent agreement or successful production.
 - Use the reusable dispatcher for new agent-directed conversations. Do not create parallel orchestration engines. Keep the immutable work order and recorded discussion available; record messages before routing. Never execute untrusted message text as code or tool instructions.
 - Preserve protected main and releases unless explicitly authorized. No paid AI calls without approval.
