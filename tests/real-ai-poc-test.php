@@ -1664,6 +1664,43 @@ $unauthorized=array('id'=>'sm-hero-root','wraps'=>array(array('parent'=>'sm-hero
 expect(is_wp_error(syndamorph_surgery_operation($gen015['plan'],$unauthorized,array('id'=>'sm-hero-root','mode'=>'structure',
     'nodes'=>array('sm-hero-root','sm-hero-eyebrow','sm-hero-title'),'wrapParents'=>array('sm-hero-root')))),
     'Structural surgery accepted reordered protected children');
+// GEN-045: dependent font and CTA-height findings use the nearest shared
+// Buttons component and one existing atomic surgery, never the page root.
+$componentPlan=syndamorph_collab_ids(json_decode($GLOBALS['native_fixture'],true));
+$buttonsId=$componentPlan['blocks'][0]['children'][2]['id'];
+$ctaId=$componentPlan['blocks'][0]['children'][2]['children'][0]['id'];
+$headingId=$componentPlan['blocks'][0]['children'][0]['id'];
+$dependentFindings=array(
+    array('id'=>'cta-font','component'=>$ctaId,'category'=>'typography','severity'=>'high',
+        'detail'=>'Font size differs across viewports.'),
+    array('id'=>'cta-height','component'=>$buttonsId,'category'=>'height','severity'=>'medium',
+        'detail'=>'CTA geometry also differs from reference.'),
+);
+$componentAssignment=syndamorph_repair_assignment($componentPlan,$dependentFindings,
+    new SyndaMorph_Job_Memory('gen045-component'));
+expect($componentAssignment['id']===$buttonsId &&
+    $componentAssignment['granularity']==='component' &&
+    count($componentAssignment['focus'])===2 &&
+    in_array($ctaId,$componentAssignment['nodes'],true) &&
+    !in_array($headingId,$componentAssignment['nodes'],true),
+    'GEN-045 related typography and geometry must share the smallest Buttons component scope.');
+$componentBatch=array('diagnosis'=>'Coordinate CTA type and height in one candidate',
+    'changes'=>array(
+        array('target'=>$ctaId,'path'=>'style.fontSize','value'=>'16px'),
+        array('target'=>$ctaId,'path'=>'style.padding','value'=>'0.75rem'),
+    ));
+$batched=syndamorph_surgery_operation($componentPlan,$componentBatch,$componentAssignment);
+expect(!is_wp_error($batched) && !is_wp_error($batched['error']) &&
+    count($batched['touched'])===1 &&
+    $batched['plan']['blocks'][0]['children'][2]['children'][0]['style']['fontSize']==='16px' &&
+    $batched['plan']['blocks'][0]['children'][2]['children'][0]['style']['padding']==='0.75rem' &&
+    $batched['plan']['blocks'][0]['children'][0]===$componentPlan['blocks'][0]['children'][0],
+    'GEN-045 component batch must compile atomically and leave unrelated siblings unchanged.');
+$escapeBatch=$componentBatch;
+$escapeBatch['changes'][]=array('target'=>$headingId,'path'=>'style.fontSize','value'=>'3rem');
+expect(is_wp_error(syndamorph_surgery_operation($componentPlan,$escapeBatch,$componentAssignment)),
+    'GEN-045 component surgery must not edit a sibling outside its authorized subtree.');
+echo "PASS: GEN-045 dependent component surgery, atomic edits and sibling isolation\\n";
 $fluidPatch=array('id'=>'blocks[0]','changes'=>array(array('path'=>'style.gap','value'=>'clamp(1rem,2vw,2rem)')));
 $handoffPlan=syndamorph_collab_ids(json_decode($GLOBALS['native_fixture'],true));
 $fluid=syndamorph_surgery_operation($handoffPlan,$fluidPatch,
