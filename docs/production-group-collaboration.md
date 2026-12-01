@@ -73,3 +73,9 @@ The initial GEN-042 patch introduced a TPL-01 template policy and requested a `c
 The agreed rule now lives solely in **SAFE-01** (standards contract 1.3.2): local `#fragment` links are allowed whether or not the target exists in the generated fragment. A missing fragment target alone is not a defect or a reason to escalate. External URLs remain prohibited. The Boss classification and preplanning prompts repeat only this rule; no special HTML attributes, extra metadata, template-status labels, or target-resolution checks are requested.
 
 Existing component, layout, accessibility, Gutenberg and explicitly requested functional checks remain unchanged. GEN-043's earlier dispute escalation and any chat duplicate are separate evidence/orchestration and display issues, not fixed by this policy correction. No paid replay, plugin version change or release was performed.
+
+## GEN-044 inspection contract and local-link check (2026-12-01)
+
+GEN-044 reached design approval and completed responsive reference inspection, but its explicit link check incorrectly required the local `#reserve` target to exist. This contradicted SAFE-01 (1.3.2). The link checker now tests the specified `href` and keyboard reachability without requiring a fragment destination; mismatched hrefs and inaccessible links remain failures.
+
+Boss then requested `playwright.inspect` fields that its snapshot does not provide (`outlineStyle`, `outlineWidth`, `outlineColor`, `boxShadow`). The on-demand tool catalog now derives its advertised style fields from the same validation allowlist. Unsupported inspection queries are returned to Boss as explicit, bounded correction context rather than terminating the job with `sm_tool_input`. Unsupported focus styles are not fabricated or silently considered verified; focus QA remains independent. Regression tests cover valid/mismatched/inaccessible fragment links and the inspection field allowlist. No live model replay or release was performed.
