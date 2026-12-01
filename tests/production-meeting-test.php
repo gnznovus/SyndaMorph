@@ -47,4 +47,55 @@ check($result['discussion'][2]['response']['summary']==='Dark outlined CTA. Pres
 $context=array('issueFocus'=>array('alignment'),'editableNodes'=>array('hero'),'referenceMeasurements'=>array(array('width'=>375,'elements'=>array_fill(0,8,array('text'=>str_repeat('a',500))))));
 $compact=syndamorph_repair_compact_context($context,1500);
 check(strlen(json_encode($compact))<=1500&&$compact['issueFocus']===$context['issueFocus']&&$compact['editableNodes']===$context['editableNodes']&&count($compact['referenceMeasurements'])===1,'Compaction preserves assignment and viewport');
+// Rebase checks the pinned authorized revision; it does not vote or rewrite decisions.
+$sha=str_repeat('a',64);$specSha=str_repeat('b',64);
+$rebaseRequest=array('action'=>'urgent_meeting','participants'=>array('designer','developer'),
+    'reason'=>'Reference mismatch','question'=>'Compare the current pinned evidence.');
+$rebaseContext=array('authoritativeRebase'=>array('referenceSha256'=>$sha,
+    'specificationSha256'=>$specSha,'specificationReceipt'=>array('specificationSha256'=>$specSha)));
+$rebaseEvents=array();$rebaseCalls=array();
+$rebaseCall=static function($role,$instruction,$ctx)use(&$rebaseCalls,$sha){
+    $rebaseCalls[]=$role;
+    check(($ctx['stageContext']['authoritativeRebase']['referenceSha256']??null)===$sha,
+        'Every meeting participant receives the same pinned reference');
+    if($role==='designer')return json_encode(array('action'=>'send','recipient'=>'developer',
+        'summary'=>'The accepted layout is left aligned.','referenceSha256'=>$sha));
+    if($role==='developer')return json_encode(array('action'=>'send','recipient'=>'boss',
+        'summary'=>'The CTA stays inside each viewport.','referenceSha256'=>$sha));
+    return json_encode(array('action'=>'resolve','recipient'=>null,
+        'summary'=>'Reassess the rejection against the pinned evidence.','referenceSha256'=>$sha));
+};
+$rebased=syndamorph_production_meeting_run($rebaseRequest,'boss','design_approval',$rebaseContext,
+    $rebaseCall,static function($event)use(&$rebaseEvents){$rebaseEvents[]=$event;});
+check(!is_wp_error($rebased)&&$rebased['status']==='resolved'&&
+    $rebased['rebase']['synchronized']===true&&$rebased['rebase']['participants']===array('designer','developer','boss'),
+    'Three specialists synchronize before the original owner reassesses');
+check(count($rebaseCalls)===3&&in_array('rebase_resolution',$rebaseEvents,true),'Rebase uses existing meeting flow and emits a receipt');
+$staleEcho=syndamorph_production_meeting_run($rebaseRequest,'boss','design_approval',$rebaseContext,
+    static fn()=>json_encode(array('action'=>'send','recipient'=>'developer',
+        'summary'=>'I used another reference.','referenceSha256'=>str_repeat('c',64))),null);
+check(is_wp_error($staleEcho)&&$staleEcho->code==='sm_meeting_contract',
+    'Mismatched reported reference cannot silently count as synchronized');
+$invalidSource=syndamorph_production_meeting_run($rebaseRequest,'boss','design_approval',
+    array('authoritativeRebase'=>array('referenceSha256'=>$sha,'specificationSha256'=>$specSha,
+        'specificationReceipt'=>array('specificationSha256'=>str_repeat('d',64)))),
+    static fn()=>throw new RuntimeException('Invalid receipt must be rejected before any call.'),null);
+check(is_wp_error($invalidSource)&&$invalidSource->code==='sm_rebase_contract',
+    'Stale authoritative receipt rejected before meeting');
+$premature=0;
+$recovered=syndamorph_production_meeting_run($rebaseRequest,'boss','design_approval',$rebaseContext,
+    static function($role,$instruction,$ctx)use(&$premature,$sha){
+        if($role==='designer')return json_encode(array('action'=>'send','recipient'=>'boss',
+            'summary'=>'My current reference is pinned.','referenceSha256'=>$sha));
+        if($role==='boss'){
+            $premature++;
+            return json_encode(array('action'=>$premature===1?'resolve':'send',
+                'recipient'=>$premature===1?null:'developer','summary'=>'Consult all specialists.',
+                'referenceSha256'=>$sha));
+        }
+        return json_encode(array('action'=>'send','recipient'=>'boss',
+            'summary'=>'Developer confirms current reference.','referenceSha256'=>$sha));
+    },null);
+check(is_wp_error($recovered)&&$recovered->code==='sm_meeting_contract',
+    'Premature resolution cannot skip the missing specialist or manufacture agreement');
 echo "PASS: urgent meetings, permissions, proposal surgery and repair context extraction.\n";
