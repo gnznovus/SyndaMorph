@@ -542,7 +542,7 @@
         let buffer = '';
         let finished = false;
         const startTime=performance.now();let chunks=0,firstChunk=null,lastChunk=null,firstDelta=null,deltaCount=0;
-        while (true) {
+        try { while (true) {
             const next = await reader.read();
             if (next.done) break;
             const received=performance.now();chunks++;if(firstChunk===null)firstChunk=received-startTime;lastChunk=received-startTime;
@@ -568,6 +568,7 @@
                 if (event === 'job_complete') finished = true;
             }
         }
+        } finally { window.SyndaMorphProductionGroup?.streamClosed(); }
         root.dispatchEvent(new CustomEvent('syndamorph-stream-diagnostic',{detail:{chunks,firstChunkMs:firstChunk,lastChunkMs:lastChunk,firstDeltaMs:firstDelta,deltaCount,elapsedMs:performance.now()-startTime,finished}}));
         if (!finished) throw new Error('Stream disconnected before completion; some provider calls may have been billed.');
     }
@@ -632,6 +633,7 @@
                 activeFormat = record.context?.outputType || 'html';
                 syncRoster();
                 currentIdentity = record;
+                window.SyndaMorphProductionGroup?.setReplay(true);
                 window.SyndaMorphProductionGroup?.reset(record);
                 exportReceipts = (record.events || []).filter(e => e.type === 'export_receipt').map(e => e.data);
                 roles.forEach(role => setAgent(role, 'idle'));
@@ -667,6 +669,7 @@
                 }
                 if (!animated && !results.hidden) tab('results');
             } finally {
+                window.SyndaMorphProductionGroup?.setReplay(false);
                 replaying = false; setControls(false);run.disabled = false; if (reset) reset.disabled = false;
             }
         }
@@ -760,7 +763,7 @@
             }
         }
         const collaborativePlanning=activeFormat==='gutenberg'&&$('sm-team-preplanning')?.checked===true;
-        if(collaborativePlanning&&!window.confirm('Enable three additional budget-checked planning calls before design? A disagreement stops production for review.'))return;
+        if(collaborativePlanning&&!window.confirm('Enable budget-checked specialist collaboration before design? Agents may exchange multiple messages within configured execution limits.'))return;
         if (!window.confirm(activeFormat === 'gutenberg' ? 'Start three agents with five initial paid tasks and optional budget-limited revisions? Nothing will be published.' : 'Start three agents with four paid tasks? Nothing will be published.')) return;
         running = true;
         paused = false;

@@ -160,9 +160,11 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
         $count=(int)($GLOBALS['syndamorph_production_tool_count']??0);
         if($count>=syndamorph_production_setting('job_tool_calls'))return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
         $GLOBALS['syndamorph_production_tool_count']=$count+1;
+        if($on_event)$on_event('tool_activity_start',array('role'=>$role,'tool'=>$name));
         $result=$name==='playwright.inspect'?
             syndamorph_production_tool($role,$name,array('html'=>$html,'viewports'=>$viewports)):
             syndamorph_production_tool($role,$name,array('plan'=>$plan));
+        if($on_event)$on_event('tool_activity_end',array('role'=>$role,'tool'=>$name,'success'=>!is_wp_error($result)));
         if($name==='playwright.inspect'&&is_wp_error($result))return $result;
         $cache[$key]=$name==='compiler.validate'?
             (is_wp_error($result)?array('valid'=>false,'code'=>$result->get_error_code(),

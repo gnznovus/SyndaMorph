@@ -20,16 +20,16 @@ $result=simulate(array(
     array('designer','send','developer','proposed','Use clamp gap and semantic section'),
     array('developer','send','designer','changes_required','Use simple gap and root group; clarify reference semantics'),
     array('designer','send','developer','revised','Accept simple gap and native group; reference section remains separate'),
-    array('developer','send','boss','feasible','Revised proposal feasible; QA pending'),
-    array('boss','approve',null,'approved','Agreed native-compatible plan')
+    array('developer','send','boss','discuss','Revised proposal feasible; QA pending'),
+    array('boss','approve',null,'Technical agreement reached','Agreed native-compatible plan')
 ),$count);
-check($count===5&&$result['decision']==='approved','GEN-000032 reconciliation scenario');
+check($count===5&&$result['action']==='approve'&&$result['decision']==='Technical agreement reached','GEN-000032 reconciliation scenario');
 $result=simulate(array(array('designer','send','boss','proposed','Ask Boss to clarify'),
     array('boss','send','developer','discuss','Check constraints'),
     array('developer','send','designer','changes_required','Need revision'),
     array('designer','send','boss','challenge','Essential source unavailable'),
-    array('boss','escalate',null,'needs_review','Human input required')),$count);
-check($result['decision']==='needs_review'&&$count===5,'Dynamic route and agent-owned escalation');
+    array('boss','escalate',null,'Requires client clarification','Human input required')),$count);
+check($result['action']==='escalate'&&$count===5,'Dynamic route and agent-owned escalation');
 $result=simulate(array(array('designer','approve',null,'approved','Unauthorized approval')),$count);
 check(is_wp_error($result),'Unauthorized specialist approval rejected');
 $result=simulate(array(array('designer','send','unknown','proposed','Invalid recipient')),$count);
@@ -51,3 +51,8 @@ $bad=syndamorph_preplanning_parse(json_encode(array('decision'=>'Propose a singl
 check(is_wp_error($bad)&&$bad->data['field']==='decision'&&$bad->data['generationCompleted'],'GEN-000031 decision prose regression');
 check(str_contains(syndamorph_preplanning_contract(array('proposed')),'"decision":"proposed"'),'Literal example');
 echo "PASS: explicit enum and field diagnostics.\n";
+
+$result=simulate(array(array('designer','send','boss','approved','Not an authorization'),array('boss','escalate',null,'approved','Still requires human input')),$count);
+check($result['action']==='escalate','Descriptive intent cannot authorize production');
+$result=simulate(array(array('designer','send','boss','','Missing intent')),$count);
+check(is_wp_error($result),'Empty intent rejected');

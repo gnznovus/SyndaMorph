@@ -1182,3 +1182,14 @@
 #syndamorph-production-team .sm-group-bubble .sm-rich-content pre{max-height:220px;padding:8px;font-size:11px}
 
 .sm-config-card{margin-bottom:12px}.sm-config-card>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none}.sm-config-card>summary::-webkit-details-marker{display:none}.sm-config-card[open]>summary .dashicons{transform:rotate(180deg)}.sm-config-card:not([open])>summary{border-bottom:0}.sm-config-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}.sm-config-agent{grid-column:1/-1;border:1px solid #dce3ea;border-radius:8px;padding:12px}.sm-config-agent>summary{cursor:pointer;font-weight:600}.sm-config-agent[open]>summary{margin-bottom:12px}.sm-config-actions,.sm-config-reset{display:flex;justify-content:flex-end;gap:10px;grid-column:1/-1}.sm-config-actions{margin-top:16px}.sm-config-fields textarea{width:100%;resize:vertical}.sm-production-settings{display:block}
+
+/* Shared, event-driven activity indicator. Presentation only. */
+#syndamorph-production-team .sm-group-activity{display:flex;align-items:center;gap:8px;align-self:flex-start;max-width:100%;padding:9px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;color:#64748b;font-size:12px;min-width:0;box-sizing:border-box}
+#syndamorph-production-team .sm-group-activity-clock{font-variant-numeric:tabular-nums;white-space:nowrap;color:#64748b}
+#syndamorph-production-team .sm-group-dots{display:flex;gap:3px;flex:none;align-items:center}
+#syndamorph-production-team .sm-group-dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:sm-group-pulse 1.2s infinite ease-in-out}
+#syndamorph-production-team .sm-group-dots i:nth-child(2){animation-delay:.15s}
+#syndamorph-production-team .sm-group-dots i:nth-child(3){animation-delay:.3s}
+#syndamorph-production-team .sm-group-activity.is-waiting .sm-group-dots i{animation:none;opacity:.5}
+@keyframes sm-group-pulse{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+@media(prefers-reduced-motion:reduce){#syndamorph-production-team .sm-group-dots i{animation:none}}
