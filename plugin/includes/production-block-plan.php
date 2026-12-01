@@ -101,7 +101,7 @@ function syndamorph_native_gradient($value,bool $allowEndpoints=false): ?string 
         $value=preg_replace('/^linear-gradient\(\s*(\d{1,3}deg,#[0-9a-f]{6})\s+0%(,#[0-9a-f]{6})\s+100%\)$/iD','linear-gradient($1$2)',$value);
         // CSS defaults to "to bottom" (180deg) when direction is omitted.
         // Adding it here preserves the intended gradient, without AI inference.
-        $value=preg_replace('/^linear-gradient\(#[0-9a-f]{6},#[0-9a-f]{6}\)$/iD','linear-gradient(180deg,$1)',$value);
+        $value=preg_replace('/^linear-gradient\((#[0-9a-f]{6},#[0-9a-f]{6})\)$/iD','linear-gradient(180deg,$1)',$value);
     }
     if(!preg_match('/^linear-gradient\((\d{1,3})deg,#[0-9a-f]{6},#[0-9a-f]{6}\)$/iD',$value,$angle) ||
         (int)$angle[1]>360)return null;
