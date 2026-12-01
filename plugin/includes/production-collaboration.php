@@ -1314,7 +1314,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     if($rebase->get_error_code()!=='sm_agent_review_pending')return $rebase;
                     syndamorph_authority_gate($record,'pending_validation',
                         'Bounded rebase meeting could not reconcile the design review.',$on_event);
-                    return $reviewPending('design_rebase_unresolved',$designBinding,$ledger,$record);
+                    $pendingResolution=$rebase->get_error_data()['resolution']??$record;
+                    return $reviewPending('design_rebase_unresolved',$designBinding,$ledger,$pendingResolution);
                 }
                 // Meeting discussion never approves production. The original
                 // decision owner must explicitly reassess under the same gates.
