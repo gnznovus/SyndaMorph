@@ -501,8 +501,8 @@ expect($result['published']===false && $result['renderedInBrowser']===false,'POC
 expect(is_float($result['estimatedCostUsd']),'Estimated spend missing');
 expect(count($result['agentMetrics'])===4 && $result['agentMetrics'][1]['role']==='designer' &&
     $result['agentMetrics'][1]['outputTokens']===150 &&
-    $result['agentMetrics'][1]['outputCap']>16384,
-    'Streaming baseline per-agent metrics or generous output caps missing');
+    $result['agentMetrics'][1]['outputCap']===syndamorph_production_token_preference('designer','designer',syndamorph_collab_output_cap()),
+    'Streaming baseline per-agent metrics or resolved output cap mismatch');
 $GLOBALS['options']['syndamorph_ai_model_settings']['maxJobUsd']=0.0001;
 expect(is_wp_error(syndamorph_team_real_run('Create a premium hotel hero with clear CTA.', false)),'Budget gate failed');
 expect(count($GLOBALS['generations'])===4,'Budget failure made paid call');
