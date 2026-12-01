@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Explicit shared tool surface for the AI Production Team. Orchestrator owns calls. */
 if(!defined('ABSPATH'))exit;
 require_once __DIR__.'/production-touch.php';
@@ -157,7 +158,7 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
     $hit=isset($cache[$key]);
     if(!$hit){
         $count=(int)($GLOBALS['syndamorph_production_tool_count']??0);
-        if($count>=12)return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
+        if($count>=syndamorph_production_setting('job_tool_calls'))return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
         $GLOBALS['syndamorph_production_tool_count']=$count+1;
         $result=$name==='playwright.inspect'?
             syndamorph_production_tool($role,$name,array('html'=>$html,'viewports'=>$viewports)):
@@ -204,7 +205,7 @@ function syndamorph_production_tool_followup(string $reply,string $role,string $
     $parsed=json_decode(syndamorph_native_json_text($reply),true);
     if(!is_array($parsed)||($parsed['action']??'')!=='tool_request')return null;
     $depth=(int)($context['_toolDepth']??0);
-    if($depth>=2)return new WP_Error('sm_tool_loop',
+    if($depth>=syndamorph_production_setting('tool_followups'))return new WP_Error('sm_tool_loop',
         'Agent repeated tool requests instead of completing its assigned work.');
     $request=(array)($parsed['toolRequest']??array());
     $reference=$context['reference']??($GLOBALS['syndamorph_current_reference']??null);

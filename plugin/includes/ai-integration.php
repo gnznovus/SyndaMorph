@@ -215,11 +215,11 @@ function syndamorph_ai_render_direct_settings(): void {
     </div>
     </section>
     <section id="sm-ai-panel-model" class="sm-ai-settings-panel" role="tabpanel" aria-labelledby="sm-ai-tab-model" hidden>
-    <section class="sm-card" aria-labelledby="sm-model-config-title" >
-        <div class="sm-card-header">
+    <details class="sm-card sm-config-card" aria-labelledby="sm-model-config-title" >
+        <summary class="sm-card-header"><div>
             <h2 class="sm-card-title" id="sm-model-config-title">AI model configuration</h2>
             <p class="sm-card-caption">Models are discovered from the provider; standard token prices come from a separately maintained pricing reference. Confirm rates before any paid run.</p>
-        </div>
+        </div><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span></summary>
         <div class="sm-card-body" style="display:grid;gap:16px">
             <div class="sm-model-layout">
                 <div class="sm-model-left">
@@ -264,7 +264,8 @@ function syndamorph_ai_render_direct_settings(): void {
             <div><button type="button" class="sm-primary" id="syndamorph-model-save">Save model and budget</button></div>
             <p id="syndamorph-model-save-status" role="status" aria-live="polite"></p>
         </div>
-    </section>
+    </details>
+    <?php syndamorph_production_settings_render(); ?>
     </section>
     <?php
 }

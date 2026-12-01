@@ -15,6 +15,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/render-endpoint.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/capture-endpoint.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/package-import.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/updater.php';
+require_once __DIR__ . '/includes/production-settings.php';
+require_once __DIR__ . '/includes/production-settings-admin.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/ai-integration.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/shared-backend-admin.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/shared-backend-bridge.php';

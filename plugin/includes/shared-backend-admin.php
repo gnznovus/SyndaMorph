@@ -100,9 +100,9 @@ function syndamorph_shared_backend_render_settings(): void {
       </div>
     </section>
                     <section id="sm-ai-panel-model" class="sm-ai-settings-panel" role="tabpanel" aria-labelledby="sm-ai-tab-model" hidden>
-      <section class="sm-card">
-        <div class="sm-card-header"><h2 class="sm-card-title">AI model configuration</h2>
-          <p class="sm-card-caption">Models, pricing and per-job limits are now managed by the shared backend. WordPress displays the authoritative values read-only.</p></div>
+      <details class="sm-card sm-config-card">
+        <summary class="sm-card-header"><div><h2 class="sm-card-title">AI model configuration</h2>
+          <p class="sm-card-caption">Models, pricing and per-job limits are now managed by the shared backend. WordPress displays the authoritative values read-only.</p></div><span class="dashicons dashicons-arrow-down-alt2" aria-hidden="true"></span></summary>
         <div class="sm-card-body" style="display:grid;gap:18px">
           <div class="sm-model-layout">
             <div class="sm-model-left">
@@ -132,7 +132,8 @@ function syndamorph_shared_backend_render_settings(): void {
           </div>
           <p class="sm-hint">To change model, per-job budget or provider credentials, use the shared backend's operations console. WordPress cannot override these values.</p>
         </div>
-      </section>
+      </details>
+    <?php syndamorph_production_settings_render(); ?>
     </section>
     <?php
 }

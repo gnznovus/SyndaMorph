@@ -1,7 +1,7 @@
 <?php
 /** Generic bounded message execution. No production decisions or specialist policy. */
 if(!defined('ABSPATH'))exit;
-function syndamorph_dispatch_conversation(array $initial,array $routes,callable $execute,?callable $emit=null,int $limit=12) {
+function syndamorph_dispatch_conversation(array $initial,array $routes,callable $execute,?callable $emit=null,int $limit=12,int $repeatLimit=2) {
     $next=$initial;$history=array();$seen=array();
     for($i=0;$i<$limit;$i++){
         $recipient=$next['recipient']??null;
@@ -24,9 +24,9 @@ function syndamorph_dispatch_conversation(array $initial,array $routes,callable 
         if($emit)$emit('conversation_message',$entry);
         if($action!=='send')return array('state'=>'terminal','sender'=>$recipient,'response'=>$answer,'history'=>$history);
         $fingerprint=hash('sha256',json_encode(array($recipient,$answer)));
-        if(isset($seen[$fingerprint]))
+        $seen[$fingerprint]=($seen[$fingerprint]??0)+1;
+        if($seen[$fingerprint]>=$repeatLimit)
             return array('state'=>'execution_limit','reason'=>'repeated_identical_message','history'=>$history);
-        $seen[$fingerprint]=true;
         $next=array('recipient'=>$target,'sender'=>$recipient,'message'=>$answer['summary']);
     }
     return array('state'=>'execution_limit','reason'=>'conversation_turn_limit','history'=>$history);

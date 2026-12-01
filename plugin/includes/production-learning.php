@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Bounded, version-aware cross-job learning. No full prompts, content or provider secrets. */
 if (!defined('ABSPATH')) exit;
 const SYNDAMORPH_LEARNING_OPTION='syndamorph_learning_v1';
@@ -149,7 +150,8 @@ function syndamorph_learning_capability(array $notes,string $source): void {
         syndamorph_learning_record('capability','developer','*',$pattern,$rule,$source,false);
     }
 }
-function syndamorph_learning_retrieve(string $task,string $block='*',int $limit=3,array $diagnostic=array()): array {
+function syndamorph_learning_retrieve(string $task,string $block='*',?int $limit=null,array $diagnostic=array()): array {
+    $limit??=syndamorph_production_setting('learning_lessons');
     if($task==='schema_repair' && !$diagnostic)return array();
     $signature=$diagnostic?syndamorph_learning_schema_signature($diagnostic['field'],$diagnostic['message']):null;
     $revision=syndamorph_learning_revision();$result=array();
@@ -200,7 +202,7 @@ function syndamorph_learning_operation(array $assignment,array $patch,array $ver
     if(!$pattern['properties'] && $pattern['mode']==='style')return null;
     $focusGeometry=array_intersect_key($verdict['geometryDeltas'],array_fill_keys($assignment['group'],true));
     $pixelDeltas=$verdict['pixelDeltas']??array();
-    $pixelImproved=$pixelDeltas && array_sum($pixelDeltas)/count($pixelDeltas)<=-0.002;
+    $pixelImproved=$pixelDeltas && array_sum($pixelDeltas)/count($pixelDeltas)<=-syndamorph_production_setting('pixel_gain_bps')/10000;
     $verified=!empty($verdict['accepted']) && (($verdict['focusAfter']<$verdict['focusBefore'] && $pixelImproved) ||
         ($focusGeometry && (bool)array_intersect(array('improved','resolved'),
             array_intersect_key($verdict['states'],array_fill_keys($assignment['group'],true)))));

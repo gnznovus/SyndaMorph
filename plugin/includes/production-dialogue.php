@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Artifact-bound communication for existing Production Team stages. */
 if (!defined('ABSPATH')) exit;
 
@@ -58,7 +59,7 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
     $seen[$key]=true;
     $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact.';
     $context=array('challenge'=>$message,'evidence'=>$evidence,'priorDecision'=>$prior);
-    for($step=0;$step<2;$step++){
+    for($step=0;$step<syndamorph_production_setting('dispute_steps');$step++){
         $answer=$call('boss',$instruction,$context,0,array(),'dispute_resolution',0.0,$artifacts);
         if(is_wp_error($answer))return $answer;
         $result=json_decode(syndamorph_native_json_text($answer),true);
@@ -71,7 +72,7 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
             $context['verificationBinding']??$binding,$result,$emit);
         if($result['decision']!=='verification_required')return $result+
             array_intersect_key($context,array_flip(array('additionalEvidence','verificationBinding')));
-        if($step>0)break;
+        if($step+1>=syndamorph_production_setting('dispute_steps'))break;
         syndamorph_dialogue_message('verification_request','boss','orchestrator',$stage,$binding,
             array('challengeId'=>$message['id'],'toolRequest'=>$result['toolRequest']??null),$emit);
         $verified=syndamorph_production_tool_request('boss',$result['toolRequest'],$artifacts,$emit);

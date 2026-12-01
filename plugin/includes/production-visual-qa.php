@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Compare both artifacts against the same browser geometry and score defect groups. */
 if (!defined('ABSPATH')) exit;
 
@@ -104,7 +105,7 @@ function syndamorph_visual_geometry_issues(array $metrics): array {
 }
 
 function syndamorph_visual_pixels_within_limits(array $deltas): bool {
-    return !$deltas || (max($deltas)<=0.015 && array_sum($deltas)/count($deltas)<=0.005);
+    return !$deltas || (max($deltas)<=syndamorph_production_setting('pixel_view_bps')/10000 && array_sum($deltas)/count($deltas)<=syndamorph_production_setting('pixel_mean_bps')/10000);
 }
 
 function syndamorph_visual_decision(array $before,array $after,array $oldMetrics,array $newMetrics,
@@ -169,7 +170,7 @@ function syndamorph_visual_decision(array $before,array $after,array $oldMetrics
     $focusKeys=array_fill_keys(array_map('syndamorph_issue_key',$focus),true);
     $focusBefore=syndamorph_issue_score(array_values(array_intersect_key($previous,$focusKeys)));
     $focusAfter=syndamorph_issue_score(array_values(array_intersect_key($current,$focusKeys)));
-    $benefit=($meanDelta<=-0.002 || $improvement || ($approved && $focusAfter<$focusBefore && $comparableAfter<$beforeScore));
+    $benefit=($meanDelta<=-syndamorph_production_setting('pixel_gain_bps')/10000 || $improvement || ($approved && $focusAfter<$focusBefore && $comparableAfter<$beforeScore));
     $accepted=!$regressions && $pixelSafe && $benefit && $comparableAfter<$beforeScore;
     $reason=$regressions?'Verified regression':(!$pixelSafe?'Material screenshot regression':
         ($accepted?'Verified improvement with no blocking regression':

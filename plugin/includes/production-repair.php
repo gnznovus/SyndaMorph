@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Native production scope, capability and repair policy. No provider calls here. */
 if (!defined('ABSPATH')) exit;
 function syndamorph_agent_scope(string $role,string $task): bool {
@@ -86,7 +87,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
             $focus[]=$issue;
             $nodes[]=$issue['component'];
             array_push($nodes,...array_intersect($issue['components']??array(),$descendants));
-            if(count($focus)>=6)break;
+            if(count($focus)>=syndamorph_production_setting('focus_components'))break;
         }
         $wrapParents=array();
         $nodes=array_values(array_unique($nodes));
@@ -101,7 +102,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
                 if($entry['id']!==$owner && !array_intersect($children,$nodes) &&
                     !in_array($entry['id'],$nodes,true))continue;
                 $expanded=array_values(array_unique(array_merge($nodes,array($entry['id']),$children)));
-                if(count($expanded)>24)continue;
+                if(count($expanded)>syndamorph_production_setting('repair_nodes'))continue;
                 $nodes=$expanded;
                 if(count($children)>=1 && count($children)<=12)$wrapParents[]=$entry['id'];
             }
@@ -119,7 +120,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
         $used=array_column($attempts,'strategy');
         $usedModes=array_column($attempts,'operationMode');
         $strategy='style';
-        $priorityNodes=array_slice($nodes,0,24);
+        $priorityNodes=array_slice($nodes,0,syndamorph_production_setting('repair_nodes'));
         $wrapParents=array_values(array_filter($wrapParents,static fn($parent)=>in_array($parent,$priorityNodes,true)));
         if($useLearning && !$used && $wrapParents &&
             syndamorph_learning_match_operation(array('focus'=>$focus,'node'=>$node,'nodes'=>array_values(array_unique($nodes)),'mode'=>'structure'))) {
@@ -137,7 +138,7 @@ function syndamorph_repair_assignment(array $plan,array $issues,SyndaMorph_Job_M
         }
         return array('id'=>$owner,'node'=>$node,'focus'=>$focus,'group'=>$group,'strategy'=>$strategy,
             'mode'=>$wrapParents?($strategy==='structure'?'structure':'adaptive'):'style',
-            'nodes'=>array_slice($nodes,0,24),
+            'nodes'=>array_slice($nodes,0,syndamorph_production_setting('repair_nodes')),
             'wrapParents'=>$wrapParents,'baselineFingerprint'=>$fingerprint,'strategyFingerprint'=>$scopeFingerprint);
     }
     return null;
@@ -146,7 +147,7 @@ function syndamorph_issue_score(array $issues): int {
     $weights=array();
     foreach($issues as $issue) {
         $key=$issue['scoreGroup']??$issue['group']??count($weights);
-        $weight=array('high'=>10,'medium'=>4,'low'=>1)[$issue['severity']??'medium']??4;
+        $weight=array('high'=>syndamorph_production_setting('score_high'),'medium'=>syndamorph_production_setting('score_medium'),'low'=>syndamorph_production_setting('score_low'))[$issue['severity']??'medium']??4;
         $weights[$key]=max($weights[$key]??0,$weight);
     }
     return array_sum($weights);

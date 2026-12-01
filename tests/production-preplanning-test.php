@@ -9,7 +9,7 @@ function simulate(array $script,int &$count){
     $count=0;$events=array();
     return syndamorph_preplanning_run('Premium hotel hero',array(),array(1440,768,375),
         static function($role,$instruction,$context,$cap,$images,$stage)use($script,&$count){
-            check($cap===2048&&$images===array(),'Bounded execution');
+            check($cap===16384&&$images===array(),'Bounded execution');
             $step=$script[$count++]??null;check($step!==null&&$step[0]===$role,'Agent-selected route');
             check(count($context['discussion'])===$count-1,'Shared conversation');
             return json_encode(array('action'=>$step[1],'recipient'=>$step[2],'decision'=>$step[3],'summary'=>$step[4],'constraints'=>array('Native blocks')));

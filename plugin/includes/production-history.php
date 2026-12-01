@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Private, administrator-only production history. No provider calls on reads. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__.'/production-editor-learning.php';
@@ -56,6 +57,7 @@ function syndamorph_history_create( string $category, string $title, array $cont
         return new WP_Error( 'sm_history_unavailable', 'Job archive unavailable; no job was started.', array( 'status' => 503 ) );
     }
     list( $jobs ) = syndamorph_history_tables();
+    if($category==='GEN')$context['productionPreferences']=syndamorph_production_preferences_pin();
     $encoded = wp_json_encode( $context, JSON_INVALID_UTF8_SUBSTITUTE );
     if ( ! is_string( $encoded ) || strlen( $encoded ) > 48000000 ) {
         return new WP_Error( 'sm_history_size', 'Reference exceeds the archive limit.', array( 'status' => 413 ) );
@@ -227,7 +229,7 @@ function syndamorph_job_control_requested(int $id): string {
  * never calls a provider for an already completed operation.
  */
 function syndamorph_job_resume_signature(): string {
-    $files=array('production-collaboration.php','ai-team-real.php',
+    $files=array('production-collaboration.php','ai-team-real.php','production-settings.php','production-dispatcher.php','production-preplanning.php',
         'production-block-plan.php','production-surgery.php','production-repair.php',
         'production-tools.php','production-visual-qa.php','production-job-memory.php','production-learning.php',
         'production-source.php','production-validation-recovery.php','shared-backend-bridge.php','production-standards.php','production-specification.php','production-reference.php',

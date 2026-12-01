@@ -472,7 +472,7 @@ function syndamorph_scope_run(array $manifest,string $key,bool $retry,?callable 
     $eligible=$retry?array('failed','uncompleted'):array('ready');
     if(!in_array($region['status'],$eligible,true)||!empty($region['checkpointAvailable'])||!empty($region['recoveryStage']))
         return syndamorph_scope_error('region_state','Use the existing artifact or browser checkpoint for this region.');
-    if(empty($manifest['budgetUsd'])||empty($manifest['meteringComplete'])||$manifest['spentUsd']>=$manifest['budgetUsd']*0.8)
+    if(empty($manifest['budgetUsd'])||empty($manifest['meteringComplete'])||$manifest['spentUsd']>=$manifest['budgetUsd']*($manifest['workingFraction']??0.8))
         return syndamorph_scope_error('budget','No verified remaining budget for another section.');
     if(get_transient('syndamorph_ai_real_job_lock'))return syndamorph_scope_error('busy','Another AI production job is running.',429);
     $source=syndamorph_scope_checkpoint($manifest['id'],$region['checkpoint']);
@@ -480,7 +480,7 @@ function syndamorph_scope_run(array $manifest,string $key,bool $retry,?callable 
     if($stagedReview!==null&&($retry||($stagedReview['nativeReview']['stagedSourceSha256']??null)!==hash('sha256',wp_json_encode($source))))
         return syndamorph_scope_error('candidate','The staged implementation does not match this pinned source.');
     $available=$manifest['budgetUsd']-$manifest['spentUsd'];
-    $availableWork=$manifest['budgetUsd']*0.8-$manifest['spentUsd'];
+    $availableWork=$manifest['budgetUsd']*($manifest['workingFraction']??0.8)-$manifest['spentUsd'];
     $brief=$manifest['brief'];
     $settings=syndamorph_models_settings();
     $available=min($available,(float)($manifest['sectionBudgetUsd']??$settings['maxJobUsd']??0));
@@ -956,7 +956,7 @@ function syndamorph_scope_resume_checkpoint(array $manifest,string $key,array $e
     $used=$account['estimatedCostUsd']+$account['unmeteredReserveUsd'];
     $other=max(0,$spent-$used);
     $max=min((float)($saved['budgetUsd']??0),$settings['maxJobUsd'],($manifest['budgetUsd']??0)-$other);
-    $work=min((float)($saved['workingBudgetUsd']??0),$max*0.8,($manifest['budgetUsd']??0)*0.8-$other);
+    $work=min((float)($saved['workingBudgetUsd']??0),$max*(($context['productionPreferences']['working_percent']??80)/100),($manifest['budgetUsd']??0)*($manifest['workingFraction']??0.8)-$other);
     if(!$manifest['costBounded']||!$account['costBounded']||$work<=$used)
         return syndamorph_scope_error('budget','The original budget cannot cover the recorded charges, reservations and continuation.');
     $surgery=null;
@@ -1002,6 +1002,7 @@ function syndamorph_scope_resume_checkpoint(array $manifest,string $key,array $e
     $emit=static function(string $type,array $data)use($id):void{syndamorph_history_append($id,$type,$data);};
     set_transient('syndamorph_ai_real_job_lock',1,20*MINUTE_IN_SECONDS);
     $GLOBALS['syndamorph_active_job_id']=$id;
+    syndamorph_production_preferences_pin($context['productionPreferences']??array());
     try{
         $identity=$planningStage?array('planningSha256'=>hash('sha256',$planning)):array('referenceSha256'=>$sha);
         if($cssCheckpoint!==null)$identity=array('partialDesignerSha256'=>$cssCheckpoint['rawSha256'],
@@ -1560,6 +1561,7 @@ function syndamorph_scope_configure(array $manifest,string $brief,?string $selec
     }
     $manifest['budgetUsd']=$budget;
     $manifest['sectionBudgetUsd']=$sectionBudget;
+    $manifest['workingFraction']=syndamorph_production_working_fraction();
     if(!array_filter(syndamorph_scope_targets($manifest),static fn($region)=>$region['status']==='ready'))$manifest['status']='uncompleted';
     syndamorph_history_append($manifest['id'],'scope_manifest',$manifest);
     return $manifest;

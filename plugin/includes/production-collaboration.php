@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-settings.php';
 /** Budgeted dual-artifact Gutenberg production. HTML-only jobs use the legacy pipeline. */
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/production-job-memory.php';
@@ -606,7 +607,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     };
     $activeJob=(int)($GLOBALS['syndamorph_active_job_id']??0);
     $learningSource='job:'.($activeJob>0?(string)$activeJob:bin2hex(random_bytes(8)));
-    $started=microtime(true);$calls=0;$cutoff=$max*0.8;$unmeteredReserve=0.0;$memory=new SyndaMorph_Job_Memory($brief);
+    $started=microtime(true);$calls=0;$cutoff=$max*syndamorph_production_working_fraction();$unmeteredReserve=0.0;$memory=new SyndaMorph_Job_Memory($brief);
     $validatorRecovery=$resume['validatorRecovery']??null;
     $validationPending=$validatorRecovery!==null;
     if($workingLimit!==null)$cutoff=min($cutoff,$workingLimit);
@@ -615,7 +616,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $usage=$account['usage'];$metrics=$account['metrics'];
         $calls=$account['completedCalls'];$unmeteredReserve=$account['unmeteredReserveUsd'];
     }
-    if (function_exists('set_time_limit')) @set_time_limit(1200);
+    if (function_exists('set_time_limit')) @set_time_limit(syndamorph_production_setting('job_seconds'));
     $prefix=syndamorph_production_cached_contract();
     if($source!==null)$prefix=str_replace('Use a heading and meaningful CTA.','Keep the source headings and any existing CTA.',$prefix);
     $call=static function(string $role,string $instruction,array $context,int $cap,array $images=array(),string $stage='',
@@ -645,14 +646,12 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             return new WP_Error('sm_resume_validation_stage','The saved call prefix diverged before the Validator handoff.');
         if(!syndamorph_agent_scope($role,$stage))return new WP_Error('sm_agent_scope','Task outside agent scope.');
         // Retain the legacy cap parameter for tool-followup call compatibility.
-        $providerLimit=syndamorph_collab_output_cap($provider,$model);
-        if($scopeRegion!==null)$providerLimit=min($providerLimit,16384);
-        if($planning)$providerLimit=min($providerLimit,2048);
+        $providerLimit=syndamorph_production_token_preference($role,$stage,syndamorph_collab_output_cap($provider,$model));
         $context['availableTools']=$planning?array():syndamorph_production_tool_catalog($role,$toolArtifacts);
         $encoded=wp_json_encode($context);
-        $contextLimit=in_array($stage,array('repair','revision_validation'),true)?24000:160000;
+        $contextLimit=in_array($stage,array('repair','revision_validation'),true)?syndamorph_production_setting('repair_context_bytes'):syndamorph_production_setting('context_bytes');
         if (!is_string($encoded) || strlen($encoded)>$contextLimit) return new WP_Error('sm_team_context','Agent context exceeds safe limit.',array('stage'=>'context','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
-        $system=syndamorph_production_task_context($role,$stage)."\n".$instruction;
+        $system=syndamorph_production_task_context($role,$stage).syndamorph_production_extra_instructions($role)."\n".$instruction;
         if(!$planning)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
             '{"action":"tool_request","toolRequest":{"name":"registered tool name","target":"authorized artifact","reason":"specific measurable question"}}. '.
             'The orchestrator will return measured or cached evidence; then complete the original assignment. Never request a tool merely to defer work and never request write permissions.';
@@ -1222,7 +1221,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(($approval['decision']??'')==='verification_required'){
             $request=(array)($approval['toolRequest']??array());
             $requestKey=hash('sha256',hash('sha256',$reference).wp_json_encode($request));
-            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=3)
+            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=syndamorph_production_setting('design_tool_requests'))
                 return $reviewPending('design_verification_stagnation',$designBinding,
                     syndamorph_dialogue_ledger($specification,array(),$designBinding,$ledger),$record);
             $toolRequestKeys[$requestKey]=true;$toolRequestCount++;
@@ -1341,7 +1340,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(is_array($parsedPatch)&&($parsedPatch['action']??'')==='verification_required'){
             $request=(array)($parsedPatch['toolRequest']??array());
             $requestKey=hash('sha256',hash('sha256',$reference).wp_json_encode($request));
-            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=3)
+            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=syndamorph_production_setting('design_tool_requests'))
                 return $reviewPending('design_verification_stagnation',$designBinding,$ledger,$record);
             $toolRequestKeys[$requestKey]=true;$toolRequestCount++;
             syndamorph_dialogue_message('verification_request','designer','orchestrator','design_approval',$designBinding,
@@ -1476,7 +1475,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $lessons=array();
     // F11: bound repeated failures of the exact compiler diagnostic and unchanged plan,
     // never the total number of distinct repairs needed for a valid document.
-    $schemaAttempts=array();$schemaRejected=array();$schemaRetryLimit=3;
+    $schemaAttempts=array();$schemaRejected=array();$schemaRetryLimit=syndamorph_production_setting('schema_retries');
     $seenSchemaPlans=array(SyndaMorph_Job_Memory::fingerprint($plan)=>true);
     for($attempt=1;is_wp_error($compiled);$attempt++){
         $error=$compiled;
@@ -1527,7 +1526,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $context=array('diagnostic'=>$diag,'instructionId'=>$instructionId,'target'=>$focus,'allowedPaths'=>$paths,
                 'rejectedPatches'=>array_values($schemaRejected[$errorKey]??array()),
                 'attemptsRemaining'=>$schemaRetryLimit-$schemaAttempts[$errorKey],
-                'learnedRules'=>$useLearning?syndamorph_learning_retrieve('schema_repair',$focus['node']['type']??'*',3,$diag):array());
+                'learnedRules'=>$useLearning?syndamorph_learning_retrieve('schema_repair',$focus['node']['type']??'*',syndamorph_production_setting('learning_lessons'),$diag):array());
             $answer=$call('developer','Follow diagnostic.expected. Acknowledge the exact instructionId and diagnostic.field. Return JSON with acknowledged {instructionId,field} and patch {id,changes:[{path,value}]}. Use only the supplied allowedPaths on the assigned node. Preserve the authored style, copy, links, structure and IDs. Use op:remove only to move an invalid background into style.gradient in the same patch. If no faithful edit is possible, return the acknowledgement and blocked:true.',
                 $context,syndamorph_collab_output_cap($provider,$model),array(),'schema_repair');
             if(is_wp_error($answer)){$compiled=$answer;break;}
@@ -1840,7 +1839,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $inspectionCheckpoint=null;
     $reviewCap=syndamorph_collab_output_cap($provider,$model);
     // Reserve dollars for one future scoped QA call, not an arbitrary token cap.
-    $reviewReserve=min($cutoff*0.1,
+    $reviewReserve=min($cutoff*syndamorph_production_setting('review_percent')/100,
         syndamorph_collab_allowance(24000+strlen($prefix)+2000,2,$reviewCap,$in,$out));
     // Keep 20% for final issue reporting. No fixed QA attempt or stagnation cutoff.
     for($round=1;$best['issues'];$round++) {
@@ -1849,7 +1848,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'metrics'=>$visualMetrics,'styles'=>$visualStyles,'bossFindings'=>$bossFindings]=$best;
         $control=syndamorph_job_control_gate();
         if(is_wp_error($control))return $control;
-        if(microtime(true)-$started>1000) { $terminationReason='runtime_limit';break; }
+        if(microtime(true)-$started>min(syndamorph_production_setting('repair_seconds'),syndamorph_production_setting('job_seconds'))) { $terminationReason='runtime_limit';break; }
         if(syndamorph_collab_cost($usage,$in,$out)+$unmeteredReserve+$reviewReserve>$cutoff) {
             $terminationReason='budget_80_percent';break;
         }
@@ -1913,7 +1912,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 array('reference'=>$inspectReference,'native'=>$inspectNative,
                     'texts'=>syndamorph_memory_texts($node),'primary'=>$primary));
             if(is_wp_error($repairScope)){$terminationReason='visual_crop_blocked';break;}
-            $injectedLessons=$useLearning?array_slice($matchedLessons,0,3):array();
+            $injectedLessons=$useLearning?array_slice($matchedLessons,0,syndamorph_production_setting('learning_lessons')):array();
             $repairContext=array('issueFocus'=>$focus,'id'=>$id,
                 'strategy'=>$assignment['strategy'],'repairScope'=>$scopeRecord,
                 'editableNodes'=>$editableNodes,'unresolvedRequirementIds'=>$ledger['unresolved'],
