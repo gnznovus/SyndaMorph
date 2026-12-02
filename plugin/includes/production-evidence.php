@@ -227,6 +227,12 @@ function syndamorph_evidence_compact_view(array $view,int $elements,bool $metada
 /** Reduce large model contexts without changing pinned receipts or hiding omissions. */
 function syndamorph_evidence_compact_context(array $context,int $limit): array {
     if(strlen(wp_json_encode($context))<=$limit)return $context;
+    if(isset($context['diagnosticEvidence']['receipts'])){
+        $context['diagnosticEvidence']['receipts']=array();
+        $context['diagnosticEvidence']['coverage']['returned']=0;
+        $context['diagnosticEvidence']['coverage']['truncated']=!empty($context['diagnosticEvidence']['observations']);
+    }
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
     foreach(array(8,4,1,0) as $rowLimit){
         $compact=static fn(array $view): array=>syndamorph_evidence_compact_view($view,$rowLimit);
         if(isset($context['browserFacts']))$context['browserFacts']=array_map($compact,$context['browserFacts']);
@@ -254,17 +260,27 @@ function syndamorph_evidence_ids(array $views): array {
 }
 
 /** Exact source search and excerpts against bytes already owned by this job. */
-function syndamorph_evidence_source(string $source,array $query): array|WP_Error {
+function syndamorph_evidence_source_query(string $source,array $query): array|WP_Error {
     $max=syndamorph_production_setting('tool_record_reason_bytes');
-    $bytes=strlen($source);
     $length=$query['length']??$max;
     $offset=$query['offset']??null;
     $needle=$query['needle']??null;
-    if(array_diff(array_keys($query),array('offset','length','needle'))||
-        !is_int($length)||$length<1||$length>$max||
-        ($offset!==null&&(!is_int($offset)||$offset<0||$offset>$bytes))||
-        ($needle!==null&&(!is_string($needle)||$needle===''||strlen($needle)>$max||preg_match('//u',$needle)!==1)))
-        return new WP_Error('sm_tool_input','Use a bounded UTF-8 literal, byte offset or excerpt length.');
+    $unknown=array_values(array_diff(array_keys($query),array('offset','length','needle')));
+    if($unknown)return syndamorph_tool_input_error('query.'.$unknown[0],'Unsupported source inspection field.');
+    if(!is_int($length)||$length<1||$length>$max)
+        return syndamorph_tool_input_error('query.length','Use a positive byte length within the evidence limit.');
+    if($offset!==null&&(!is_int($offset)||$offset<0||$offset>strlen($source)))
+        return syndamorph_tool_input_error('query.offset','Use an integer byte offset within the artifact.');
+    if($needle!==null&&(!is_string($needle)||$needle===''||strlen($needle)>$max||preg_match('//u',$needle)!==1))
+        return syndamorph_tool_input_error('query.needle','Use a nonempty bounded UTF-8 literal.');
+    return array($length,$offset,$needle);
+}
+
+function syndamorph_evidence_source(string $source,array $query): array|WP_Error {
+    $bounds=syndamorph_evidence_source_query($source,$query);
+    if(is_wp_error($bounds))return $bounds;
+    [$length,$offset,$needle]=$bounds;
+    $bytes=strlen($source);
     $position=$needle===null?false:strpos($source,$needle);
     $start=$offset??($position===false?0:max(0,$position-intdiv(max(0,$length-strlen($needle)),2)));
     while($start<$bytes&&(ord($source[$start])&0xc0)===0x80)$start++;
@@ -293,6 +309,83 @@ function syndamorph_evidence_attach_tool(array $binding,array $result): array {
         syndamorph_evidence_ids($result['evidence']['viewports']??array()))));
     $binding['evidenceSha256']=hash('sha256',wp_json_encode(array($binding['evidenceSha256'],$id)));
     return $binding;
+}
+
+/** Scope excludes prose and request mode, which affect dispatch rather than observation identity. */
+function syndamorph_evidence_query_identity(array $query): array {
+    if(array_is_list($query)){
+        sort($query,SORT_REGULAR);
+        return $query;
+    }
+    ksort($query);
+    foreach($query as &$value)if(is_array($value))$value=syndamorph_evidence_query_identity($value);
+    unset($value);
+    return $query;
+}
+
+/** Keep authoritative receipts beside the raw inspection cache for this job. */
+function syndamorph_evidence_record_tool(array $result,?callable $emit): array {
+    $receipt=$result['receipt'];
+    $scope=hash('sha256',wp_json_encode(array($receipt['tool'],$receipt['target'],$receipt['artifactSha256'],
+        $receipt['artifactVersion'],$receipt['rendererBuild'],syndamorph_evidence_query_identity($receipt['query']),
+        array_values($receipt['viewports']))));
+    $id=syndamorph_evidence_tool_id($result);
+    $store=&$GLOBALS['syndamorph_production_tool_cache']['diagnosticReceipts'];
+    $prior=$store['latest'][$scope]??null;
+    $channels=array_merge(...array_map(static fn($view)=>array_column($view['channels']??array(),'status'),
+        $result['evidence']['viewports']??array()));
+    $availability=$channels?(count(array_filter($channels,static fn($state)=>$state==='unavailable'))===count($channels)?
+        'unavailable':(array_diff($channels,array('observed'))?'incomplete':'observed')):'observed';
+    $receipt['observationId']=$id;
+    $receipt['queryIdentity']=$scope;
+    $receipt['availability']=$availability;
+    $receipt['observation']=$prior!==null&&$prior!==$id?'contradictory':
+        ($receipt['mode']==='fresh'?'refreshed':($prior===$id?'previously_available':'new'));
+    $receipt['priorObservationId']=$prior;
+    $result['receipt']=$receipt;
+    $store['latest'][$scope]=$id;
+    if(!isset($store['byScope'][$scope][$id])){
+        $store['byScope'][$scope][$id]=$result;
+        if($emit)$emit('tool_evidence',$result+array('evidenceId'=>$id));
+    }
+    return $result;
+}
+
+function syndamorph_evidence_tool_receipts(array $artifacts): array {
+    $active=array();
+    foreach(array('reference','native','plan') as $target){
+        $data=$artifacts[$target]??null;
+        if(is_array($data)&&$target==='plan')$data=wp_json_encode($data);
+        if(is_string($data))$active[$target]=hash('sha256',$data);
+    }
+    $build=$GLOBALS['syndamorph_production_renderer_build']??null;
+    $versions=$GLOBALS['syndamorph_production_artifact_versions']??array();
+    $store=$GLOBALS['syndamorph_production_tool_cache']['diagnosticReceipts']??array();
+    $receipts=array();
+    foreach($store['byScope']??array() as $scope=>$observations){
+        foreach($observations as $id=>$result){
+            $provenance=$result['receipt'];
+            $sha=$provenance['artifactSha256'];
+            if(($active[$provenance['target']]??null)!==$sha||
+                ($provenance['rendererBuild']!==null&&$provenance['rendererBuild']!==$build))continue;
+            $version=$versions[$sha]??null;
+            if($provenance['artifactVersion']!==null&&$version!==null&&$provenance['artifactVersion']!==$version)continue;
+            $result['receipt']['currentForQuery']=($store['latest'][$scope]??null)===$id;
+            $receipts[$scope.':'.$id]=$result;
+        }
+    }
+    return $receipts;
+}
+
+function syndamorph_evidence_tool_context(array $artifacts): array {
+    $results=syndamorph_evidence_tool_receipts($artifacts);
+    $index=array_map(static fn($result)=>array_intersect_key($result['receipt'],array_flip(
+        array('tool','target','artifactSha256','artifactVersion','rendererBuild','viewports','query','observationId','availability','currentForQuery'))),
+        array_values($results));
+    $limit=syndamorph_production_setting('tool_matched_elements');
+    return array('observations'=>$index,'receipts'=>array_values(array_slice($results,-$limit)),
+        'coverage'=>array('observed'=>count($index),'returned'=>min(count($index),$limit),'truncated'=>count($index)>$limit),
+        'retrieve'=>'Use the same authorized tool and target with evidenceId from observations. A retained earlier observation may differ from the current observation.');
 }
 
 function syndamorph_evidence_agent_guidance(): string {

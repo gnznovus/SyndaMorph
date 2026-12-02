@@ -1,22 +1,25 @@
 <?php
 /** WordPress handoff for bounded, network-isolated source interactions. */
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/production-settings.php';
 
 function syndamorph_production_touch(array $request,array $archive,?callable $on_event=null) {
     $width=$request['width']??null;
     $actions=$request['actions']??null;
-    if(!in_array($width,array(1440,768,375),true) || !is_array($actions) || !array_is_list($actions) || count($actions)>5)
-        return new WP_Error('sm_touch_input','Touch requires a pinned width and up to five bounded actions.');
+    if(!in_array($width,array(1440,768,375),true))
+        return new WP_Error('sm_touch_input','Use a pinned width of 1440, 768 or 375.',array('field'=>'width'));
+    if(!is_array($actions)||!array_is_list($actions)||count($actions)>5)
+        return new WP_Error('sm_touch_input','Supply a list of up to five bounded actions.',array('field'=>'actions'));
     $validType=array('click','hover','scroll','scroll-x','drag','resize');
     $normalized=array();
-    foreach($actions as $action){
+    foreach($actions as $index=>$action){
         $type=$action['type']??null;
         if(!is_array($action)||!in_array($type,$validType,true))
-            return new WP_Error('sm_touch_input','Touch received an unsupported action.');
+            return new WP_Error('sm_touch_input','Touch received an unsupported action.',array('field'=>'actions.'.$index.'.type'));
         $row=array('type'=>$type);
         if(in_array($type,array('click','hover','drag','scroll-x'),true)){
             if(!is_string($action['target']??null)||!preg_match('/^[a-f0-9]{24}$/D',$action['target']))
-                return new WP_Error('sm_touch_input','Touch requires a discovered target identity.');
+                return new WP_Error('sm_touch_input','Touch requires a discovered target identity.',array('field'=>'actions.'.$index.'.target'));
             $row['target']=$action['target'];
         }
         foreach(array('resize'=>'width','scroll'=>'dy','drag'=>'dx','scroll-x'=>'dx') as $actionType=>$key){
@@ -25,9 +28,12 @@ function syndamorph_production_touch(array $request,array $archive,?callable $on
             if(!is_int($value) || ($key==='width' && ($value<375||$value>1440)) ||
                 ($key==='dy' && ($value===0||abs($value)>900)) ||
                 ($key==='dx' && ($value===0||abs($value)>($type==='drag'?300:900))))
-                return new WP_Error('sm_touch_input','Touch requires integral gesture bounds.');
+                return new WP_Error('sm_touch_input','Touch requires integral gesture bounds.',array('field'=>'actions.'.$index.'.'.$key));
             $row[$key]=$value;
         }
+        $unsupported=array_values(array_diff(array_keys($action),array_keys($row)));
+        if($unsupported)return new WP_Error('sm_touch_input','Unsupported action field.',
+            array('field'=>'actions.'.$index.'.'.$unsupported[0]));
         $normalized[]=$row;
     }
     if(!is_string($archive['sourceUrl']??null)||
@@ -44,7 +50,7 @@ function syndamorph_production_touch(array $request,array $archive,?callable $on
     $cacheStatus=$cached===null?'miss':'hit';
     if($cached===null){
         $count=(int)($GLOBALS['syndamorph_production_tool_count']??0);
-        if($count>=12)return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
+        if($count>=syndamorph_production_setting('job_tool_calls'))return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
         $GLOBALS['syndamorph_production_tool_count']=$count+1;
         $response=syndamorph_internal_request('backend','POST','/production-touch',array('timeout'=>70,'redirection'=>0,
             'limit_response_size'=>2600000,'body'=>wp_json_encode($input),

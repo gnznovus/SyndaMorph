@@ -4,26 +4,84 @@ if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/production-settings.php';
 require_once __DIR__.'/production-evidence.php';
 
+function syndamorph_verification_contract(): array {
+    return array(
+        'link'=>array('operators'=>array('exact','local-fragment','prefix'),'default'=>'exact',
+            'input'=>'Use a selector. exact requires a complete local destination in value. local-fragment has no value. prefix requires a nonempty safe local prefix such as /docs/. # alone is not a destination.'),
+        'element'=>array('operators'=>array('exists','count'),'default'=>'exists',
+            'input'=>'Use a selector. For count, supply the exact number of visible matching elements as an integer value.'),
+        'element-absent'=>array('operators'=>array('absent'),'default'=>'absent','input'=>'Use a selector.'),
+        'text'=>array('operators'=>array('contains','exact'),'default'=>'contains','input'=>'Use value for literal text, with an optional selector.'),
+        'style'=>array('operators'=>array('exact'),'default'=>'exact',
+            'fields'=>array('fontFamily','fontSize','fontWeight','lineHeight','backgroundColor','backgroundImage','color',
+                'textAlign','paddingTop','paddingBottom'),'input'=>'Use selector, field and value, with optional literal text to disambiguate.'),
+        'center'=>array('operators'=>array('centered'),'default'=>'centered','input'=>'Use a selector.'),
+        'keyboard-focus'=>array('operators'=>array('visible'),'default'=>'visible',
+            'input'=>'Use a selector. Requires observed keyboard navigation and a visible focus indicator.'),
+        'host-heading'=>array('operators'=>array(),'input'=>'Page host accessibility check with kind only.'),
+        'host-contrast'=>array('operators'=>array(),'input'=>'Page host accessibility check with kind only.'),
+    );
+}
+
+function syndamorph_verification_local_href($href): bool {
+    return is_string($href)&&(preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$href)===1||
+        preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1);
+}
+
+function syndamorph_verification_link_matches($href,array $check): bool {
+    if(!syndamorph_verification_local_href($href))return false;
+    return match($check['operator']??'exact'){
+        'local-fragment'=>str_starts_with($href,'#'),
+        'prefix'=>is_string($check['value']??null)&&$check['value']!==''&&str_starts_with($href,$check['value']),
+        'exact'=>$href===($check['value']??null),
+        default=>false,
+    };
+}
+
+/** Identify a generic fragment criterion that an exact placeholder cannot represent. */
+function syndamorph_verification_alignment(array $requirement,array $check): ?string {
+    if($check['kind']!=='link')return null;
+    $operator=$check['operator']??'exact';
+    $value=$check['value']??null;
+    $acceptance=$requirement['acceptance']??'';
+    $genericFragment=preg_match('/\b(?:href|destination|link)\s+(?:begin(?:s|ning)?|start(?:s|ing)?)\s+with\s+["\x27]?#(?![\w-])/i',$acceptance)===1;
+    if($operator==='exact'&&($value==='#'||$genericFragment))
+        return 'The exact link comparison cannot represent a generic local fragment. Use operator local-fragment without value, or retain the explicit exact destination if the brief requires one.';
+    if($operator==='exact'&&!syndamorph_verification_local_href($value))
+        return 'The exact link destination must be an allowed local fragment or path.';
+    if($operator!=='exact'&&preg_match('/\b(?:exact(?:ly)?|equal(?:s)?|specifically)\s+(?:href\s+|to\s+)?["\x27]?[#\/][a-z0-9]/i',$acceptance))
+        return 'A named exact destination cannot be replaced by fragment or prefix matching.';
+    return null;
+}
+
 function syndamorph_design_check_contract($check) {
-    $fields=array('fontFamily','fontSize','fontWeight','lineHeight','backgroundColor','backgroundImage','color','textAlign',
-        'paddingTop','paddingBottom');
     $kind=$check['kind']??null;
-    if(is_array($check)&&array_keys($check)===array('kind')&&in_array($kind,array('host-heading','host-contrast'),true))return $check;
-    if(!is_array($check)||!in_array($kind,array('text','element','link','style','center','element-absent','keyboard-focus'),true))return null;
+    $contract=syndamorph_verification_contract();
+    if(!is_array($check)||!is_string($kind)||!isset($contract[$kind]))return null;
+    if(!$contract[$kind]['operators'])return array_keys($check)===array('kind')?$check:null;
+    if(array_diff(array_keys($check),array('kind','selector','operator','value','widths','field','literal')))return null;
+    if($kind!=='style'&&(isset($check['field'])||isset($check['literal'])))return null;
+    $operator=$check['operator']??$contract[$kind]['default'];
+    if(!in_array($operator,$contract[$kind]['operators'],true))return null;
     $result=array('kind'=>$kind);
+    if(isset($check['operator']))$result['operator']=$operator;
     if($kind!=='text'||array_key_exists('selector',$check)){
         $selector=$check['selector']??null;
         if(!is_string($selector)||preg_match('/^(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62}|[a-z][a-z0-9-]{0,31})$/D',$selector)!==1)return null;
         $result['selector']=$selector;
     }
-    if(!in_array($kind,array('element','center','element-absent','keyboard-focus'),true)){
+    if($operator==='count'){
+        if(!is_int($check['value']??null)||$check['value']<0||$check['value']>200)return null;
+        $result['value']=$check['value'];
+    }elseif(in_array($operator,array('exact','contains','prefix'),true)){
         $value=$check['value']??null;
         if(!is_string($value)||trim($value)===''||mb_strlen($value)>($kind==='text'?1000:240))return null;
         $result['value']=trim($value);
-    }
+        if($kind==='link'&&$operator==='prefix'&&(!syndamorph_verification_local_href($result['value'])||$result['value']==='/'))return null;
+    }elseif(array_key_exists('value',$check))return null;
     if($kind==='style'){
         $field=$check['field']??null;
-        if(!in_array($field,$fields,true))return null;
+        if(!in_array($field,$contract[$kind]['fields'],true))return null;
         $result['field']=$field;
         if(array_key_exists('literal',$check)){
             $literal=$check['literal'];
@@ -216,6 +274,12 @@ function syndamorph_design_focus_check(array $snapshot,string $selector): string
 }
 
 function syndamorph_design_run_check(array $check,array $samples): array {
+    $kind=$check['kind']??null;
+    $contract=is_string($kind)?(syndamorph_verification_contract()[$kind]??null):null;
+    if($contract===null||!in_array($check['operator']??$contract['default']??null,$contract['operators'],true))
+        return array('status'=>'uncertain','evidence'=>array(),'owner'=>'browser','reason'=>'unsupported_verification_operator');
+    $operator=$check['operator']??$contract['default'];
+    $textMatches=static fn(string $text):bool=>$operator==='exact'?$text===$check['value']:str_contains($text,$check['value']);
     $widths=$check['widths']??array_column($samples,'width');
     $views=array_column($samples,null,'width');
     $status='verified';
@@ -226,10 +290,10 @@ function syndamorph_design_run_check(array $check,array $samples): array {
         if($check['kind']==='keyboard-focus'&&is_array($snapshot)){
             $outcome=syndamorph_design_focus_check($snapshot,$check['selector']);
         }elseif($check['kind']==='text'&&!isset($check['selector'])&&is_string($snapshot['copy']??null)){
-            $outcome=str_contains($snapshot['copy'],$check['value'])?'verified':'failed';
+            $outcome=$textMatches($snapshot['copy'])?'verified':'failed';
         }elseif(isset($check['selector'])){
             $elements=$snapshot['elements']??array();
-            if($elements&&array_key_exists('visible',$elements[0])){
+            if(is_array($snapshot)&&array_key_exists('elements',$snapshot)&&(!$elements||array_key_exists('visible',$elements[0]))){
                 $matching=array_values(array_filter($elements,
                     static fn($element)=>syndamorph_design_matches($element,$check['selector'])||
                         // Compiler node identities are not DOM ids. For native links
@@ -243,17 +307,22 @@ function syndamorph_design_run_check(array $check,array $samples): array {
                     $outcome=$complete?'failed':'uncertain';
                     foreach($matching as $element){
                         $text=$element['checkText']??$element['normalizedText']??null;
-                        if(is_string($text)&&str_contains($text,$check['value'])){
+                        if(is_string($text)&&$textMatches($text)&&($operator!=='exact'||empty($element['checkTextTruncated']))){
                             $outcome='verified';break;
                         }
                         if(!is_string($text)||($element['checkTextTruncated']??($text===''||strlen($text)>=250)))
                             $outcome='uncertain';
                     }
-                }elseif($check['kind']==='element')$outcome=$matching?'verified':'failed';
+                }elseif($check['kind']==='element'){
+                    $outcome=$operator==='count'?
+                        (count($matching)>$check['value']?'failed':($complete?(count($matching)===$check['value']?'verified':'failed'):'uncertain')):
+                        ($matching?'verified':'failed');
+                }
                 elseif($check['kind']==='element-absent')$outcome=$matching?'failed':($complete?'verified':'uncertain');
                 elseif($check['kind']==='link'){
                     $verified=array_filter($matching,static fn($element)=>($element['tag']??null)==='A'&&
-                        ($element['href']??null)===$check['value']&&!empty($element['keyboardReachable']));
+                        syndamorph_verification_link_matches($element['href']??null,$check)&&!empty($element['keyboardReachable'])&&
+                        empty($element['clipped'])&&empty($element['unnamedControl'])&&($element['accessibility']['attributes']['aria-hidden']??null)!=='true');
                     $outcome=$verified?'verified':'failed';
                 }elseif($check['kind']==='center'){
                     $outcome=$matching?'verified':'failed';

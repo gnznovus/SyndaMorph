@@ -25,6 +25,8 @@ on:
       - 'plugin/includes/production-delivery.php'
       - 'plugin/includes/production-evidence.php'
       - 'tests/evidence-replay-wordpress.php'
+      - 'tests/tool-recovery-wordpress.php'
+      - 'tests/fixtures/gen-000054-tool-recovery.json'
       - 'tests/fixtures/gen-000053-evidence.json'
       - 'tests/delivery-replay-*'
       - 'tests/fixtures/gen-000051-delivery.json'
@@ -165,6 +167,8 @@ on:
       - 'plugin/includes/production-delivery.php'
       - 'plugin/includes/production-evidence.php'
       - 'tests/evidence-replay-wordpress.php'
+      - 'tests/tool-recovery-wordpress.php'
+      - 'tests/fixtures/gen-000054-tool-recovery.json'
       - 'tests/fixtures/gen-000053-evidence.json'
       - 'tests/delivery-replay-*'
       - 'tests/fixtures/gen-000051-delivery.json'
@@ -216,6 +220,7 @@ jobs:
           php -l plugin/includes/production-delivery.php
           php -l plugin/includes/production-evidence.php
           php -l tests/evidence-replay-wordpress.php
+          php -l tests/tool-recovery-wordpress.php
           php -l tests/delivery-replay-wordpress.php
           node --check tests/delivery-replay-browser.cjs
           node --check plugin/assets/production-history.js
@@ -351,6 +356,8 @@ jobs:
           node tests/delivery-replay-browser.cjs
           docker compose cp tests/fixtures/gen-000053-evidence.json wordpress:/tmp/gen-000053-evidence.json
           docker compose exec -T wordpress php < tests/evidence-replay-wordpress.php
+          docker compose cp tests/fixtures/gen-000054-tool-recovery.json wordpress:/tmp/gen-000054-tool-recovery.json
+          docker compose exec -T wordpress php < tests/tool-recovery-wordpress.php
           docker compose --profile gateway-tunnel up -d --wait --wait-timeout 90 backend gateway gateway-tunnel
           node tests/gateway-tunnel-smoke.cjs
           docker compose exec -T wordpress php -r 'require "/var/www/html/wp-load.php"; require_once ABSPATH . "wp-admin/includes/plugin.php"; $result = activate_plugin("syndamorph/syndamorph.php"); if (is_wp_error($result)) { exit(1); } $subscriber = wp_insert_user(["user_login"=>"transport_subscriber","user_pass"=>"subscriber-local-test-password","role"=>"subscriber"]); if (is_wp_error($subscriber)) { exit(1); }'

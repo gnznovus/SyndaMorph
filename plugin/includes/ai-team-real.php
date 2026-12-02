@@ -28,12 +28,13 @@ function syndamorph_team_failure_payload( WP_Error $error, ?int $jobId=null ): a
         $checkpoint=$details['referenceCheckpoint']??null;
         if(is_string($checkpoint)&&preg_match('/^[a-f0-9]{32}$/D',$checkpoint))$payload['referenceCheckpoint']=$checkpoint;
     }
+    if(is_array($details['toolCorrection']??null))$payload['toolCorrection']=$details['toolCorrection'];
     if(is_array($details['transport']??null))$payload['transport']=$details['transport'];
     $code=$error->get_error_code();
     $payload['failureKind']=match(true){
         in_array($code,array('sm_team_budget','sm_tool_budget'),true)=>'budget',
         in_array($code,array('sm_challenge_binding','sm_dispute_contract','sm_agent_decision_contract',
-            'sm_tool_input','sm_tool_denied','sm_tool_request_contract'),true)=>'message_integrity',
+            'sm_tool_input','sm_tool_denied','sm_tool_request_contract','sm_tool_schema_exhausted','sm_tool_stale_evidence'),true)=>'message_integrity',
         str_starts_with($code,'sm_inspect_')||$payload['stage']==='generation'=> 'infrastructure',
         in_array($payload['stage'],array('compilation','output_safety'),true)=>'artifact_integrity',
         default=>'execution',

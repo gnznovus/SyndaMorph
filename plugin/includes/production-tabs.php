@@ -158,9 +158,7 @@ function syndamorph_native_anchor_qualifies(array $element,?string $expectedHref
     $href=$element['href']??null;
     $text=trim((string)($element['normalizedText']??$element['text']??''));
     $a11y=$element['accessibility']['attributes']??array();
-    return is_string($href)&&($expectedHref===null||$href===$expectedHref)&&
-        (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$href)===1||
-         preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1)&&$text!==''&&
+    return syndamorph_verification_local_href($href)&&($expectedHref===null||$href===$expectedHref)&&$text!==''&&
         ($a11y['aria-hidden']??null)!=='true'&&empty($element['unnamedControl'])&&empty($element['clipped'])&&
         ($element['keyboardReachable']??false)===true;
 }
@@ -174,15 +172,17 @@ function syndamorph_native_link_contract(array $requirement): ?array {
     $provisional=str_contains($text,'provisional');
     $mentionsControl=(bool)preg_match('/\b(?:link|anchor|cta|button|call.to.action)\b/',$text);
     $link=$dimension==='functional'&&(
-        (($check['kind']??null)==='link'&&is_string($check['value']??null))||
+        (($check['kind']??null)==='link')||
         (($check['kind']??null)==='element'&&strtolower($check['selector']??'')==='a')||
         (($local||$provisional)&&$mentionsControl));
     $focus=$dimension==='accessibility'&&str_contains($text,'focus')&&$mentionsControl&&
         (str_contains($text,'keyboard')||preg_match('/\btab\b/',$text));
     if(!$link&&!$focus)return null;
-    return array('focus'=>$focus||$provisional,'fragmentOnly'=>$link&&$local,
+    $structured=($check['kind']??null)==='link';
+    $fragment=($check['operator']??null)==='local-fragment';
+    return array('focus'=>$focus||$provisional,'fragmentOnly'=>$link&&($structured?$fragment:$local),
         'buttonStyle'=>$link&&(str_contains($text,'button-styled')||str_contains($text,'button style')),
-        'href'=>($check['kind']??null)==='link'?$check['value']:null,
+        'linkCheck'=>$structured?$check:null,
         'selector'=>($check['kind']??null)==='link'?($check['selector']??null):null,
         'widths'=>$check['widths']??null,
         'usesLinkSemantics'=>$link||preg_match('/\b(?:link|anchor|cta|call.to.action)\b/',$text)===1);
@@ -206,13 +206,14 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
             if(is_string($selector)&&$selector!=='')
                 $controls=array_values(array_filter($controls,static fn($el)=>syndamorph_design_matches($el,$selector)||
                     (str_starts_with($selector,'#')&&($el['node']??null)===substr($selector,1)&&empty($el['id']))));
-            if($contract['href']!==null)
-                $controls=array_values(array_filter($controls,static fn($el)=>($el['href']??null)===$contract['href']));
+            if($contract['linkCheck']!==null)
+                $controls=array_values(array_filter($controls,static fn($el)=>
+                    syndamorph_verification_link_matches($el['href']??null,$contract['linkCheck'])));
             $control=count($controls)===1?$controls[0]:null;
             $tag=$control['tag']??null;
             $href=$control['href']??null;
             $label=trim((string)($control['normalizedText']??$control['text']??''));
-            $semantic=$control!==null&&($tag==='A'?syndamorph_native_anchor_qualifies($control,$contract['href']):
+            $semantic=$control!==null&&($tag==='A'?syndamorph_native_anchor_qualifies($control):
                 ($control['keyboardReachable']??false)===true&&!empty($label)&&empty($control['unnamedControl'])&&
                 empty($control['clipped'])&&($control['accessibility']['attributes']['aria-hidden']??null)!=='true');
             if($contract['fragmentOnly'])$semantic=$semantic&&is_string($href)&&str_starts_with($href,'#');

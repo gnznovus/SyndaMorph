@@ -1,5 +1,7 @@
 # Production History
 
+Production History retains full diagnostic receipts and separate invocation records. A resumed run can reopen receipts for the same artifact version and renderer. See [GEN-000054 diagnostic evidence](gen-054-tool-recovery.md).
+
 Native GEN jobs can appear as `verification_pending`. History can run the WordPress editor check on the retained serialization and collect missing renderer evidence before requesting the final Boss decision. Earlier terminal decisions and evidence stay in History. See [recovery and replay](gen-051-delivery-verification.md).
 
 

@@ -115,6 +115,30 @@ function syndamorph_history_latest(int $id,string $type): ?array {
     return is_array($data)?$data:null;
 }
 
+/** Reopen the existing job's diagnostic receipts without replaying a tool or model. */
+function syndamorph_history_restore_tool_evidence(int $id): void {
+    if($id<1)return;
+    global $wpdb;
+    list(,$events)=syndamorph_history_tables();
+    $rows=$wpdb->get_results($wpdb->prepare(
+        "SELECT event_type,payload FROM $events WHERE job_id=%d AND event_type IN ('tool_evidence','tool_invocation') ORDER BY id",$id),ARRAY_A);
+    foreach($rows??array() as $row){
+        $data=json_decode($row['payload'],true);
+        if(!is_array($data))continue;
+        $receipt=$row['event_type']==='tool_evidence'?($data['receipt']??array()):$data;
+        $scope=$receipt['queryIdentity']??null;
+        $observation=$receipt['observationId']??null;
+        if(!is_string($scope)||!is_string($observation))continue;
+        $store=&$GLOBALS['syndamorph_production_tool_cache']['diagnosticReceipts'];
+        if($row['event_type']==='tool_evidence'&&isset($data['evidence'])&&
+            syndamorph_evidence_tool_id($data)===$observation){
+            $store['byScope'][$scope][$observation]=array('receipt'=>$receipt,'evidence'=>$data['evidence']);
+        }
+        if(($receipt['evidenceSource']??null)!=='retained'&&isset($store['byScope'][$scope][$observation]))
+            $store['latest'][$scope]=$observation;
+    }
+}
+
 /** Older archives may lack a typed ledger. Current jobs require a bound Boss delivery decision. */
 function syndamorph_history_result_event(array $result): string {
     return syndamorph_delivery_pending($result)?'delivery_pending':'job_complete';

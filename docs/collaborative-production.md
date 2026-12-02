@@ -1,5 +1,7 @@
 # Collaborative Gutenberg Production — development branch
 
+Tool correction preserves the current agent turn and meeting. Authorized verification operators and cumulative artifact-bound diagnostics are documented in [GEN-000054 tool recovery](gen-054-tool-recovery.md).
+
 Normal reviews, diagnostics and dispute recovery share a registered artifact-bound evidence contract. Specialists can request measured keyboard observations or an exact source excerpt under their existing role and tool limits. A design dispute uses the existing three-specialist rebase before escalation. See [the evidence and recovery contract](gen-053-agent-evidence.md).
 
 Native delivery uses one artifact-bound requirement ledger. Editor verification and any fresh renderer evidence become part of the binding the Boss must acknowledge before terminal approval. See the [delivery verification contract](gen-051-delivery-verification.md).

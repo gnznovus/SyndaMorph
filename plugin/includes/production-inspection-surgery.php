@@ -1,6 +1,9 @@
 <?php
 /** Read-only projections of server-owned renderer snapshots. */
 if(!defined('ABSPATH'))exit;
+function syndamorph_tool_input_error(string $field,string $message): WP_Error {
+    return new WP_Error('sm_tool_input',$message,array('field'=>$field));
+}
 function syndamorph_inspection_surgery_allowed_fields(): array {
     return array('attributes'=>array('aria-label','aria-labelledby','aria-describedby','aria-hidden','role','title','alt'),
         'styles'=>array('color','backgroundColor','backgroundImage','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','maxWidth','overflowWrap','padding','margin','gap','display','textAlign','textTransform','textWrapStyle','alignItems','justifyContent','borderRadius','borderTopWidth','borderTopStyle','borderTopColor'));
@@ -8,32 +11,37 @@ function syndamorph_inspection_surgery_allowed_fields(): array {
 function syndamorph_inspection_surgery_query($request,array $widths) {
     $mode=$request['mode']??'auto';
     $query=$request['query']??array();
-    if(!in_array($mode,array('auto','fresh','targeted'),true)||!is_array($query)||
-        array_diff(array_keys($query),array('selector','width','attributes','resolveAccessibleName','styles','channels')))
-        return new WP_Error('sm_tool_input','Invalid inspection mode or query.');
+    if(!in_array($mode,array('auto','fresh','targeted'),true))
+        return syndamorph_tool_input_error('mode','Use auto, fresh or targeted at the request root.');
+    if(!is_array($query))return syndamorph_tool_input_error('query','Inspection query must be an object.');
+    $unknown=array_values(array_diff(array_keys($query),array('selector','width','attributes','resolveAccessibleName','styles','channels')));
+    if($unknown)return syndamorph_tool_input_error('query.'.$unknown[0],
+        $unknown[0]==='mode'?'Put mode at the request root only. query.mode is not supported.':'Unsupported inspection query field.');
     if(isset($query['selector'])&&(!is_string($query['selector'])||
         !preg_match('/^(?:[a-z][a-z0-9-]{0,31})?(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62})?$/D',$query['selector'])||$query['selector']===''))
-        return new WP_Error('sm_tool_input','Use a simple tag, class, ID, or tag with one class or ID.');
+        return syndamorph_tool_input_error('query.selector','Use a simple tag, class, ID, or tag with one class or ID.');
     if(isset($query['width'])&&!in_array($query['width'],$widths,true))
-        return new WP_Error('sm_tool_input','Diagnostic width must be a required viewport.');
+        return syndamorph_tool_input_error('query.width','Diagnostic width must be one of the pinned viewports.');
     $allowed=syndamorph_inspection_surgery_allowed_fields();
     foreach($allowed as $field=>$values)if(array_key_exists($field,$query)){
         if(!is_array($query[$field])||!array_is_list($query[$field])||
             count($query[$field])>count($values)||array_filter($query[$field],static fn($v)=>!is_string($v)||!in_array($v,$values,true)))
-            return new WP_Error('sm_tool_input','Unsupported inspection '.$field.'.');
+            return syndamorph_tool_input_error('query.'.$field,'Unsupported inspection '.$field.'.');
         $query[$field]=array_values(array_unique($query[$field]));
+        sort($query[$field],SORT_STRING);
     }
     if(array_key_exists('channels',$query)){
         $channels=array_diff(array_keys(syndamorph_evidence_channels()),array('source'));
         if(!is_array($query['channels'])||!array_is_list($query['channels'])||!$query['channels']||
             count($query['channels'])>count($channels)||
             array_filter($query['channels'],static fn($channel)=>!is_string($channel)||!in_array($channel,$channels,true)))
-            return new WP_Error('sm_tool_input','Unsupported inspection evidence channel.');
+            return syndamorph_tool_input_error('query.channels','Unsupported inspection evidence channel.');
         $query['channels']=array_values(array_unique($query['channels']));
+        sort($query['channels'],SORT_STRING);
     }
     if(array_key_exists('resolveAccessibleName',$query)&&!is_bool($query['resolveAccessibleName']))
-        return new WP_Error('sm_tool_input','resolveAccessibleName must be boolean.');
-    if($mode==='targeted'&&empty($query['selector']))return new WP_Error('sm_tool_input','Targeted inspection requires a selector.');
+        return syndamorph_tool_input_error('query.resolveAccessibleName','resolveAccessibleName must be boolean.');
+    if($mode==='targeted'&&empty($query['selector']))return syndamorph_tool_input_error('query.selector','Targeted inspection requires a selector.');
     return array('mode'=>$mode,'query'=>$query,'widths'=>isset($query['width'])?array($query['width']):$widths);
 }
 function syndamorph_inspection_surgery_matches(array $element,string $selector): bool {

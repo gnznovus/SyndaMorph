@@ -153,6 +153,16 @@ function syndamorph_delivery_evidence_ready(array $final,?array $source): bool {
 
 function syndamorph_delivery_boss_review(array $final,callable $call,?callable $emit,int $outputCap): array|WP_Error {
     $binding=$final['requirementLedger']['deliveryBinding'];
+    $preview=$final['artifact']['preview']??null;
+    $plan=json_decode($final['outputs']['developer']??'',true);
+    $artifacts=array('reference'=>$final['referenceHtml']??null,'native'=>$preview,
+        'plan'=>$plan,'viewports'=>$final['quality']['viewportWidths']??array());
+    if(is_string($preview))
+        $GLOBALS['syndamorph_production_artifact_versions'][hash('sha256',$preview)]=$binding['artifactVersion'];
+    if(is_string($artifacts['reference']))
+        $GLOBALS['syndamorph_production_artifact_versions'][hash('sha256',$artifacts['reference'])]=
+            $final['requirementLedger']['binding']['artifactVersion']??null;
+    if(is_array($plan))$GLOBALS['syndamorph_production_artifact_versions'][hash('sha256',wp_json_encode($plan))]=$binding['artifactVersion'];
     $answer=$call('boss','Decide delivery for the exact retained artifact and its reconciled receipts. Return only JSON with artifactSha256, evidenceSha256, decision (approved, changes_requested, or needs_review), issues and summary. Echo both checksums from binding. The registered WordPress editor receipt is supplied as evidence. Keep any genuine blocker explicit.',
         array('binding'=>$binding,'editor'=>$final['deliveryVerification']['editor'],
             'validatorAssessment'=>array('decision'=>'approved','issues'=>$final['quality']['issues']),
@@ -161,7 +171,7 @@ function syndamorph_delivery_boss_review(array $final,callable $call,?callable $
             'requirements'=>array_map(static fn($row)=>array_intersect_key($row,array_flip(
                 array('id','owner','status','requirement','reason','evidence'))),$final['requirementLedger']['requirements']),
             'functional'=>$final['stageStatus']['functional'],'responsive'=>$final['stageStatus']['responsive'],
-            'sourceFidelity'=>$final['stageStatus']['sourceFidelity']),$outputCap,array(),'delivery_decision');
+            'sourceFidelity'=>$final['stageStatus']['sourceFidelity']),$outputCap,array(),'delivery_decision',0.0,$artifacts);
     if(is_wp_error($answer))return $answer;
     $reply=json_decode(syndamorph_native_json_text($answer),true);
     if(($reply['artifactSha256']??null)!==$binding['artifactSha256']||

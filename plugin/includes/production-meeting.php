@@ -3,6 +3,7 @@
 if(!defined('ABSPATH'))exit;
 require_once __DIR__.'/production-dispatcher.php';
 require_once __DIR__.'/production-settings.php';
+require_once __DIR__.'/production-evidence.php';
 function syndamorph_production_meeting_contract(): string {
     return ' If a material red flag or unresolved technical/design conflict prevents confident progress, you may call an urgent meeting instead of submitting the stage response: {"action":"urgent_meeting","participants":["designer","developer"],"reason":"specific blocker and evidence","question":"what the team needs to resolve"}. Invite only relevant other roles (boss, designer, developer, validator); do not invite yourself. Known unsupported implementation choices and known accessibility defects are not ordinary deferred QA checks. Discuss viable alternatives before committing. Meetings provide advice only; original approval, compiler and QA gates remain mandatory. Do not call a meeting for routine work you can solve yourself.';
 }
@@ -34,17 +35,25 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
         $routes[$role]=array('task'=>'meeting_'.$role,'actions'=>$actions);
     }
     $opening=array('role'=>$owner,'task'=>$stage,'participants'=>$participants,'reason'=>$request['reason'],'question'=>$request['question']);
+    $ordinal=1+(int)($GLOBALS['syndamorph_production_meeting_count']??0);
+    $GLOBALS['syndamorph_production_meeting_count']=$ordinal;
+    $opening['id']=hash('sha256',wp_json_encode(array($GLOBALS['syndamorph_active_job_id']??null,$ordinal,$opening,$rebase)));
+    $opening['pinned']=array_intersect_key($rebase??$context['challengeBinding']??array(),array_flip(
+        array('referenceSha256','specificationSha256','artifactSha256','artifactVersion','evidenceSha256')));
     if($emit)$emit('meeting_open',$opening);
     // Reuse factual stage context rather than sending screenshots or raw artifacts to every participant.
     $base=array('meeting'=>$opening,'stageContext'=>$context);
-    $heard=array();
+    $heard=array();$interruptedTurn=null;
     unset($base['stageContext']['meetingResolution'],$base['stageContext']['_meetingCount']);
-    $execute=static function($role,$route,$incoming,$history)use($base,$routes,$call,$reserve,$artifacts,$emit,$rebase,&$heard){
+    $execute=static function($role,$route,$incoming,$history)use($base,$routes,$call,$reserve,$artifacts,$emit,$rebase,$opening,&$heard,&$interruptedTurn){
         $example=array('action'=>'send','recipient'=>'invited role','summary'=>'specific observation');
         if($rebase!==null)$example['referenceSha256']=$rebase['referenceSha256'];
         $instruction='Urgent specialist meeting. Discuss the precise issue and evidence; propose actionable alternatives. Do not generate or mutate artifacts or approve production. Return only JSON shaped like '.wp_json_encode($example).'. Allowed actions: '.implode(', ',$route['actions']).'. Invited roles: '.implode(', ',array_keys($routes)).'. Send to another invited role. Only the original requester can resolve, after obtaining relevant input. Escalation is available only when authorized by allowed actions; rebase meetings cannot escalate. Terminal actions require recipient:null. For resolve, summarize the selected solution and required checks. No nested meetings.';
         if($rebase!==null)$instruction.=' REBASE PROTOCOL: All participants must inspect the same pinned authoritative specification, artifact receipt, browser checks, and prior decisions. Compare against actual recorded prior versions, not guessed memories. A current receipt match proves synchronization now, not that an earlier version was stale. State any contradiction and proposed correction. All three agents must contribute before resolution. Echo authoritativeRebase.referenceSha256 exactly in referenceSha256 for every message. Re-evaluate a rejection against these facts; do not claim approval, change the work order, or invent evidence.';
-        $ctx=$base+array('incoming'=>$incoming,'discussion'=>$history);
+        $ctx=$base+array('incoming'=>$incoming,'discussion'=>$history,
+            'remainingConversationTurns'=>syndamorph_production_setting('conversation_turns')-count($history));
+        $interruptedTurn=array('pendingRole'=>$role,'pendingTask'=>$route['task'],'incoming'=>$incoming,
+            'discussion'=>$history,'remainingConversationTurns'=>$ctx['remainingConversationTurns']);
         for($attempt=0;;$attempt++){
             $raw=$call($role,$instruction,$ctx,0,array(),$route['task'],$reserve,$artifacts);
             if(is_wp_error($raw))return $raw;
@@ -60,14 +69,21 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
             $ctx['messageCorrection']=array('diagnostic'=>'Use an authorized action, valid recipient and nonempty summary.','rejectedResponse'=>$raw);
         }
         $heard[$role]=true;
-        if($emit)$emit('meeting_message',array('role'=>$role)+$a);
+        if($emit)$emit('meeting_message',array('role'=>$role,'meetingId'=>$opening['id'])+$a);
         return $a;
     };
     $result=syndamorph_dispatch_conversation(array('recipient'=>$participants[0],'sender'=>$owner,'message'=>$request['question']),$routes,$execute,null,
         syndamorph_production_setting('conversation_turns'),syndamorph_production_setting('identical_messages'));
-    if(is_wp_error($result)){if($emit)$emit('meeting_close',array('role'=>$owner,'status'=>'interrupted','summary'=>$result->get_error_message()));return $result;}
+    if(is_wp_error($result)){
+        if($emit)$emit('meeting_close',array('role'=>$owner,'meetingId'=>$opening['id'],'status'=>'interrupted',
+            'summary'=>$result->get_error_message(),'code'=>$result->get_error_code(),
+            'toolCorrection'=>$result->get_error_data()['toolCorrection']??null,
+            'evidence'=>syndamorph_evidence_tool_context($artifacts)['observations'],
+            'participants'=>$participants,'pinned'=>$opening['pinned'])+($interruptedTurn??array()));
+        return $result;
+    }
     $resolved=$result['state']==='terminal'&&$result['response']['action']==='resolve';
-    $receipt=array('role'=>$owner,'status'=>$resolved?'resolved':'needs_review','summary'=>$result['response']['summary']??$result['reason']??'Meeting did not resolve.','discussion'=>$result['history']);
+    $receipt=array('role'=>$owner,'meetingId'=>$opening['id'],'status'=>$resolved?'resolved':'needs_review','summary'=>$result['response']['summary']??$result['reason']??'Meeting did not resolve.','discussion'=>$result['history']);
     if($rebase!==null){
         $receipt['rebase']=array('referenceSha256'=>$rebase['referenceSha256'],
             'specificationSha256'=>$rebase['specificationSha256'],

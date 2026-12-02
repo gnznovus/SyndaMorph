@@ -55,8 +55,6 @@ function syndamorph_dialogue_parse_resolution(string $raw,string $challengeId): 
     $cap=syndamorph_production_setting('dialogue_reason_bytes');
     if(strlen($result['reason'])>$cap)
         return new WP_Error('sm_dispute_contract','Dispute reason exceeds configured '.(string)$cap.' UTF-8 bytes; shorten it without changing the decision or evidence.');
-    if($result['decision']==='verification_required'&&!is_array($result['toolRequest']??null))
-        return new WP_Error('sm_dispute_contract','Verification requires an authorized read-only toolRequest object.');
     return $result;
 }
 
@@ -84,6 +82,7 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
             static fn($row)=>array_diff_key($row,array('history'=>true)),
             $modelEvidence['requirementLedger']['requirements']);
     $context=array('challenge'=>$message,'evidence'=>$modelEvidence,'priorDecision'=>$prior);
+    $toolCorrections=0;
     for($step=0;$step<syndamorph_production_setting('dispute_steps');$step++){
         $context['availableTools']=syndamorph_production_tool_catalog('boss',$artifacts);
         $context['verificationRemaining']=syndamorph_production_setting('dispute_steps')-$step-1;
@@ -105,11 +104,20 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
         if($step+1>=syndamorph_production_setting('dispute_steps'))break;
         syndamorph_dialogue_message('verification_request','boss','orchestrator',$stage,$binding,
             array('challengeId'=>$message['id'],'toolRequest'=>$result['toolRequest']??null),$emit);
-        $verified=syndamorph_production_tool_request('boss',$result['toolRequest'],$artifacts,$emit);
+        $attempt=syndamorph_production_tool_step('boss','dispute_resolution',$result['toolRequest']??null,$artifacts,
+            $context['verificationBinding']??$binding,$toolCorrections,$emit);
+        if(is_array($attempt)&&isset($attempt['correction'])){
+            $context['toolRequestCorrection']=$attempt['correction'];
+            $step--;
+            continue;
+        }
+        unset($context['toolRequestCorrection']);
+        $verified=is_wp_error($attempt)?$attempt:$attempt['result'];
         if(is_wp_error($verified)){
             if(!str_starts_with($verified->get_error_code(),'sm_inspect_'))return $verified;
             $diagnostic=syndamorph_inspection_diagnostic($verified);
-            $saved=syndamorph_inspection_checkpoint($verified,$artifacts[$result['toolRequest']['target']],$artifacts['viewports']);
+            $saved=isset($verified->get_error_data()['referenceCheckpoint'])?$verified:
+                syndamorph_inspection_checkpoint($verified,$artifacts[$result['toolRequest']['target']],$artifacts['viewports']);
             $receipt=array('challengeId'=>$message['id'],'status'=>'verification_interrupted','inspection'=>$diagnostic)+
                 array_intersect_key((array)$saved->get_error_data(),array('referenceCheckpoint'=>true));
             syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$binding,$receipt,$emit);

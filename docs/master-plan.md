@@ -1,5 +1,7 @@
 # SyndaMorph — Master Plan & Progress Tracker
 
+Production tools now route recoverable schema errors back to the original specialist, retain diagnostics across reviews, and use registered semantic verification operators. See [GEN-000054 tool recovery and verification](gen-054-tool-recovery.md).
+
 Production Team reviews, specialist handoffs and dispute recovery now share the same bounded, artifact-bound evidence projection. Agents can inspect exact source separately from measured browser behavior, and a design dispute can request a fresh owner decision after the existing rebase. See [GEN-000053 agent evidence and recovery](gen-053-agent-evidence.md).
 
 Native delivery verification now stages retained Gutenberg artifacts until an exact editor receipt and final Boss decision are recorded. Renderer capability negotiation and recovery preserve the approved artifact during verification. See [GEN-000051 delivery verification](gen-051-delivery-verification.md).

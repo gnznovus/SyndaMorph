@@ -1,0 +1,244 @@
+{
+  "schema": 1,
+  "archiveSha256": "d1d2cb4b8957a0b95ccd99df3637498a4579368e92a879d4dadae0e8284ddd42",
+  "jobId": "GEN-000054",
+  "brief": "Create a responsive, premium hotel hero section with a welcoming headline, short introduction, and clear call-to-action. Use a self-contained layout without external assets.",
+  "planning": "{\"version\":1,\"title\":\"Premium hotel hero section\",\"sections\":[{\"id\":\"hero\",\"label\":\"Hero\",\"parent\":null}],\"requirements\":[{\"id\":\"hero-heading\",\"target\":\"hero\",\"dimension\":\"content\",\"basis\":\"brief\",\"requirement\":\"Welcoming headline as the section's single visible H2, written in generic marketing copy without invented facts.\",\"acceptance\":\"Exactly one h2 inside the hero section with non-empty text.\",\"check\":{\"kind\":\"element\",\"selector\":\"h2\",\"widths\":[375,768,1440]}},{\"id\":\"hero-intro\",\"target\":\"hero\",\"dimension\":\"content\",\"basis\":\"brief\",\"requirement\":\"Short introduction paragraph supporting the headline.\",\"acceptance\":\"One paragraph of one to three sentences with no invented facts, claims, prices or availability.\"},{\"id\":\"hero-cta\",\"target\":\"hero\",\"dimension\":\"functional\",\"basis\":\"brief\",\"requirement\":\"One clear call-to-action link with descriptive visible text pointing to a local #fragment.\",\"acceptance\":\"Single CTA with non-empty descriptive text and href beginning with #; no external URL.\",\"check\":{\"kind\":\"link\",\"selector\":\"a\",\"value\":\"#\"}},{\"id\":\"hero-cta-focus\",\"target\":\"hero\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"CTA shows a visible keyboard focus indicator meeting WCAG 2.2 AA focus visibility.\",\"acceptance\":\"Tabbing to the CTA shows a visible focus ring or outline at 1440, 768 and 375 CSS px; browser-dependent, unverified until rendered.\",\"check\":{\"kind\":\"keyboard-focus\",\"selector\":\"a\",\"widths\":[1440,768,375]}},{\"id\":\"hero-semantics\",\"target\":\"hero\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Native section wrapper whose accessible name equals the visible H2 text, using aria-label rather than aria-labelledby on native blocks.\",\"acceptance\":\"Root section has aria-label identical to the H2 text; no document wrapper, lang, title or meta elements.\"},{\"id\":\"hero-self-contained\",\"target\":\"hero\",\"dimension\":\"implementation\",\"basis\":\"brief\",\"requirement\":\"Self-contained fragment with one scoped style element, no scripts, external assets, remote URLs, forms or iframes.\",\"acceptance\":\"Zero script, img, iframe, form, link-to-remote or url() references to remote resources.\"},{\"id\":\"hero-responsive\",\"target\":\"hero\",\"dimension\":\"responsive\",\"basis\":\"brief\",\"requirement\":\"Layout adapts across mobile, tablet and desktop without unintended horizontal overflow or clipped content.\",\"acceptance\":\"No horizontal scrollbar or clipped headline, intro or CTA at 375, 768 and 1440 CSS px.\",\"check\":{\"kind\":\"element\",\"selector\":\"section\",\"widths\":[375,768,1440]}},{\"id\":\"hero-fluid-spacing\",\"target\":\"hero\",\"dimension\":\"responsive\",\"basis\":\"standard\",\"requirement\":\"Fluid padding and headline sizing using clamp or viewport-relative values with content-driven breakpoints.\",\"acceptance\":\"Section padding and headline size scale smoothly between 375 and 1440 CSS px; exceptions explained in design notes.\"},{\"id\":\"hero-visual\",\"target\":\"hero\",\"dimension\":\"visual\",\"basis\":\"brief\",\"requirement\":\"Premium appearance with restrained palette, generous whitespace and no unsourced imagery.\",\"acceptance\":\"Colors defined as reusable tokens; no external or placeholder images; ordinary design appearance confirmed at design stage.\"},{\"id\":\"hero-contrast\",\"target\":\"hero\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"Readable text contrast for headline, intro and CTA label.\",\"acceptance\":\"Body text at least 4.5:1 and large headline text at least 3:1 against its background; measured contrast unverified until rendered.\"},{\"id\":\"hero-font\",\"target\":\"hero\",\"dimension\":\"visual\",\"basis\":\"source\",\"requirement\":\"If the premium typography uses Manrope, apply only the installed preset.\",\"acceptance\":\"Font family is Manrope with preset slug manrope, or inherited; no font URLs or embedded font bytes.\"},{\"id\":\"host-responsibilities\",\"target\":\"page\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Host owns document language, title, metadata, viewport, page heading hierarchy and page-level structured data.\",\"acceptance\":\"Not a defect in this fragment; the host page must provide them and a single page H1.\"}]}",
+  "reference": "<section class=\"hero-section\" aria-label=\"Welcome to a Calmer Kind of Stay\">\n  <style>\n    .hero-section {\n      --hero-ink: #1d2430;\n      --hero-body: #3d4756;\n      --hero-paper: #f7f4ef;\n      --hero-white: #ffffff;\n      box-sizing: border-box;\n      background: var(--hero-paper);\n      color: var(--hero-body);\n      font-family: Manrope, inherit;\n      padding: clamp(3rem, 8vw, 7rem) clamp(1.25rem, 5vw, 4rem);\n      width: 100%;\n    }\n    .hero-section .hero-inner {\n      box-sizing: border-box;\n      max-width: 38rem;\n      width: 100%;\n    }\n    .hero-section h2 {\n      color: var(--hero-ink);\n      font-family: Manrope, inherit;\n      font-size: clamp(2.25rem, 1.4rem + 3.5vw, 4.25rem);\n      font-weight: 600;\n      line-height: 1.1;\n      margin: 0 0 1.5rem;\n      overflow-wrap: break-word;\n      text-align: left;\n    }\n    .hero-section p {\n      color: var(--hero-body);\n      font-family: Manrope, inherit;\n      font-size: clamp(1rem, 0.95rem + 0.3vw, 1.2rem);\n      line-height: 1.6;\n      margin: 0 0 2rem;\n      overflow-wrap: break-word;\n    }\n    .hero-section .hero-cta {\n      background: var(--hero-ink);\n      border-radius: 0.25rem;\n      box-sizing: border-box;\n      color: var(--hero-white);\n      display: inline-block;\n      font-family: Manrope, inherit;\n      font-weight: 600;\n      max-width: 100%;\n      padding: 0.9rem 1.6rem;\n      text-decoration: none;\n    }\n  </style>\n  <div class=\"hero-inner\">\n    <h2>Welcome to a Calmer Kind of Stay</h2>\n    <p>Learn more about the hotel and what to expect during your visit. Use the button below to explore further.</p>\n    <a class=\"hero-cta\" href=\"#explore\">Explore the hotel</a>\n  </div>\n</section>",
+  "referenceSha256": "ad1d300ba42c3ae3a0bd779d0f743de5cf044476c0a2ff98af88f9b95f6d9617",
+  "reviews": [
+    {
+      "decision": "verification_required",
+      "toolRequest": {
+        "name": "playwright.inspect",
+        "target": "reference",
+        "mode": "targeted",
+        "query": {
+          "selector": "a",
+          "width": 1440,
+          "channels": [
+            "dom",
+            "accessibility",
+            "geometry"
+          ],
+          "attributes": [
+            "aria-label",
+            "aria-describedby",
+            "role"
+          ]
+        },
+        "reason": "hero-cta is marked failed at 375, 768 and 1440 px, but the observed link is a single visible A with text 'Explore the hotel' and href '#explore', which appears to satisfy the stated link check (href beginning with '#'). Confirm at each width which check input produced the failure: the number of matched a elements, the href value, and the visible text and rect. Without this, the failed verdict conflicts with the DOM facts and cannot be turned into a concrete correction."
+      },
+      "summary": "The CTA verdict conflicts with the recorded DOM facts. The headline, focus, and responsive checks are verified at all three widths, and the host owns lang, title, and the page H1. A targeted DOM, accessibility, and geometry read of the single 'a' element at 1440 px will show whether the failure is real before any HTML change is requested. The rendered contrast and the ordinary design appearance remain unverified until a rendered check runs."
+    },
+    {
+      "decision": "verification_required",
+      "evidenceAssessment": "contradictory",
+      "toolRequest": {
+        "name": "playwright.inspect",
+        "target": "reference",
+        "reason": "Resolve the hero-cta conflict at 375 CSS px: targeted DOM query for selector 'a' with attributes aria-label, aria-describedby, role, and channels dom and geometry. Report matched a count, href, visible text, and rect. The 375 and 768 DOM snapshots report 5 observed and 4 returned elements (truncated), so a fifth a element is not excluded. The only targeted a-count receipt is at 1440 (one match, href '#explore'). Repeat at 768 if the 375 result is not a single matching link."
+      },
+      "requirementChecks": [
+        {
+          "id": "hero-heading",
+          "status": "verified",
+          "evidence": [
+            "view-1440-element-2",
+            "view-768-element-2",
+            "view-375-element-2"
+          ],
+          "reason": "H2 with non-empty text is present at all three widths; applicationCheck verified."
+        },
+        {
+          "id": "hero-intro",
+          "status": "uncertain",
+          "evidence": [
+            "view-1440-element-3",
+            "view-768-element-3",
+            "view-375-element-3"
+          ],
+          "reason": "Paragraph is present, but projected text is truncated at about 100 characters, so the one-to-three-sentence count and absence of invented claims cannot be fully confirmed."
+        },
+        {
+          "id": "hero-cta",
+          "status": "uncertain",
+          "evidence": [
+            "view-1440-element-4",
+            "view-768-element-4",
+            "view-375-element-4",
+            "tool-evidence-ac67f08714e1de38d2bba60ec83914e773ff5d7c634e6fdd5acf7821d81b7765"
+          ],
+          "reason": "Observed link is a visible A with text 'Explore the hotel' and href '#explore', which meets the stated check. The failed verdict conflicts with this, and the 375 and 768 DOM snapshots are truncated. Targeted verification is required."
+        },
+        {
+          "id": "hero-cta-focus",
+          "status": "verified",
+          "evidence": [
+            "view-1440-keyboard",
+            "view-768-keyboard",
+            "view-375-keyboard"
+          ],
+          "reason": "Tab traversal reaches the CTA with focusVisible and indicatorVisible true at all three widths. Final rendered focus appearance remains browser-dependent."
+        },
+        {
+          "id": "hero-semantics",
+          "status": "verified",
+          "evidence": [
+            "view-1440-element-0",
+            "view-375-element-0",
+            "view-768-element-0"
+          ],
+          "reason": "Section aria-label 'Welcome to a Calmer Kind of Stay' matches the visible H2 text exactly. Document title and lang audit findings are host responsibilities."
+        },
+        {
+          "id": "hero-self-contained",
+          "status": "uncertain",
+          "evidence": [
+            "view-1440-dom",
+            "view-768-dom",
+            "view-375-dom"
+          ],
+          "reason": "No remote or script elements appear in returned DOM rows, but DOM coverage is partial (truncated) and no source excerpt was inspected for url(), img, or script."
+        },
+        {
+          "id": "hero-responsive",
+          "status": "verified",
+          "evidence": [
+            "view-375-geometry",
+            "view-768-geometry",
+            "view-1440-geometry",
+            "responsive"
+          ],
+          "reason": "overflow is false at 375, 768, and 1440, and the headline, intro, and CTA rects stay within the section. continuousResponsive passed across eight widths with no findings."
+        },
+        {
+          "id": "hero-fluid-spacing",
+          "status": "uncertain",
+          "evidence": [
+            "view-375-element-0",
+            "view-768-element-0",
+            "view-1440-element-0",
+            "view-375-element-2",
+            "view-768-element-2",
+            "view-1440-element-2"
+          ],
+          "reason": "Padding and headline size shrink across the three sampled widths (headline 36px, 49.28px, 68px). Smooth scaling between sampled widths and the design-note explanation of exceptions are not evidenced."
+        },
+        {
+          "id": "hero-visual",
+          "status": "uncertain",
+          "evidence": [
+            "view-1440-element-0",
+            "view-1440-element-2"
+          ],
+          "reason": "Restrained cream and ink palette is observed and no img elements appear. Reusable token definitions and the design-stage appearance judgment are not in the evidence."
+        },
+        {
+          "id": "hero-contrast",
+          "status": "verified",
+          "evidence": [
+            "view-1440-element-2",
+            "view-1440-element-3",
+            "view-1440-element-4"
+          ],
+          "reason": "Computed colors give headline about 14.2:1 (#1d2430 on #f7f4ef), body about 8.6:1 (#3d4756 on #f7f4ef), and CTA about 15.6:1 (#ffffff on #1d2430). All pass the stated thresholds by calculation from computed styles."
+        },
+        {
+          "id": "hero-font",
+          "status": "verified",
+          "evidence": [
+            "view-1440-element-2",
+            "view-1440-element-3"
+          ],
+          "reason": "Computed family is Times New Roman with no font URLs or embedded font bytes observed, which meets the inherited path. Manrope was not selected. Typeface suitability for a premium look is a design note, not a failed acceptance criterion."
+        },
+        {
+          "id": "host-responsibilities",
+          "status": "not_applicable",
+          "evidence": [
+            "view-1440-accessibility",
+            "view-375-accessibility"
+          ],
+          "reason": "Document title and html lang findings are host-owned page responsibilities, not fragment defects."
+        }
+      ],
+      "summary": "Hero layout, focus, semantics, contrast and responsive overflow are verified. The hero-cta failed verdict conflicts with the observed single visible '#explore' link. Only targeted DOM evidence at 375 px (and 768 px if needed) can resolve it. Remaining uncertain items (intro sentence count, source-level self-containment, fluid scaling between sampled widths, token use) carry to the Designer and implementation QA."
+    },
+    {
+      "decision": "verification_required",
+      "toolRequest": {
+        "name": "playwright.inspect",
+        "target": "reference",
+        "mode": "targeted",
+        "query": {
+          "selector": "a",
+          "width": 375,
+          "channels": [
+            "dom",
+            "geometry"
+          ],
+          "attributes": [
+            "aria-label",
+            "aria-describedby",
+            "role"
+          ]
+        },
+        "reason": "Resolve the hero-cta applicationCheck at 375 CSS px. The 1440 targeted and complete DOM evidence shows one a element with href '#explore' and visible text 'Explore the hotel', but hero-cta is marked failed at 1440. The 375 DOM snapshot is truncated (5 observed, 4 returned), so a fifth a element is not excluded. Report matched a count, href, visible text, and rect."
+      },
+      "summary": "No HTML change is requested yet. The hero-cta failure is contradictory at 1440, where complete DOM evidence shows one matching local CTA. At 375 and 768 the projections are truncated, so a fifth a element is unverified rather than proven. Run the targeted 375 query first. If it shows a single matching link, the failed hero-cta verdict should be treated as an evaluator defect and rechecked. Repeat at 768 only if the 375 result is still ambiguous. Other applicable checks are verified or deferred: hero-heading and hero-cta-focus are verified at all three widths, hero-responsive has no overflow, and hero-contrast, hero-fluid-spacing, and hero-font remain for review or implementation QA. Host responsibilities are not defects in this fragment."
+    },
+    {
+      "decision": "verification_required",
+      "toolRequest": {
+        "name": "playwright.inspect",
+        "target": "reference",
+        "reason": "Resolve the contradictory hero-cta verdict. At 375 CSS px, the complete targeted query for selector 'a' (dom and geometry, mode targeted) returns one anchor with href '#explore', visible text 'Explore the hotel', rect [20,301.2,206.2,47.8] and clipped:false, yet hero-cta is marked failed at 375. At 1440 and 768 the DOM snapshots are truncated (5 observed, 4 returned), so a fifth anchor cannot be excluded, and the referenced 1440 targeted receipt is not in the supplied evidence. Please run a fresh targeted query for selector 'a' at widths 1440 and 768 with dom and geometry channels, reporting matched count, href, visible text, rect and clipping for each anchor."
+      },
+      "summary": "Most requirements are supported by browser evidence at 375, 768 and 1440 CSS px: one h2, a two-sentence intro, the #explore CTA with a visible focus ring, no overflow, and a section aria-label matching the H2. hero-cta is failed at all three widths, but the complete 375 targeted query shows one matching anchor, and the 1440 and 768 DOM snapshots are truncated. A fresh targeted anchor query at 1440 and 768 is needed before deciding."
+    }
+  ],
+  "meetingDesigner": {
+    "action": "send",
+    "recipient": "boss",
+    "summary": "Designer review of the hero design_approval stage. Do not treat the approval as final yet. Supported findings: (1) Browser evidence shows the required structure at 375, 768 and 1440 CSS px: one visible H2 (view-375-element-2, view-768-element-2, view-1440-element-2), a two-sentence intro, a single #explore link with descriptive text, a section aria-label matching the H2, no overflow, and no clipping in the returned elements. Focus is verified at all three widths (keyboardFocus focusVisible and indicatorVisible true). (2) Contradiction on hero-cta: applicationChecks marks it failed at 1440, 768 and 375, but the returned anchors show href '#explore', visible text 'Explore the hotel' and clipped:false. The cached 375 targeted receipt (dom and geometry, matchedElementCount 1, visibleMatchCount 1) shows one anchor, so the failing rule is not identified in the supplied evidence. Treat hero-cta as unresolved, not proven defective. (3) Evidence gap: the 1440 and 768 DOM, computed and geometry channels are partial (observed 5, returned 4), so a fifth anchor cannot be excluded there. The referenced 1440 targeted receipt is not in the supplied evidence. (4) Font evidence gap: every returned element computes fontFamily as \"Times New Roman\", including the H2, paragraph and CTA. The approved design requires the manrope preset or inherited font. Inherited fallback may be acceptable, but the preset's installed status and the rendered family are not shown. hero-font has no applicationCheck result. (5) Unverified and outstanding: measured contrast, Gutenberg editability after conversion, and the interaction channel, which is unavailable at all widths. (6) Host-owned, not defects: document-title and html-has-lang audit failures, page H1, lang, title, metadata and viewport. The missing #explore target is also not a defect. Process note: the boss turn-5 approve conflicts with the open dispute, which is still verification_required with hero-cta failed. Proposed next step: run a fresh targeted anchor query (selector 'a', dom and geometry) at 1440 and 768, and ask the developer to identify the rule that produced the hero-cta failed status. Do not change the artifact until that evidence is reconciled. No edit is proven necessary from current evidence.",
+    "referenceSha256": "ad1d300ba42c3ae3a0bd779d0f743de5cf044476c0a2ff98af88f9b95f6d9617"
+  },
+  "malformed": {
+    "name": "playwright.inspect",
+    "target": "reference",
+    "mode": "fresh",
+    "query": {
+      "mode": "targeted",
+      "selector": "a",
+      "width": 1440,
+      "channels": [
+        "dom",
+        "geometry"
+      ],
+      "attributes": [
+        "aria-label",
+        "aria-describedby",
+        "role"
+      ]
+    },
+    "reason": "Resolve the open hero-cta contradiction at 1440 CSS px. The supplied applicationChecks mark hero-cta failed at 1440, but the returned anchor shows href '#explore', visible text 'Explore the hotel' and clipped:false, and the 1440 DOM and geometry channels are partial (observed 5, returned 4). Report the matched anchor count, each anchor's href, visible text, rect and clipped state, and whether a fifth anchor exists. The 768 equivalent is needed after this result."
+  },
+  "historicalError": "sm_tool_input",
+  "priorToolWidths": [
+    [
+      375
+    ],
+    [
+      1440
+    ],
+    [
+      1440,
+      768,
+      375
+    ],
+    [
+      375
+    ]
+  ]
+}

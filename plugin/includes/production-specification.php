@@ -47,7 +47,11 @@ function syndamorph_production_specification(array $data) {
             'acceptance'=>trim($requirement['acceptance']));
         if(isset($requirement['check'])){
             $check=syndamorph_design_check_contract($requirement['check']);
-            if($check===null)return $invalid('requirement check');
+            if($check===null)return new WP_Error('sm_boss_contract','Unsupported or malformed executable requirement check.',
+                array('field'=>'requirement check','requirementId'=>$key,'check'=>$requirement['check'],'correctionRequired'=>true));
+            if($misalignment=syndamorph_verification_alignment($requirement,$check))
+                return new WP_Error('sm_boss_contract',$misalignment,array('field'=>'requirement check',
+                    'requirementId'=>$key,'check'=>$requirement['check'],'correctionRequired'=>true));
             if(in_array($check['kind'],array('host-heading','host-contrast'),true)&&
                 ($requirement['dimension']!=='accessibility'||$requirement['basis']!=='standard'))
                 return $invalid('host accessibility check scope');
