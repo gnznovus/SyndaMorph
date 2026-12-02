@@ -81,6 +81,19 @@ $score=static fn($samples,$candidate)=>syndamorph_issue_score(array_merge(
     syndamorph_collab_style_findings($ref,$samples,$candidate),
     syndamorph_visual_geometry_issues(syndamorph_visual_metrics($ref,$samples,$candidate))));
 binding_test($score($retained,$plan)===4&&$score($native,$patched)===0,'Replayed defect score must converge from 4 to 0.');
+$findings=syndamorph_collab_style_findings($ref,$retained,$plan,$beforeStyles);
+$afterFindings=syndamorph_collab_style_findings($ref,$native,$patched,$afterStyles);
+$verdict=syndamorph_visual_decision($findings,$afterFindings,syndamorph_visual_metrics($ref,$retained,$plan),
+    syndamorph_visual_metrics($ref,$native,$patched),$before,$after,$findings,true,$beforeStyles,$afterStyles);
+$assignment=array('focus'=>$findings,'node'=>$paragraph,'nodes'=>array($paragraph['id']),
+    'group'=>array('typography|'.$paragraph['id']),'mode'=>'style');
+$lesson=syndamorph_learning_operation($assignment,$patch,$verdict,'fixture-gen055');
+$learned=syndamorph_learning_rows()[$lesson]??array();
+binding_test($verdict['accepted']&&($learned['status']??null)==='verified'&&
+    $learned['evidence']['pattern']['properties']===array('style.fontFamily','style.letterSpacing')&&
+    !str_contains(wp_json_encode($learned),$paragraph['id'])&&!str_contains(wp_json_encode($learned),'system-serif'),
+    'The verified lesson needs both generic properties and must omit the artifact values.');
+syndamorph_learning_manage($lesson,'delete');
 $inheritedWidth=$retained;
 foreach($inheritedWidth[1]['snapshot']['elements'] as &$element)if(($element['node']??null)===$paragraph['id'])$element['rect'][2]-=8;
 unset($element);

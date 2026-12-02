@@ -174,7 +174,7 @@ function syndamorph_learning_operation_pattern(array $patch): array {
     $properties=array();
     foreach(is_array($patch['changes']??null)?$patch['changes']:array() as $change) {
         if(is_array($change) && is_string($change['path']??null) &&
-            preg_match('/^style\.(color|background|gradient|fontSize|fontWeight|lineHeight|letterSpacing|textTransform|padding|margin|gap|minHeight|contentWidth|contentAlignment|justifyContent|verticalAlignment|align|borderRadius|width)(?:\.(top|right|bottom|left))?$/D',$change['path'])) {
+            preg_match('/^style\.(color|background|gradient|fontFamily|fontSize|fontWeight|lineHeight|letterSpacing|textTransform|padding|margin|gap|minHeight|contentWidth|contentAlignment|justifyContent|verticalAlignment|align|borderRadius|width)(?:\.(top|right|bottom|left))?$/D',$change['path'])) {
             $properties[]=$change['path'];
         }
     }
@@ -215,6 +215,9 @@ function syndamorph_learning_operation(array $assignment,array $patch,array $ver
     $description=$pattern['mode']!=='style'?
         'Wrap ordered native children in a scoped group and preserve their IDs.':
         'Apply the supported style properties together and verify the affected layout.';
+    if($verified&&in_array($category,array('typography','wrapping'),true)&&
+        !array_diff(array('style.fontFamily','style.letterSpacing'),$pattern['properties']))
+        $description='Compare the rendered font family, tracking and available width together before changing text wrapping. Verify the result across viewports.';
     $rule=$verified?$description:'Observed correction failed visual acceptance. Review the measurements before repeating this strategy.';
     $relationship=count($assignment['nodes'])>1?'related_blocks':'single_block';
     $layout=syndamorph_learning_layout($assignment['node']);
