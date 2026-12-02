@@ -474,6 +474,13 @@ function syndamorph_repair_image_index(array $focus,array $viewports): int {
     arsort($priority,SORT_NUMERIC);
     return (int)array_search(array_key_first($priority),$viewports,true);
 }
+/** Return only failed executable browser checks; uncertain evidence is not a defect. */
+function syndamorph_designer_self_failures(array $checks): array {
+    return array_values(array_filter($checks,static fn($check)=>
+        is_array($check)&&($check['status']??null)==='failed'&&
+        is_string($check['id']??null)&&$check['id']!==''));
+}
+
 /**
  * Designer surgery: exact unique, bounded replacements against a persisted HTML
  * reference. A mismatch is a rejected transaction, never a partial mutation.
@@ -1181,8 +1188,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         // Designer a bounded atomic correction opportunity before Boss spends
         // a review call. Every candidate passes the existing trial/regression
         // checks on the next iteration; failure falls back to Boss unchanged.
-        $localFailures=array_values(array_filter($browserChecks,
-            static fn($check)=>($check['status']??null)==='failed'));
+        $localFailures=syndamorph_designer_self_failures($browserChecks);
         if($localFailures&&$savedDesignApproval===null&&$nativeReview===null&&
             $designerSelfRepairCount<2&&!isset($designerSelfRepairSeen[$referenceHash])){
             $designerSelfRepairSeen[$referenceHash]=true;
