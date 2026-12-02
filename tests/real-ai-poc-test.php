@@ -2189,6 +2189,12 @@ $GLOBALS['inspection_health']=array('status'=>404,'body'=>'{"error":"Not found."
 $stale=syndamorph_collab_run('Stale renderer regression fixture.',false,null);
 expect(is_wp_error($stale)&&$stale->get_error_code()==='sm_inspect_protocol_mismatch'&&count($GLOBALS['generations'])===0,
     'Stale renderer did not fail readiness before model generation');
+$GLOBALS['inspection_health']=inspection_reply(array('service'=>'syndamorph-renderer',
+    'inspectionProtocol'=>2,'build'=>str_repeat('a',64),'maxResponseBytes'=>3602048,'maxScreenshotBytes'=>400000));
+$unadvertised=syndamorph_collab_run('Missing keyboard capability admission fixture.',false,null);
+expect(is_wp_error($unadvertised)&&$unadvertised->get_error_code()==='sm_inspect_capability_unavailable'&&
+    $unadvertised->get_error_data()['missingCapabilities']===array('keyboardFocus')&&count($GLOBALS['generations'])===0,
+    'A protocol-compatible renderer lacking required keyboard capability reached the model.');
 unset($GLOBALS['inspection_health']);
 $GLOBALS['inspection_calls']=array();
 $GLOBALS['inspection_sent_hashes']=array();
@@ -2213,6 +2219,25 @@ $filled=syndamorph_collab_inspect('<section>Partial fixture</section>',$widths);
 expect(!is_wp_error($filled)&&array_column($filled,'width')===$widths&&
     $GLOBALS['inspection_sent_widths']===array($widths,array(375)),
     'Renderer did not recover only the missing required width');
+$keyboardProof=$fixtureEvidence;
+foreach($keyboardProof as &$sample)$sample['snapshot']['keyboardFocus']=array();
+unset($sample);
+unset($keyboardProof[2]['snapshot']['keyboardFocus']);
+$GLOBALS['inspection_sent_widths']=array();
+$GLOBALS['inspection_failures']=array(inspection_reply(array('evidence'=>$keyboardProof)));
+$focusRecovered=syndamorph_collab_inspect('<section>Keyboard evidence fixture</section>',$widths,$proofBuild,null,null,null,
+    SYNDAMORPH_NATIVE_INSPECTION_CAPABILITIES);
+expect(!is_wp_error($focusRecovered)&&$GLOBALS['inspection_sent_widths']===array($widths,array(375)),
+    'Incomplete keyboard evidence did not recollect only the missing width.');
+$GLOBALS['inspection_sent_widths']=array();
+$GLOBALS['inspection_failures']=array(inspection_reply(array('evidence'=>$keyboardProof)),
+    inspection_reply(array('evidence'=>array($keyboardProof[2]))),inspection_reply(array('evidence'=>array($keyboardProof[2]))));
+$focusPending=syndamorph_collab_inspect('<section>Missing keyboard evidence fixture</section>',$widths,$proofBuild,null,null,null,
+    SYNDAMORPH_NATIVE_INSPECTION_CAPABILITIES);
+expect(is_wp_error($focusPending)&&$focusPending->get_error_code()==='sm_inspect_capability_evidence_missing'&&
+    $focusPending->get_error_data()['missingCapabilities']===array('keyboardFocus'=>array(375))&&
+    $GLOBALS['inspection_sent_widths']===array($widths,array(375),array(375)),
+    'Missing per-width keyboard evidence did not terminate distinctly after bounded retries.');
 $GLOBALS['inspection_sent_widths']=array();
 $badWidth=syndamorph_collab_inspect('<section>Unsupported fixture</section>',array(1440,3000));
 expect(is_wp_error($badWidth)&&$badWidth->get_error_code()==='sm_inspect_request_invalid'&&

@@ -113,6 +113,14 @@ $badArtifact['content'].='<img src="https://fixture.invalid/extra.png">';
 delivery_test(syndamorph_native_component_receipt($byOriginal['hero-self-contained'],
         array('artifact'=>$badArtifact,'referenceHtml'=>$reference))['status']==='failed',
     'A component with an external dependency passed.');
+$globalStyle='<style>body { color: red; }</style><section class="component">Example</section>';
+delivery_test(syndamorph_native_component_receipt($byOriginal['hero-self-contained'],
+        array('artifact'=>$artifact,'referenceHtml'=>$globalStyle))['status']==='failed',
+    'Global CSS was accepted as a scoped component style.');
+$regionalStyle='<style>@media(max-width: 800px){.component > p { color: red; }}</style>'.
+    '<section class="component"><p>Example</p></section>';
+delivery_test(syndamorph_native_reference_style_scope($regionalStyle)===true,
+    'A different root and a scoped responsive selector did not pass.');
 $badArtifact['content']='<h1>Unowned page title</h1>'.$artifact['content'];
 delivery_test(syndamorph_native_component_receipt($byOriginal['hero-host-scope'],array('artifact'=>$badArtifact))['status']==='failed',
     'Injected host markup passed.');

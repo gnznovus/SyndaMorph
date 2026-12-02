@@ -103,8 +103,8 @@ $expect($ctaChecks['hero-cta']['status']==='verified'&&$ctaChecks['hero-focus'][
 $noFocus=$ctaSamples;
 $noFocus[2]['snapshot']['keyboardFocus'][0]['indicatorVisible']=false;
 $noFocusChecks=syndamorph_native_local_link_checks($provisionalSpec,$noFocus);
-$expect($noFocusChecks['hero-cta']['status']==='uncertain'&&$noFocusChecks['hero-focus']['status']==='uncertain',
-    'Hidden keyboard focus indicator incorrectly verified provisional CTA.');
+$expect($noFocusChecks['hero-cta']['status']==='failed'&&$noFocusChecks['hero-focus']['status']==='failed',
+    'A measured hidden focus indicator was not recorded as a definite failure.');
 
 $receipt=syndamorph_tabs_verify($artifact,$widths,$interactions,$design);
 $expect($receipt['status']==='passed'&&array_column($receipt['viewports'],'width')===$widths,

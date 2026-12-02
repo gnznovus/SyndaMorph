@@ -50,6 +50,35 @@ function syndamorph_native_acceptance_contrast_on(array $element,array $backgrou
     return in_array(null,$ratios,true)?null:min($ratios);
 }
 
+/** Verify the root selector or root namespace in the approved reference style. */
+function syndamorph_native_reference_style_scope(string $reference): ?bool {
+    if(preg_match_all('~<style\b[^>]*>(.*?)</style\s*>~is',$reference,$styles)!==1)
+        return false;
+    if(!class_exists('WP_HTML_Tag_Processor'))return null;
+    $html=new WP_HTML_Tag_Processor($reference);
+    do { if(!$html->next_tag())return null; } while($html->get_tag()==='STYLE');
+    $rootId=$html->get_attribute('id');
+    $classes=preg_split('/\s+/',trim((string)$html->get_attribute('class')),-1,PREG_SPLIT_NO_EMPTY);
+    $anchors=array_map(static fn($class)=>'\.'.preg_quote($class,'~').'(?:__[\w-]+|--[\w-]+)?',$classes);
+    if(is_string($rootId)&&$rootId!=='')$anchors[]='#'.preg_quote($rootId,'~');
+    if(!$anchors)return null;
+    $style=preg_replace('~/\*.*?\*/~s','',$styles[1][0]);
+    if(!preg_match_all('~(?:^|(?<=[{}]))\s*([^{}]+?)\s*\{~',$style,$rules))return null;
+    $uncertain=false;$count=0;
+    foreach($rules[1] as $rule){
+        if(preg_match('/^@(media|supports|container|layer)\b/i',$rule))continue;
+        if(str_starts_with($rule,'@')||str_contains($rule,'(')){$uncertain=true;continue;}
+        foreach(explode(',',$rule) as $selector){
+            $selector=trim($selector);
+            if(preg_match('~^(?:[a-z][a-z0-9-]*)?(?:'.implode('|',$anchors).')(?![\w-])~i',$selector)&&
+                strpbrk($selector,'+~')===false){$count++;continue;}
+            if(preg_match('/^(?:html|body|:root|\*)(?:[.:#\[]|\s*$)/i',$selector))return false;
+            $uncertain=true;
+        }
+    }
+    return $count>0&&!$uncertain?true:null;
+}
+
 /**
  * Evaluate component obligations in an approved work order against the exact
  * compiled output. This does not assert validity of an enclosing host page.
@@ -72,19 +101,23 @@ function syndamorph_native_component_receipt(array $requirement,array $context):
     }
     if((str_contains($text,'self-contained')||str_contains($text,'independently embeddable'))&&
         (str_contains($text,'external assets')||str_contains($text,'remote urls'))){
-        $active=preg_match('~<\s*(?:script|iframe|object|embed|form|link)\b|\bon[a-z]+\s*=~i',$content)===1;
-        $external=preg_match('~(?:\b(?:src|srcset|href|poster)\s*=\s*["\']?\s*|url\(\s*["\']?\s*)(?:https?:)?//|@import\b|@font-face\b~i',$content)===1;
+        $reference=$context['referenceHtml']??null;
+        $deliveryMarkup=$content.(is_string($reference)?$reference:'');
+        $active=preg_match('~<\s*(?:script|iframe|object|embed|form|link)\b|\bon[a-z]+\s*=~i',$deliveryMarkup)===1;
+        $external=preg_match('~(?:\b(?:src|srcset|href|poster)\s*=\s*["\']?\s*|url\(\s*["\']?\s*)(?:https?:)?//|@import\b|@font-face\b~i',$deliveryMarkup)===1;
+        $documentMarkup=$documentMarkup||preg_match('~<!doctype\b|<\s*/?\s*(?:html|head|body|title|meta|base)\b~i',$deliveryMarkup)===1;
         $styleOk=true;
         if(str_contains($text,'scoped style')){
-            $reference=$context['referenceHtml']??null;
-            if(!is_string($reference))
-                return array('status'=>'pending','owner'=>'implementation_qa','reason'=>'approved_reference_required_for_style_scope');
-            $styleOk=preg_match_all('~<style\b~i',$reference)===1&&
-                preg_match('~<style\b~i',$content)!==1&&($artifact['checks']['no_active_markup']??false)===true;
+            $styleOk=is_string($reference)?syndamorph_native_reference_style_scope($reference):null;
+            if(preg_match('~<style\b~i',$content)===1||($artifact['checks']['no_active_markup']??false)!==true)$styleOk=false;
         }
-        $ok=!$documentMarkup&&!$active&&!$external&&$styleOk;
-        return array('status'=>$ok?'verified':'failed','owner'=>'implementation_qa',
-            'reason'=>$ok?'component_markup_and_dependency_constraints_verified':'component_dependency_or_markup_constraint_failed',
+        $status=($documentMarkup||$active||$external||$styleOk===false)?'failed':($styleOk===true?'verified':'pending');
+        return array('status'=>$status,'owner'=>'implementation_qa',
+            'reason'=>match($status){
+                'verified'=>'component_markup_and_dependency_constraints_verified',
+                'failed'=>'component_dependency_or_markup_constraint_failed',
+                default=>'reference_style_scope_proof_unavailable',
+            },
             'evidence'=>array('documentMarkup'=>$documentMarkup,'activeMarkup'=>$active,
                 'externalDependency'=>$external,'referenceStyleConstraintPassed'=>$styleOk));
     }

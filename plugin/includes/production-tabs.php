@@ -145,7 +145,7 @@ function syndamorph_native_target_anchor(array $elements,string $target,array $t
         $parent=$index;$seen=array();$owned=false;
         while(is_int($parent)&&isset($elements[$parent])&&!isset($seen[$parent])){
             $seen[$parent]=true;
-            if(($elements[$parent]['node']??null)===$target){$owned=true;break;}
+            if($target==='page'||($elements[$parent]['node']??null)===$target){$owned=true;break;}
             $parent=$elements[$parent]['parent']??null;
         }
         if($owned)$matches[]=$el;
@@ -183,6 +183,8 @@ function syndamorph_native_link_contract(array $requirement): ?array {
     return array('focus'=>$focus||$provisional,'fragmentOnly'=>$link&&$local,
         'buttonStyle'=>$link&&(str_contains($text,'button-styled')||str_contains($text,'button style')),
         'href'=>($check['kind']??null)==='link'?$check['value']:null,
+        'selector'=>($check['kind']??null)==='link'?($check['selector']??null):null,
+        'widths'=>$check['widths']??null,
         'usesLinkSemantics'=>$link||preg_match('/\b(?:link|anchor|cta|call.to.action)\b/',$text)===1);
 }
 
@@ -195,9 +197,17 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         if($contract===null)continue;
         $views=array();$failed=false;$blocked=false;$uncertain=false;
         foreach($samples as $sample){
+            $width=$sample['width']??null;
+            if($contract['widths']!==null&&!in_array($width,$contract['widths'],true))continue;
             $snapshot=$sample['snapshot']??array();
             $elements=$snapshot['elements']??array();
             $controls=syndamorph_native_target_anchor($elements,$target,$contract['usesLinkSemantics']?array('A'):array('A','BUTTON','SUMMARY'));
+            $selector=$contract['selector'];
+            if(is_string($selector)&&$selector!=='')
+                $controls=array_values(array_filter($controls,static fn($el)=>syndamorph_design_matches($el,$selector)||
+                    (str_starts_with($selector,'#')&&($el['node']??null)===substr($selector,1)&&empty($el['id']))));
+            if($contract['href']!==null)
+                $controls=array_values(array_filter($controls,static fn($el)=>($el['href']??null)===$contract['href']));
             $control=count($controls)===1?$controls[0]:null;
             $tag=$control['tag']??null;
             $href=$control['href']??null;
@@ -229,7 +239,8 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
                 'label'=>$label,'href'=>$href,'fragmentTarget'=>$control['fragmentTarget']??null,
                 'keyboardProof'=>$contract['focus']?count($matching)===1:null);
         }
-        $status=$failed?'failed':($blocked?'infrastructure_blocked':(!$views||$uncertain?'uncertain':'verified'));
+        $missingWidths=$contract['widths']!==null&&array_diff($contract['widths'],array_column($views,'width'));
+        $status=$failed?'failed':($blocked?'infrastructure_blocked':(!$views||$uncertain||$missingWidths?'uncertain':'verified'));
         $result[$id]=array('status'=>$status,'owner'=>'browser','evidence'=>$views,
             'destinationStatus'=>$contract['fragmentOnly']?'component_link_host_destination':'not_applicable');
         if($blocked){

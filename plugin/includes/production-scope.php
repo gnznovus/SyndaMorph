@@ -1133,6 +1133,14 @@ function syndamorph_scope_candidate(array $manifest,string $key): ?array {
             syndamorph_native_responsive_acceptance($final,$checksum));
 }
 
+function syndamorph_scope_editor_verified(?array $candidate): bool {
+    if(empty($candidate['eligible']))return false;
+    $editor=syndamorph_history_latest($candidate['id'],'editor_validation');
+    if(empty($editor['passed'])||($editor['contentSha256']??null)!==$candidate['checksum'])return false;
+    $bound=$candidate['boundEditorReceipt']??null;
+    return $bound===null?!empty($editor['completionEligible']):$bound===$editor;
+}
+
 function syndamorph_scope_find_post(string $type,string $key): ?WP_Post {
     $posts=get_posts(array('post_type'=>$type,'post_status'=>array('draft','publish','pending','private','future'),
         'numberposts'=>1,'meta_key'=>'_syndamorph_scope_key','meta_value'=>$key));
@@ -1175,11 +1183,7 @@ function syndamorph_scope_save_pattern(array $manifest,string $key,?array $image
         syndamorph_history_append($manifest['id'],$event,array(
             'region'=>$key,'checkpoint'=>$region['checkpoint'],'editor'=>$imageEditor,'qa'=>$fresh));
     }else{
-        $validation=$candidate?syndamorph_history_latest($candidate['id'],'editor_validation'):null;
-        $verified=$candidate['boundEditorReceipt']??null;
-        $editorEligible=$verified!==null?$verified===$validation:!empty($validation['completionEligible']);
-        if(empty($candidate['eligible'])||empty($validation['passed'])||!$editorEligible||
-            !hash_equals($candidate['checksum'],(string)($validation['contentSha256']??'')))
+        if(!syndamorph_scope_editor_verified($candidate))
             return syndamorph_scope_error('editor','The region must pass all QA and Gutenberg validation before saving.');
     }
     if($candidate['hostChecks']){
@@ -1229,10 +1233,8 @@ function syndamorph_scope_reuse_section(array $page,int $sectionId,string $key) 
     if($previousSource===null||$previousSource!==$targetSource||syndamorph_source_blockers($targetSource,$archive))
         return syndamorph_scope_error('reuse_source','The Full Page region does not have the exact accepted Section capture.');
     $candidate=syndamorph_scope_candidate($section,$key);
-    $editor=$candidate?syndamorph_history_latest($candidate['id'],'editor_validation'):null;
     $pattern=!empty($origin['patternId'])?get_post($origin['patternId']):null;
-    if(empty($candidate['eligible'])||empty($editor['passed'])||empty($editor['completionEligible'])||
-        ($editor['contentSha256']??null)!==$candidate['checksum']||!$pattern||$pattern->post_type!=='wp_block'||
+    if(!syndamorph_scope_editor_verified($candidate)||!$pattern||$pattern->post_type!=='wp_block'||
         !current_user_can('edit_post',$pattern->ID)||get_post_meta($pattern->ID,'wp_pattern_sync_status',true)!=='unsynced'||
         ($origin['artifactSha256']??null)!==$candidate['checksum']||$pattern->post_content!==$candidate['content'])
         return syndamorph_scope_error('reuse_artifact','The saved Pattern no longer matches its independently verified Section artifact.');
