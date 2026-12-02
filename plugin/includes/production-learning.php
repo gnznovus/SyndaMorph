@@ -270,7 +270,7 @@ function syndamorph_learning_snapshot(): array {
         unset($v['sources']);
         $v['status']=($v['compilerRevision']??'')===$revision?($v['status']??'observed'):'stale';
         return $v;
-    },array_slice($rows,-100));
+    },array_slice($rows,-syndamorph_production_setting('learning_snapshot_rows')));
     return array('version'=>1,'counts'=>$counts,'compilerRevision'=>$revision,'lessons'=>$safe);
 }
 function syndamorph_learning_manage(string $key,string $operation): bool {
