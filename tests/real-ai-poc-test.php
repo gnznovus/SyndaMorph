@@ -2445,6 +2445,22 @@ $semanticPlan=array('version'=>1,'blocks'=>array(array('type'=>'group','id'=>'he
     'children'=>array(
         array('type'=>'heading','id'=>'hero-heading','level'=>2,'text'=>'Welcome'),
         array('type'=>'paragraph','id'=>'hero-intro','text'=>'Explore a restful stay.')))));
+$semanticRequirement=array('format'=>'structured','requirements'=>array(
+    array('id'=>'hero-semantics','target'=>'hero',
+        'requirement'=>'Use one semantic section element labelled by its visible heading.')));
+$plainSemantic=$semanticPlan;
+unset($plainSemantic['blocks'][0]['tagName'],$plainSemantic['blocks'][0]['ariaLabel']);
+$resolvedSemantic=syndamorph_collab_named_section($plainSemantic,$semanticRequirement);
+expect(!is_wp_error($resolvedSemantic)&&
+    ($resolvedSemantic['blocks'][0]['tagName']??null)==='section'&&
+    ($resolvedSemantic['blocks'][0]['ariaLabel']??null)==='Welcome',
+    'Explicit semantic section specification did not derive a native Group landmark.');
+$unrequested=syndamorph_collab_named_section($plainSemantic,array('format'=>'structured','requirements'=>array()));
+expect($unrequested===$plainSemantic,'Unrequested semantic section unexpectedly mutated a plan.');
+$wrongSemantic=$plainSemantic;
+$wrongSemantic['blocks'][0]['ariaLabel']='Different';
+expect(is_wp_error(syndamorph_collab_named_section($wrongSemantic,$semanticRequirement)),
+    'Conflicting accessible name silently overwrote the approved native section heading.');
 $semanticArtifact=syndamorph_compile_block_plan(wp_json_encode($semanticPlan));
 expect(!is_wp_error($semanticArtifact)&&
     str_contains($semanticArtifact['content'],'<section aria-label="Welcome"')&&
