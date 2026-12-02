@@ -87,7 +87,7 @@ function syndamorph_design_browser_facts(array $samples,array $specification): a
             $record=array('id'=>'view-'.$width.'-element-'.$index)+array_intersect_key($element,array_flip(
                 array('tag','classes','rect','visible','role','name','href','fragmentTarget','keyboardReachable','clipped','accessibility')));
             $record['domId']=$element['id']??null;
-            $record['text']=mb_substr((string)($element['normalizedText']??''),0,100);
+            $record['text']=mb_substr((string)($element['normalizedText']??''),0,syndamorph_production_setting('evidence_text_chars'));
             $record['styles']=array_intersect_key($style,array_flip(
                 array('fontFamily','fontSize','fontWeight','lineHeight','color','backgroundColor','backgroundImage','textAlign','padding',
                     'borderTopWidth','borderTopStyle','borderTopColor')));
@@ -98,13 +98,13 @@ function syndamorph_design_browser_facts(array $samples,array $specification): a
         }
         usort($projected,static fn($a,$b)=>$a['priority']<=>$b['priority']);
         $a11y=array();
-        foreach(array_slice($sample['a11y']??array(),0,8) as $issue){
+        foreach(array_slice($sample['a11y']??array(),0,syndamorph_production_setting('evidence_a11y_issues')) as $issue){
             $a11y[]=array_intersect_key($issue,array_flip(array('id','impact','nodes')));
         }
         $result[]=array('id'=>'view-'.$width,'width'=>$width,'overflow'=>$snapshot['overflow']??null,
             'copySha256'=>is_string($snapshot['copy']??null)?hash('sha256',$snapshot['copy']):null,
-            'elements'=>array_column(array_slice($projected,0,28),'row'),
-            'visibleTextTail'=>array_slice($visibleText,-6),'projectedElementCount'=>count($projected),
+            'elements'=>array_column(array_slice($projected,0,syndamorph_production_setting('evidence_elements_per_view')),'row'),
+            'visibleTextTail'=>array_slice($visibleText,-syndamorph_production_setting('evidence_visible_tail')),'projectedElementCount'=>count($projected),
             'accessibility'=>$a11y);
     }
     return $result;
