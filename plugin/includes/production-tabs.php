@@ -211,7 +211,10 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         $verified=$views&&array_filter($views,static fn($row)=>!$row['passed'])===array();
         $result[$id]=array('status'=>$verified?'verified':'uncertain','owner'=>'browser',
             'evidence'=>$views,'destinationStatus'=>$link?'provisional_host_integration':'not_applicable');
-        if($hasMissingEvidence)$result[$id]['reason']='renderer_keyboard_focus_evidence_missing_or_stale_build';
+        if($hasMissingEvidence){
+            $result[$id]['reason']='renderer_keyboard_focus_evidence_missing';
+            $result[$id]['diagnostic']='Renderer snapshot lacks keyboardFocus; verify localhost renderer build matches current source.';
+        }
     }
     return $result;
 }
