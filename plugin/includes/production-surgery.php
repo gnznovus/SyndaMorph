@@ -1,6 +1,7 @@
 <?php
 /** Bounded native-plan surgery shared by compiler recovery and browser QA. */
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/production-settings.php';
 
 /** Short-lived administrator-private working draft, never a public endpoint. */
 function syndamorph_surgery_save(array $plan, string $key=''): string {
@@ -78,8 +79,8 @@ function syndamorph_schema_apply_patch(array $plan,array $proposal,array $focus,
 function syndamorph_surgery_apply(array $plan,array $proposal,?array $authorized=null) {
     $owner=$proposal['id']??null;$changes=$proposal['changes']??null;
     if(!is_string($owner)||!is_array($changes)||!array_is_list($changes)||
-        count($changes)<1||count($changes)>8)
-        return new WP_Error('sm_surgery_contract','Expected {id,changes:[{path,value,target?}]} with at most eight changes.');
+        count($changes)<1||count($changes)>syndamorph_production_setting('developer_surgery_edits'))
+        return new WP_Error('sm_surgery_contract','Expected {id,changes:[{path,value,target?}]} with at most '.syndamorph_production_setting('developer_surgery_edits').' changes.');
     $base=$plan;
     $scope=syndamorph_collab_find($plan['blocks'],$owner);
     if($scope===null)return new WP_Error('sm_surgery_target','Assigned repair component not found.');
@@ -266,7 +267,7 @@ function syndamorph_surgery_operation(array $plan,array $proposal,array $authori
     }
     if(!is_array($changes)||!array_is_list($changes) ||
         !is_array($wraps)||!array_is_list($wraps) || count($wraps)>2 ||
-        count($changes)+count($wraps)<1 || count($changes)+count($wraps)>8) {
+        count($changes)+count($wraps)<1 || count($changes)+count($wraps)>syndamorph_production_setting('developer_surgery_edits')) {
         return new WP_Error('sm_surgery_contract','Expected one to eight scoped style changes or authorized wraps.');
     }
     if($wraps && !in_array($authority['mode']??'style',array('adaptive','structure'),true)) {
@@ -348,7 +349,7 @@ function syndamorph_surgery_from_replacement(array $node,array $patch) {
         if(!array_key_exists($key,$newStyle))$changes[]=array('path'=>'style.'.$key,'op'=>'remove');
         else $changes[]=array('path'=>'style.'.$key,'value'=>$newStyle[$key]);
     }
-    return $changes&&count($changes)<=8?array('id'=>$node['id'],'changes'=>$changes):null;
+    return $changes&&count($changes)<=syndamorph_production_setting('developer_surgery_edits')?array('id'=>$node['id'],'changes'=>$changes):null;
 }
 /** A compact, bounded set of existing nodes; never ship entire subtrees for QA. */
 function syndamorph_surgery_context(array $node,int $max=14): array {
