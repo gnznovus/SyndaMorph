@@ -149,8 +149,10 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         $id=$requirement['id'];$target=$requirement['target'];
         $check=$requirement['check']??null;
         $text=strtolower((string)($requirement['requirement']??'').' '.(string)($requirement['acceptance']??''));
-        $link=($requirement['dimension']??'')==='functional'&&
-            ($check['kind']??'')==='link'&&is_string($check['value']??null);
+        $link=($requirement['dimension']??'')==='functional'&&(
+            (($check['kind']??'')==='link'&&is_string($check['value']??null))||
+            (str_contains($text,'provisional')&&
+             (str_contains($text,'link')||str_contains($text,'button')||str_contains($text,'call-to-action'))));
         $focus=($requirement['dimension']??'')==='accessibility'&&
             str_contains($text,'focus')&&
             (str_contains($text,'link')||str_contains($text,'cta')||str_contains($text,'keyboard'));
@@ -161,7 +163,7 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
             $anchors=array_values(array_filter($snapshot['elements']??array(),
                 static fn($el)=>($el['node']??null)===$target&&($el['tag']??null)==='A'&&
                     ($el['visible']??false)===true));
-            $expectedHref=$link?$check['value']:null;
+            $expectedHref=$link?($check['value']??null):null;
             $links=array_values(array_filter($anchors,static function($el)use($expectedHref){
                 $href=$el['href']??null;
                 return is_string($href)&&($expectedHref===null||$href===$expectedHref)&&
