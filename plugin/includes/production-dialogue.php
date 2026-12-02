@@ -24,11 +24,11 @@ function syndamorph_dialogue_message(string $type,string $sender,string $receive
 function syndamorph_dialogue_challenge(array $answer,array $binding) {
     $legacy=($answer['action']??null)==='no_change';
     $reason=$answer['reason']??null;
-    $evidence=$legacy?array_slice($binding['evidenceIds'],0,6):($answer['evidenceIds']??null);
+    $evidence=$legacy?array_slice($binding['evidenceIds'],0,syndamorph_production_setting('dispute_evidence_ids')):($answer['evidenceIds']??null);
     $requirements=$legacy?array():($answer['requirementIds']??array());
-    if(!is_string($reason)||trim($reason)===''||strlen($reason)>4096||
-        !$evidence||!is_array($evidence)||!array_is_list($evidence)||count($evidence)>12||
-        !is_array($requirements)||!array_is_list($requirements)||count($requirements)>20||
+    if(!is_string($reason)||trim($reason)===''||strlen($reason)>syndamorph_production_setting('dialogue_reason_bytes')||
+        !$evidence||!is_array($evidence)||!array_is_list($evidence)||count($evidence)>syndamorph_production_setting('dispute_evidence_ids')||
+        !is_array($requirements)||!array_is_list($requirements)||count($requirements)>syndamorph_production_setting('dispute_requirement_ids')||
         (!$legacy && (($answer['artifactSha256']??null)!==$binding['artifactSha256']||
             ($answer['artifactVersion']??null)!==$binding['artifactVersion']||
             ($answer['evidenceSha256']??null)!==$binding['evidenceSha256'])))
@@ -39,6 +39,25 @@ function syndamorph_dialogue_challenge(array $answer,array $binding) {
         return new WP_Error('sm_challenge_binding','Challenge cited evidence or requirements outside the active handoff.');
     return array('reason'=>$reason,'evidenceIds'=>array_values(array_unique($evidence)),
         'requirementIds'=>array_values(array_unique($requirements)),'transportBoundLegacy'=>$legacy);
+}
+
+/** A syntactically bad Boss reply must never become an approval or end a job without correction. */
+function syndamorph_dialogue_parse_resolution(string $raw,string $challengeId): array|WP_Error {
+    $result=json_decode(syndamorph_native_json_text($raw),true);
+    if(!is_array($result)||array_is_list($result))
+        return new WP_Error('sm_dispute_contract','Dispute response must be a JSON object.');
+    if(($result['challengeId']??null)!==$challengeId)
+        return new WP_Error('sm_dispute_contract','Dispute response challengeId must exactly match the active challenge.');
+    if(!in_array($result['decision']??null,array('upheld','revised','verification_required','escalated'),true))
+        return new WP_Error('sm_dispute_contract','Decision must be upheld, revised, verification_required, or escalated.');
+    if(!is_string($result['reason']??null)||trim($result['reason'])==='')
+        return new WP_Error('sm_dispute_contract','Dispute reason must be nonempty text.');
+    $cap=syndamorph_production_setting('dialogue_reason_bytes');
+    if(strlen($result['reason'])>$cap)
+        return new WP_Error('sm_dispute_contract','Dispute reason exceeds configured '.(string)$cap.' UTF-8 bytes; shorten it without changing the decision or evidence.');
+    if($result['decision']==='verification_required'&&!is_array($result['toolRequest']??null))
+        return new WP_Error('sm_dispute_contract','Verification requires an authorized read-only toolRequest object.');
+    return $result;
 }
 
 function syndamorph_dialogue_challenge_contract(): string {
@@ -63,14 +82,17 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
     for($step=0;$step<syndamorph_production_setting('dispute_steps');$step++){
         $context['availableTools']=syndamorph_production_tool_catalog('boss',$artifacts);
         $context['verificationRemaining']=syndamorph_production_setting('dispute_steps')-$step-1;
-        $answer=$call('boss',$instruction.' If verificationRemaining is zero, decide using existing evidence or call an urgent meeting; do not request another inspection in this dispute.',$context,0,array(),'dispute_resolution',0.0,$artifacts);
-        if(is_wp_error($answer))return $answer;
-        $result=json_decode(syndamorph_native_json_text($answer),true);
-        if(!is_array($result)||($result['challengeId']??null)!==$message['id']||
-            !in_array($result['decision']??null,array('upheld','revised','verification_required','escalated'),true)||
-            !is_string($result['reason']??null)||trim($result['reason'])===''||strlen($result['reason'])>1200||
-            ($result['decision']==='verification_required'&&!is_array($result['toolRequest']??null)))
-            return new WP_Error('sm_dispute_contract','Boss did not return a valid reply to the current challenge.');
+        $result=null;
+        for($retry=0;$retry<=syndamorph_production_setting('schema_retries');$retry++){
+            $answer=$call('boss',$instruction.' If verificationRemaining is zero, decide using existing evidence or call an urgent meeting; do not request another inspection in this dispute. The reason may contain up to '.syndamorph_production_setting('dialogue_reason_bytes').' UTF-8 bytes.',$context,0,array(),'dispute_resolution',0.0,$artifacts);
+            if(is_wp_error($answer))return $answer;
+            $parsed=syndamorph_dialogue_parse_resolution($answer,$message['id']);
+            if(!is_wp_error($parsed)){$result=$parsed;break;}
+            if($retry>=syndamorph_production_setting('schema_retries'))return $parsed;
+            if($emit)$emit('message_correction',array('role'=>'boss','task'=>'dispute_resolution',
+                'attempt'=>$retry+1,'message'=>$parsed->get_error_message()));
+            $context['messageCorrection']=array('diagnostic'=>$parsed->get_error_message());
+        }
         syndamorph_dialogue_message('dispute_resolution','boss',$sender,$stage,
             $context['verificationBinding']??$binding,$result,$emit);
         if($result['decision']!=='verification_required')return $result+
