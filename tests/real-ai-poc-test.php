@@ -154,9 +154,13 @@ function wp_remote_post($url,$args) {
                     'requirement'=>'Preserve the required copy','acceptance'=>'Copy is visible at the required viewports',
                     'check'=>array('kind'=>'text','value'=>$expected))))),
             2=>'<section class="hero"><h2>Welcome &amp; enjoy</h2></section>',
-            3=>'{"decision":"approved","issues":[],"requirementChecks":[{"id":"exact-pinned-headline","status":"verified","evidence":["view-375"]}]}',
-            4=>$GLOBALS['native_fixture'],
-            5=>'{"decision":"approved","issues":[]}',
+            3=>$GLOBALS['design_requirement_test']==='pass'?
+                '{"decision":"approved","issues":[],"requirementChecks":[{"id":"exact-pinned-headline","status":"verified","evidence":["view-375"]}]}' :
+                '{"blocked":true,"reason":"The required copy is unavailable in the authored reference"}',
+            4=>$GLOBALS['design_requirement_test']==='pass'?$GLOBALS['native_fixture']:
+                '{"decision":"approved","issues":[],"requirementChecks":[{"id":"exact-pinned-headline","status":"failed","evidence":["view-375"]}]}',
+            5=>$GLOBALS['design_requirement_test']==='pass'?'{"decision":"approved","issues":[]}':$GLOBALS['native_fixture'],
+            6=>'{"decision":"approved","issues":[]}',
             default=>throw new RuntimeException('Unexpected design requirement call '.$i),
         };
     }elseif(!empty($GLOBALS['responsive_design_test'])){
@@ -2330,7 +2334,7 @@ foreach(array('pass','false-approval') as $case){
         expect(is_array($result)&&isset($result['artifact']['contentSha256'])&&
             $result['designApproval']['requirementResults']['blocking']===array('exact-pinned-headline')&&
             $result['requirementLedger']['unresolved']===array('exact-pinned-headline')&&
-            count($GLOBALS['generations'])===5,'A measured work-order failure disappeared or blocked Developer');
+            count($GLOBALS['generations'])===6,'A measured work-order failure disappeared or blocked Developer');
         expect(!syndamorph_history_delivery_ready($result,$result['artifact']['contentSha256']),
             'An unresolved structured requirement incorrectly became eligible for completion.');
     }
