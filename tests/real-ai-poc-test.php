@@ -1737,6 +1737,15 @@ $componentBatch=array('diagnosis'=>'Coordinate CTA type and height in one candid
         array('target'=>$ctaId,'path'=>'style.fontSize','value'=>'16px'),
         array('target'=>$ctaId,'path'=>'style.padding','value'=>'0.75rem'),
     ));
+// GEN-050: transaction rejection feedback must match the pinned operation limit.
+$previousSurgeryPreferences=$GLOBALS['syndamorph_production_preferences']??null;
+syndamorph_production_preferences_pin(array_merge(syndamorph_production_preferences(),array('developer_surgery_edits'=>1)));
+$limitedBatch=syndamorph_surgery_operation($componentPlan,$componentBatch,$componentAssignment);
+if($previousSurgeryPreferences===null)unset($GLOBALS['syndamorph_production_preferences']);
+else $GLOBALS['syndamorph_production_preferences']=$previousSurgeryPreferences;
+expect(is_wp_error($limitedBatch)&&$limitedBatch->get_error_code()==='sm_surgery_contract'&&
+    str_contains($limitedBatch->get_error_message(),'Expected one to 1 scoped'),
+    'GEN-050 transaction correction feedback did not reflect the configured operation ceiling.');
 $batched=syndamorph_surgery_operation($componentPlan,$componentBatch,$componentAssignment);
 expect(!is_wp_error($batched) && !is_wp_error($batched['error']) &&
     count($batched['touched'])===1 &&
