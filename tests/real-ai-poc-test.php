@@ -2438,6 +2438,24 @@ expect(syndamorph_design_run_check($placement,array($golden))['status']==='verif
     'Direct geometry checks did not distinguish centered placement or vertical padding.');
 echo "PASS: direct centered-placement and vertical-padding requirement checks\n";
 
+// A named semantic section is a native Group, not a custom wrapper or freeform HTML.
+$semanticPlan=array('version'=>1,'blocks'=>array(array('type'=>'group','id'=>'hero',
+    'tagName'=>'section','ariaLabel'=>'Welcome',
+    'style'=>array('background'=>'#18283a'),
+    'children'=>array(
+        array('type'=>'heading','id'=>'hero-heading','level'=>2,'text'=>'Welcome'),
+        array('type'=>'paragraph','id'=>'hero-intro','text'=>'Explore a restful stay.')))));
+$semanticArtifact=syndamorph_compile_block_plan(wp_json_encode($semanticPlan));
+expect(!is_wp_error($semanticArtifact)&&
+    str_contains($semanticArtifact['content'],'<section aria-label="Welcome"')&&
+    str_contains($semanticArtifact['content'],'</section>')&&
+    str_contains($semanticArtifact['content'],'"tagName":"section"'),
+    'GEN-048 named native Group section did not serialize.');
+$semanticPlan['blocks'][0]['ariaLabel']='Unrelated';
+expect(is_wp_error(syndamorph_compile_block_plan(wp_json_encode($semanticPlan))),
+    'GEN-048 semantic section accepted an accessible name different from its H2.');
+echo "PASS: GEN-048 named native semantic section compiler contract\\n";
+
 // GEN-048: compiler nodes are not native DOM ids; link and focus must be measured separately.
 $nativeAnchor=array('node'=>'hero-cta','tag'=>'A','id'=>'','visible'=>true,'href'=>'#explore',
     'keyboardReachable'=>true,'normalizedText'=>'Explore our hotel');
