@@ -187,7 +187,7 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
         if($proof!==null)$nativeChecks[$interaction['requirementId']]=$proof;
     }
     $referenceSamples=$acceptanceContext['reference']??null;
-    $observation=is_array($referenceSamples)&&$samples?
+    $observationSha=is_array($referenceSamples)&&$samples?
         syndamorph_correspondence_observation_sha($referenceSamples,$samples):null;
     foreach($ledger['requirements'] as &$row){
         $id=$row['id'];
@@ -205,7 +205,7 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
                 ($identity['contentSha256']??null)!==$binding['artifactSha256']||
                 ($identity['artifactVersion']??null)!==$binding['artifactVersion']||
                 (isset($acceptanceContext['rendererBuild'])&&($identity['rendererBuild']??null)!==$acceptanceContext['rendererBuild'])||
-                ($observation!==null&&($identity['observationSha256']??null)!==$observation)||
+                ($observationSha!==null&&($identity['observationSha256']??null)!==$observationSha)||
                 (is_string($preview)&&($identity['previewSha256']??null)!==hash('sha256',$preview))||
                 (is_string($source)&&($identity['referenceSha256']??null)!==hash('sha256',$source))||
                 (is_array($plan)&&($identity['planSha256']??null)!==SyndaMorph_Job_Memory::fingerprint($plan))){
