@@ -419,7 +419,7 @@ function syndamorph_collab_computed_text(array $reference,array $native,array $p
         }
         if($priority)usort($rows,static fn(array $a,array $b):int=>
             (int)isset($priority[$b['component']])<=>(int)isset($priority[$a['component']]));
-        $measurements[]=array('width'=>$native[$index]['width'],'pairs'=>array_slice($rows,0,24));
+        $measurements[]=array('width'=>$native[$index]['width'],'pairs'=>array_slice($rows,0,syndamorph_production_setting('measured_style_pairs')));
     }
     return $measurements;
 }
