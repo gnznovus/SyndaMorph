@@ -174,15 +174,28 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
                 array('valid'=>true,'checks'=>$result['checks']??array(),
                     'blockCount'=>$result['blockCount']??null)): $result;
     }
+    $interaction=$artifacts['interactionEvidence'][$target]??array();
+    $interactionMeasured=false;
+    if($name==='playwright.inspect'&&in_array('interaction',$query['channels']??array(),true)&&is_callable($interaction)){
+        if($hit){
+            $count=(int)($GLOBALS['syndamorph_production_tool_count']??0);
+            if($count>=syndamorph_production_setting('job_tool_calls'))
+                return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
+            $GLOBALS['syndamorph_production_tool_count']=$count+1;
+        }
+        $interaction=$interaction();
+        $interactionMeasured=true;
+    }
+    if(!is_array($interaction))$interaction=array();
     $receipt=array('role'=>$role,'tool'=>$name,'target'=>$target,
         'artifactSha256'=>$fingerprint,'cache'=>$hit?'hit':'miss',
         'reason'=>mb_strcut($reason,0,260,'UTF-8'),
         'viewports'=>$name==='playwright.inspect'?$requestedWidths:array(),'query'=>$query,
         'mode'=>$mode,'rendererBuild'=>$rendererBuild,
-        'evidenceSource'=>$sourceRequest?'stored_source':($hit?'cached':'measured'));
+        'evidenceSource'=>$sourceRequest?'stored_source':($hit&&!$interactionMeasured?'cached':'measured'));
     $result=array('receipt'=>$receipt,'evidence'=>$name==='playwright.inspect'?
         syndamorph_production_tool_evidence($cache[$key],$reason,$query,
-            syndamorph_evidence_identity($fingerprint,$rendererBuild),$artifacts['interactionEvidence'][$target]??array()):
+            syndamorph_evidence_identity($fingerprint,$rendererBuild),$interaction):
         $cache[$key]);
     if(is_callable($artifacts['recordEvidence']??null)&&($name==='playwright.inspect'||$sourceRequest))
         $artifacts['recordEvidence']($result);

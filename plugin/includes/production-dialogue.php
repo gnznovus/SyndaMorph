@@ -78,7 +78,12 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
     }
     $seen[$key]=true;
     $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact. For exact authored text use artifact.source; for keyboard outcomes request channels: [keyboard]. For an attribute dispute use targeted playwright.inspect with query.selector, query.attributes and query.resolveAccessibleName; use fresh mode if evidence is stale. If the evidence remains inconclusive, you may call an urgent meeting with the relevant specialist instead of repeating the same request or escalating. Meetings are advisory; issue the original stage decision afterward.';
-    $context=array('challenge'=>$message,'evidence'=>$evidence,'priorDecision'=>$prior);
+    $modelEvidence=$evidence;
+    if(isset($modelEvidence['requirementLedger']['requirements']))
+        $modelEvidence['requirementLedger']['requirements']=array_map(
+            static fn($row)=>array_diff_key($row,array('history'=>true)),
+            $modelEvidence['requirementLedger']['requirements']);
+    $context=array('challenge'=>$message,'evidence'=>$modelEvidence,'priorDecision'=>$prior);
     for($step=0;$step<syndamorph_production_setting('dispute_steps');$step++){
         $context['availableTools']=syndamorph_production_tool_catalog('boss',$artifacts);
         $context['verificationRemaining']=syndamorph_production_setting('dispute_steps')-$step-1;

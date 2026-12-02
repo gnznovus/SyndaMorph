@@ -80,6 +80,20 @@ $absent=evidence_replay_ok(syndamorph_production_tool_request('boss',
     array_replace($sourceRequest,array('query'=>array('needle'=>'This exact source declaration is absent.'))),$artifacts))['evidence'];
 evidence_replay_check($absent['lookup']['status']==='not_found'&&$absent['lookup']['complete'],
     'The source lookup confused a bounded excerpt with a complete literal search.');
+$behavior=array('profile-tabs'=>array('status'=>'passed','viewports'=>array(
+    array('width'=>375,'passed'=>true,'checks'=>array(array('component'=>'profile-tabs','click'=>true,'keyboard'=>true,
+        'focusVisible'=>true,'contentMatches'=>true,'copy'=>array('raw fixture')))))));
+$projection=syndamorph_production_tool_evidence($referenceViews,'',array('channels'=>array('interaction')),
+    $identity,$behavior)['viewports'];
+evidence_replay_check($projection[0]['channels']['interaction']['status']==='unavailable'&&
+    $projection[2]['channels']['interaction']['status']==='observed'&&
+    $projection[2]['interaction'][0]['checks'][0]['keyboard']===true&&
+    !isset($projection[2]['interaction'][0]['checks'][0]['copy']),
+    'Registered behavior must preserve measured outcomes and exclude unprojected payloads.');
+$compact=syndamorph_evidence_compact_view($browserFacts[0],0);
+evidence_replay_check($compact['channels']['dom']['status']==='partial'&&
+    $compact['channels']['dom']['coverage']['truncated']&&$compact['keyboardFocus']===$browserFacts[0]['keyboardFocus']&&
+    $compact['provenance']===$identity,'Context compaction lost the primary observation or hid omissions.');
 $GLOBALS['syndamorph_production_tool_count']=syndamorph_production_setting('job_tool_calls');
 $over=syndamorph_production_tool_request('boss',array_replace($sourceRequest,array('query'=>array('offset'=>40,'length'=>20))),$artifacts);
 evidence_replay_check(is_wp_error($over)&&$over->get_error_code()==='sm_tool_budget','A source excerpt exceeded the shared diagnostic allowance.');

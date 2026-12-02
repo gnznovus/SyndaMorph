@@ -43,8 +43,11 @@ function syndamorph_evidence_dom_rows(array $elements,array $options,int $width)
         $text=mb_substr((string)($el['normalizedText']??$el['text']??''),0,syndamorph_production_setting('evidence_text_chars'));
         if($review&&$index!==0&&!$selected&&!$control&&!$paint&&$text==='')continue;
         $visible=($el['visible']??null)===true;
+        $fields=$review?array('fontFamily','fontSize','fontWeight','lineHeight','color','backgroundColor',
+            'backgroundImage','textAlign','padding','borderTopWidth','borderTopStyle','borderTopColor'):
+            syndamorph_inspection_surgery_allowed_fields()['styles'];
         $record=array('id'=>'view-'.$width.'-element-'.$index,'domId'=>$el['id']??null,'text'=>$text,
-            'styles'=>array_intersect_key($style,array_flip(syndamorph_inspection_surgery_allowed_fields()['styles'])))+
+            'styles'=>array_intersect_key($style,array_flip($fields)))+
             array_intersect_key($el,array_flip(array('tag','node','parent','classes','rect','visible','role','name',
                 'href','fragmentTarget','keyboardReachable','clipped','accessibility')));
         if(is_array($record['accessibility']??null)){
@@ -106,8 +109,12 @@ function syndamorph_evidence_interaction(array $receipts,int $width): array {
         if(!is_array($receipt))continue;
         foreach($receipt['viewports']??array() as $view){
             if(($view['width']??null)!==$width)continue;
-            $observations[]=array('test'=>$test)+array_intersect_key($view,array_flip(array('passed','structure',
-                'initial','clicks','keyboard','indicator','isolation','focusVisible','required')));
+            $fields=array_flip(array('passed','structure','initial','click','clicks','keyboard','indicator',
+                'isolation','focusVisible','required','component','nativeStyle','contentMatches','label','href','keyboardProof'));
+            $row=array('test'=>$test,'status'=>$view['status']??$receipt['status']??null)+
+                array_intersect_key($view+($view['proof']??array()),$fields);
+            if(isset($view['checks']))$row['checks']=array_map(static fn($check)=>array_intersect_key($check,$fields),$view['checks']);
+            $observations[]=$row;
         }
     }
     return $observations;
@@ -177,7 +184,11 @@ function syndamorph_evidence_project(array $samples,array $identity,array $optio
                 case 'interaction':
                     $tests=syndamorph_evidence_interaction($options['interaction']??array(),$width);
                     if(!$tests)break;
-                    $view['interaction']=$tests;$observed=$returned=count($tests);$complete=true;
+                    $observed=count($tests);
+                    $view['interaction']=array_slice($tests,0,syndamorph_production_setting('tool_matched_elements'));
+                    $returned=count($view['interaction']);
+                    $complete=!array_filter($tests,static fn($test)=>in_array($test['status'],
+                        array('pending','uncertain','infrastructure_blocked'),true));
                     break;
             }
             $view['channels'][$name]=syndamorph_evidence_channel($descriptor,$id.'-'.$name,$width,$observed,$returned,$complete);
@@ -211,6 +222,23 @@ function syndamorph_evidence_compact_view(array $view,int $elements,bool $metada
         array('id','width','provenance','overflow','matchedElementCount','visibleMatchCount','coverage',
             'accessibilityIssueCount','channels')));
     return $view;
+}
+
+/** Reduce large model contexts without changing pinned receipts or hiding omissions. */
+function syndamorph_evidence_compact_context(array $context,int $limit): array {
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
+    foreach(array(8,4,1,0) as $rowLimit){
+        $compact=static fn(array $view): array=>syndamorph_evidence_compact_view($view,$rowLimit);
+        if(isset($context['browserFacts']))$context['browserFacts']=array_map($compact,$context['browserFacts']);
+        if(isset($context['stageContext']['authoritativeRebase']['browserFacts']))
+            $context['stageContext']['authoritativeRebase']['browserFacts']=array_map($compact,
+                $context['stageContext']['authoritativeRebase']['browserFacts']);
+        if(isset($context['evidence']['browser'])&&array_is_list($context['evidence']['browser'])&&
+            isset($context['evidence']['browser'][0]['channels']))
+            $context['evidence']['browser']=array_map($compact,$context['evidence']['browser']);
+        if(strlen(wp_json_encode($context))<=$limit)break;
+    }
+    return $context;
 }
 
 function syndamorph_evidence_ids(array $views): array {

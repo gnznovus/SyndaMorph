@@ -89,7 +89,10 @@ function boss_audit_dialogue_replays(string $fixtureDirectory,array $settings): 
             boss_audit_assert(!$result['handoff']&&$result['outcome']==='needs_review'&&
                 $result['referenceSha256']===$candidate['sha256']&&$result['reviewReason']==='repeated_unchanged_challenge'&&
                 count(array_filter($result['events'],static fn($event)=>$event[0]==='rebase_open'))===1,
-                'The repeated archived challenge failed to retain its checkpoint for review.');
+                'The repeated archived challenge failed to retain its checkpoint for review: '.wp_json_encode(array(
+                    'handoff'=>$result['handoff'],'outcome'=>$result['outcome'],'code'=>$result['code'],
+                    'reference'=>$result['referenceSha256'],'reason'=>$result['reviewReason'],
+                    'rebases'=>count(array_filter($result['events'],static fn($event)=>$event[0]==='rebase_open')))));
     }
     echo "PASS: GEN-000004 and GEN-000060 archived model outputs, exact references and dispute recovery\n";
 }

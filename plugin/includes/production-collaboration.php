@@ -692,6 +692,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $encoded=wp_json_encode($context);
         $contextLimit=in_array($stage,array('repair','revision_validation'),true)?syndamorph_production_setting('repair_context_bytes'):syndamorph_production_setting('context_bytes');
         if(in_array($stage,array('repair','revision_validation'),true))$context=syndamorph_repair_compact_context($context,$contextLimit);
+        else $context=syndamorph_evidence_compact_context($context,$contextLimit);
         $encoded=wp_json_encode($context);
         if (!is_string($encoded) || strlen($encoded)>$contextLimit) return new WP_Error('sm_team_context','Agent context exceeds safe limit.',array('stage'=>'context','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
         $system=syndamorph_production_task_context($role,$stage).syndamorph_production_extra_instructions($role)."\n".$instruction;
@@ -1869,12 +1870,31 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         'Pinned native source comparison is pending.',$initialSource['visual']['inspection']),$artifact['preview'],
         'implementation_inspection','developer',$capabilityNotes,$artifact,$surgery,$designMemo);
     if($initialSource!==null&&!$initialSource['passed'])$issues[]=syndamorph_source_issue($initialSource,$plan['blocks'][0]['id']);
+    $functionalReceipts=array();
     $functionalCheck=static function(array $candidate,array $evidence)use($viewports,$interactions,$designMemo,$specification,
-        $reference,$sourceDisclosure,$sourceScroll,$scopeRegion,$verifyScope):array {
-        return syndamorph_delivery_functional_receipt($candidate,$evidence,$viewports,$specification,
+        $reference,$sourceDisclosure,$sourceScroll,$scopeRegion,$verifyScope,&$functionalReceipts):array {
+        $key=hash('sha256',wp_json_encode(array($candidate['content'],$candidate['preview'])));
+        if(in_array($functionalReceipts[$key]['status']??null,array('passed','failed','not_applicable'),true))
+            return $functionalReceipts[$key];
+        return $functionalReceipts[$key]=syndamorph_delivery_functional_receipt($candidate,$evidence,$viewports,$specification,
             $interactions,$reference,$designMemo['tabPanelSpecification'],array(
                 'scroll'=>$sourceScroll,'disclosure'=>$sourceDisclosure,'region'=>$scopeRegion,
                 'sourceVerification'=>$sourceScroll===null?array():($verifyScope($candidate['preview'])??array())));
+    };
+    $nativeReviewTools=static function(array $candidate,array $samples,array $plan)use(
+        $reference,$viewports,$registeredInteractions,$functionalCheck):array {
+        return array('reference'=>$reference,'native'=>$candidate['preview'],'plan'=>$plan,'viewports'=>$viewports,
+            'interactionEvidence'=>array('reference'=>$registeredInteractions,'native'=>static function()use($candidate,$samples,$functionalCheck):array {
+                $receipt=$functionalCheck($candidate,$samples);
+                if($receipt['status']==='not_applicable')return array();
+                $cases=array();
+                if(!empty($receipt['runtimeSha256']))$cases['native-runtime']=$receipt;
+                foreach($receipt['nativeChecks']??array() as $id=>$check){
+                    $views=$check['viewports']??$check['evidence']??array();
+                    if(is_array($views)&&$views)$cases[$id]=array('status'=>$check['status'],'viewports'=>$views);
+                }
+                return $cases;
+            }));
     };
     $nativeReviewResponsive=null;$nativeReviewHost=null;$nativeReviewFunctional=null;
     if($nativeReview!==null){
@@ -1944,14 +1964,15 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     'interaction'=>$registeredInteractions)),
                 'native'=>syndamorph_evidence_project($inspectNative,
                     syndamorph_evidence_identity(hash('sha256',$artifact['preview']),$renderer['build']),
-                    array('query'=>array('channels'=>array('keyboard','interaction'))))),
+                    array('query'=>array('channels'=>array('keyboard','interaction')),
+                        'interaction'=>isset($nativeReviewFunctional['runtimeSha256'])?array('native-runtime'=>$nativeReviewFunctional):array()))),
             'deterministicIssues'=>$issues,'copyComparison'=>$copyCheck,'pixelComparison'=>$comparison,
             'implementationHandoff'=>$implementationHandoff,'compiledLayout'=>$artifact['layoutFacts'],
             'components'=>syndamorph_surgery_context($plan['blocks'][0],121),'compilerChecks'=>$artifact['checks'],
             'imageOrder'=>array_merge(...array_map(static fn($index)=>array($viewports[$index].'-reference',$viewports[$index].'-native'),$visionViewports)))+$nativeEvidence,
         syndamorph_collab_output_cap($provider,$model),$screenshots,'validation',$nativeBinding,$approval,
         array('literalCopy'=>$copyCheck,'browser'=>$issues,'compiler'=>$artifact['checks'],'requirementLedger'=>$ledger),
-        array('reference'=>$reference,'native'=>$artifact['preview'],'plan'=>$plan,'viewports'=>$viewports));
+        $nativeReviewTools($artifact,$inspectNative,$plan));
     if(is_wp_error($review)){
         if($review->get_error_code()!=='sm_agent_review_pending')return $review;
         $artifact['contentSha256']=$nativeBinding['artifactSha256'];
@@ -2359,7 +2380,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 'measurements'=>syndamorph_memory_measurements($newEvidence,syndamorph_memory_texts(syndamorph_collab_find($candidate['plan']['blocks'],$id)),8),
                 'pixelComparison'=>$newComparison,'imageOrder'=>$imageOrder),$reviewCap,$scopedScreenshots,'revision_validation',$reviewBinding,
             $candidateHandoff,array('copy'=>$newCopy,'browser'=>$newIssues,'pixels'=>$newComparison,'unresolved'=>$ledger['unresolved']),
-            array('reference'=>$reference,'native'=>$candidate['artifact']['preview'],'plan'=>$candidate['plan'],'viewports'=>$viewports));
+            $nativeReviewTools($candidate['artifact'],$newEvidence,$candidate['plan']));
         if(is_wp_error($targetReview)&&$targetReview->get_error_code()==='sm_agent_review_pending'){
             $terminationReason='validation_dispute_review';$reviewHold=$targetReview->get_error_data()['resolution'];
             syndamorph_dialogue_message('escalation','orchestrator','boss','revision_validation',$reviewBinding,$reviewHold,$on_event);

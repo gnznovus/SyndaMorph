@@ -256,9 +256,9 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
             $responseBody=json_decode(wp_remote_retrieve_body($response),true);
     };
     $emit=static function(string $event,array $data)use(&$developerStarted,&$gate,&$events,&$metric){
-        if($event==='agent_start'&&$data['role']==='developer')$developerStarted=true;
+        if($event==='agent_start'&&($data['task']??null)==='developer')$developerStarted=true;
         if($event==='execution_gate'&&$data['stage']==='design_approval')$gate=$data;
-        if(in_array($event,array('agent_decision','inspection_error','source_review','agent_start','handoff','agent_message','tool_invocation'),true))$events[]=array($event,$data);
+        if(in_array($event,array('agent_decision','inspection_error','source_review','agent_start','handoff','agent_message','tool_invocation','rebase_open'),true))$events[]=array($event,$data);
         if(in_array($event,array('agent_complete','agent_failure'),true)&&$data['task']==='final_approval'&&$metric===null)$metric=$data['metric'];
     };
     add_filter('http_request_args',$cap,10,2);

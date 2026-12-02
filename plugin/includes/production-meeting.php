@@ -112,9 +112,15 @@ function syndamorph_production_design_rebase(array $input,array &$binding,array 
     $authority['evidenceIds']=$binding['evidenceIds'];
     $authority['diagnostics']=array_values($diagnostics);
     $seen[hash('sha256',$referenceHash.$specificationReceipt['specificationSha256'].$binding['evidenceSha256'])]=true;
+    $reviewContext['evidenceIds']=$binding['evidenceIds'];
+    unset($reviewContext['reconciledDiagnostics'],$reviewContext['verificationEvidence']);
+    $ledger=$input['ledger'];
+    $ledger['binding']=$binding;
+    $ledger['requirements']=array_map(static fn($row)=>array_diff_key($row,array('history'=>true)),
+        $ledger['requirements']??array());
     $fresh=$call('boss','Reassess the prior design decision after synchronization. Use the unchanged work order and exact current reference. Return the complete final design review JSON with decision (approved, changes_requested, or design_review_required), issues, acceptedCapabilityDeviations, requirementChecks and summary. Preserve every requirement and its owner. Do not infer a stale version merely from prior disagreement.'.syndamorph_evidence_agent_guidance(),
         array_replace($reviewContext,array('authoritativeRebase'=>array_diff_key($authority,array('browserFacts'=>true)),
-            'rebaseResolution'=>$rebase,'challengeBinding'=>$binding,'requirementLedger'=>$input['ledger'])),
+            'rebaseResolution'=>$rebase,'challengeBinding'=>$binding,'requirementLedger'=>$ledger)),
         $input['outputCap'],$input['images'],'final_approval',0.0,$artifacts);
     if(is_wp_error($fresh))return $fresh;
     $decision=json_decode(syndamorph_native_json_text($fresh),true);
