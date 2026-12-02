@@ -353,7 +353,7 @@ function syndamorph_compile_block_plan( string $raw ) {
             $keys = array_merge(array('type','style','id'),$container?array('children'):($type==='tabs'?array('panels','appearance'):array('text')),
                 $type==='heading'?array('level','preserveLineBreaks'):array(),$type==='button'?array('href'):array(),
                 $type==='columns'?array('isStackedOnMobile'):array(),
-                $type==='group'?array('scrollStrip','squareGrid','gridColumns','disclosureGroup','disclosureAppearance'):array(),
+                $type==='group'?array('scrollStrip','squareGrid','gridColumns','disclosureGroup','disclosureAppearance','tagName','ariaLabel'):array(),
                 $type==='details'?array('children','open'):array());
             if ( $unknown = array_diff( array_keys($node), $keys ) ) {
                 $key = (string) reset($unknown);
@@ -411,6 +411,25 @@ function syndamorph_compile_block_plan( string $raw ) {
                 }
             }
             if ( $type === 'group' ) { $attrs['layout'] = array('type'=>'flex','orientation'=>'vertical'); $classes[]='is-layout-flex'; }
+            if($type==='group'&&array_key_exists('tagName',$node)){
+                $field=$path.'.tagName';
+                if($parent!=='root'||$node['tagName']!=='section')
+                    throw new InvalidArgumentException('Only the root Group supports a semantic section tag.');
+                $attrs['tagName']='section';
+                $schemaFacts['semantic-section']=true;
+            }
+            if($type==='group'&&array_key_exists('ariaLabel',$node)){
+                $field=$path.'.ariaLabel';
+                $label=$node['ariaLabel'];
+                if(($attrs['tagName']??null)!=='section'||!is_string($label)||
+                    trim($label)!==$label||$label===''||mb_strlen($label)>160)
+                    throw new InvalidArgumentException('Semantic section label must be nonempty and bounded.');
+                $attrs['ariaLabel']=$label;
+            }
+            if(($attrs['tagName']??null)==='section'&&!isset($attrs['ariaLabel'])){
+                $field=$path.'.ariaLabel';
+                throw new InvalidArgumentException('Semantic section requires its visible heading as accessible label.');
+            }
             if(array_key_exists('row',$style)){
                 $field=$path.'.style.row';
                 if($type!=='group'||$style['row']!==true||isset($style['flow'])||isset($style['contentWidth'])||
@@ -655,7 +674,9 @@ function syndamorph_compile_block_plan( string $raw ) {
                 $childParent=isset($node['squareGrid'])?'squareGrid':(isset($node['disclosureGroup'])?'disclosureGroup':$type);
                 $inner='';foreach($children as $i=>$child)$inner.=$build($child,$childParent,$depth+1,$path.'.children['.$i.']',
                     $childParent==='disclosureGroup'?$node['id']:null);
-                $markup='<div'.$appearance($classes,$style_parts).'>'.$inner.'</div>';
+                $tag=($attrs['tagName']??null)==='section'?'section':'div';
+                $label=isset($attrs['ariaLabel'])?' aria-label="'.$escape($attrs['ariaLabel']).'"':'';
+                $markup='<'.$tag.$label.$appearance($classes,$style_parts).'>'.$inner.'</'.$tag.'>';
             } else {
                 $field = $path . '.text';
                 if(!is_string($node['text']??null)||trim($node['text'])===''||strlen($node['text'])>8000)throw new InvalidArgumentException('Invalid text.');
@@ -702,7 +723,7 @@ function syndamorph_compile_block_plan( string $raw ) {
         $themeStyles=function_exists('wp_get_global_styles') ? wp_get_global_styles() : array();
         $themeGapSupport=!function_exists('wp_get_global_settings') ||
             isset(wp_get_global_settings()['spacing']['blockGap']);
-        $preview=preg_replace_callback('~<!-- wp:(group|buttons|columns) (\\{[^\\n]*?\\}) -->\\s*<div([^>]*)>~',static function($m)use(&$layoutCss,&$layoutNotes,$themeStyles,$themeGapSupport){
+        $preview=preg_replace_callback('~<!-- wp:(group|buttons|columns) (\\{[^\\n]*?\\}) -->\\s*<(div|section)([^>]*)>~',static function($m)use(&$layoutCss,&$layoutNotes,$themeStyles,$themeGapSupport){
             $attrs=json_decode($m[2],true);$layout=$attrs['layout']??array();$rules='';$childRules='';
             $gap=$attrs['style']['spacing']['blockGap']??null;
             if ($gap!==null && (!$themeGapSupport ||
@@ -736,7 +757,7 @@ function syndamorph_compile_block_plan( string $raw ) {
             if(isset($vertical[$layout['verticalAlignment']??''])&&$m[1]==='group')$rules.=($row?'align-items:':'justify-content:').$vertical[$layout['verticalAlignment']].';';
             if(!$rules&&!$childRules)return $m[0];
             $class='sm-layout-'.substr(hash('sha256',json_encode(array($layout,$gap,$rules))),0,12);
-            $opening=preg_replace('/class="/','class="'.$class.' ',$m[3],1);
+            $opening=preg_replace('/class="/','class="'.$class.' ',$m[4],1);
             $style='.'.$class.'{'.$rules.'}';
             if($childRules) {
                 $style.='.'.$class.' > :where(:not(.alignleft):not(.alignright):not(.alignfull)){'.$childRules.'}';
@@ -745,10 +766,10 @@ function syndamorph_compile_block_plan( string $raw ) {
                 }
             }
             $layoutCss.=$style;
-            return '<!-- wp:'.$m[1].' '.$m[2].' --><div'.$opening.'>';
+            return '<!-- wp:'.$m[1].' '.$m[2].' --><'.$m[3].$opening.'>';
         },$preview);
         $previewIndex = 0;
-        $preview=preg_replace_callback('~<!-- wp:(?:syndamorph/tabs (\{[^\n]*?\}) /-->|(group|columns|column|heading|paragraph|buttons|button|details)(?: (\{[^\n]*?\}))? -->\s*<(?:div|h[1-6]|p|details)(?=[ >]))~',
+        $preview=preg_replace_callback('~<!-- wp:(?:syndamorph/tabs (\{[^\n]*?\}) /-->|(group|columns|column|heading|paragraph|buttons|button|details)(?: (\{[^\n]*?\}))? -->\s*<(?:div|section|h[1-6]|p|details)(?=[ >]))~',
             static function(array $match)use(&$previewIndex,$previewIds,$escape):string {
                 if($match[1]!==''){
                     $previewIndex++;
