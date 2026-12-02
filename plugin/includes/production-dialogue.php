@@ -146,13 +146,15 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
         $evidenceId=isset($host['checks'][$id])?'native-host':'native-functional';
         if($measurement===null&&isset($functionalProof[$id]))
             $measurement=array('status'=>'verified','viewports'=>array_column($functional['viewports'],'width'));
-        if($measurement===null&&$samples&&$acceptanceContext){
-            $measurement=syndamorph_native_acceptance_receipt($row['requirement'],$samples,$acceptanceContext);
-            if($measurement!==null)$evidenceId='native-acceptance';
-        }
+        // Explicit application-authored checks take precedence over inferred
+        // standard acceptance receipts; never overwrite their browser verdict.
         if($measurement===null&&$samples&&$check!==null&&!in_array($check['kind'],array('host-heading','host-contrast'),true)){
             $measurement=syndamorph_design_run_check($check,$samples);
             $evidenceId='native-browser';
+        }
+        if($measurement===null&&$samples&&$acceptanceContext){
+            $measurement=syndamorph_native_acceptance_receipt($row['requirement'],$samples,$acceptanceContext);
+            if($measurement!==null)$evidenceId='native-acceptance';
         }
         if($measurement===null)continue;
         $status=$measurement['status']??'uncertain';
