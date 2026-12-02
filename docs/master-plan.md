@@ -1,6 +1,6 @@
 # SyndaMorph — Master Plan & Progress Tracker
 
-**Updated:** 2026-11-30 (Asia/Bangkok)  
+**Updated:** 2026-12-02 (Asia/Bangkok)  
 **Repository:** https://github.com/gnznovus/SyndaMorph  
 **Integration candidate:** `integration/v0.12.74`. [Checkpoint and verification record](v0.12.74-integration.md)
 
@@ -194,3 +194,7 @@ Native Gateway and the Client Access Manager from v0.12.73 share one WordPress p
 ### 2026-11-30 — Native Gateway connectivity redesign
 
 SyndaMorph is the producer and distribution endpoint; Unpacker is a one-way consumer using a unique, revocable client key. Native WordPress REST routes and registry replace the separate Node Gateway for hosted connectivity. Explicit legacy mode remains for archived test/deployment compatibility. Phase 1 preserves the released Unpacker root API contract and client/lease metadata; next acceptance is real Playground authentication. Review the existing portable exporter only after connectivity passes. No design-update listener or automatic application in this phase. See [Gateway contract](secure-gateway-leasing-v1.md).
+
+### 2026-12-02 — GEN-050 configurable production contracts
+
+Active experimental checkpoint: `feat/production-group-collaboration` (distinct from the Secure Gateway branch and integration candidate). Configurable dispute reasons and bounded schema correction, runtime Developer surgery limits and matching diagnostics are implemented; regression coverage includes retry exhaustion and reduced operation ceilings. [Collaboration contract and verification record](production-group-collaboration.md#gen-050--configurable-dispute-and-recovery-contracts-2026-12-02). Full CI and hosted/live acceptance remain open. Preserve protected main and existing releases; no paid replay or deployment performed in this follow-up.
