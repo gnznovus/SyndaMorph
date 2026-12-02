@@ -2479,7 +2479,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         array('native-browser','native-functional','native-host'),$requirementIds);
     $finalBinding=syndamorph_dialogue_evidence($finalBinding,array($best['identity'],$functional,$hostNative,$nativeResponsive));
     $ledger=syndamorph_dialogue_native_ledger($ledger,$specification,$finalBinding,$best['evidence'],
-        $functional,$hostNative??array());
+        $functional,$hostNative??array(),array('artifact'=>$artifact,'reference'=>$inspectReference,
+            'responsive'=>$nativeResponsive,'visualApproved'=>$best['score']===0&&$bossQaApproved));
     if($on_event)$on_event('requirement_ledger',$ledger);
     if($ledger['format']==='structured'&&$ledger['unresolved']&&$terminationReason==='quality_resolved')
         $terminationReason='requirements_pending';
