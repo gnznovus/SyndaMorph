@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/production-settings.php';
+require_once __DIR__.'/production-native-acceptance.php';
 /** Artifact-bound communication for existing Production Team stages. */
 if (!defined('ABSPATH')) exit;
 
@@ -131,7 +132,7 @@ function syndamorph_dialogue_ledger_summary(array $ledger): array {
 }
 
 function syndamorph_dialogue_native_ledger(array $ledger,array $specification,array $binding,
-    array $samples,array $functional,array $host): array {
+    array $samples,array $functional,array $host,array $acceptanceContext=array()): array {
     $nativeChecks=$functional['nativeChecks']??array();
     $functionalProof=array_fill_keys($functional['verifiedRequirements']??array(),true);
     foreach($specification['interactions']??array() as $interaction){
@@ -145,6 +146,10 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
         $evidenceId=isset($host['checks'][$id])?'native-host':'native-functional';
         if($measurement===null&&isset($functionalProof[$id]))
             $measurement=array('status'=>'verified','viewports'=>array_column($functional['viewports'],'width'));
+        if($measurement===null&&$samples&&$acceptanceContext){
+            $measurement=syndamorph_native_acceptance_receipt($row['requirement'],$samples,$acceptanceContext);
+            if($measurement!==null)$evidenceId='native-acceptance';
+        }
         if($measurement===null&&$samples&&$check!==null&&!in_array($check['kind'],array('host-heading','host-contrast'),true)){
             $measurement=syndamorph_design_run_check($check,$samples);
             $evidenceId='native-browser';
