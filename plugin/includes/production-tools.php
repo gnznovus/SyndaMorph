@@ -126,10 +126,10 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
     // A diagnostic question may be detailed (GEN-000017 used 473 bytes).
     // Validate a generous hard ceiling, then cap archived/prompt-visible text.
     if(!is_string($name)||!is_string($target)||!is_string($reason)||
-        strlen(trim($reason))<8||strlen($reason)>4096)
+        strlen(trim($reason))<8||strlen($reason)>syndamorph_production_setting('tool_reason_bytes'))
         return new WP_Error('sm_tool_request_contract',
-            'Tool request requires a valid name, target, and diagnostic reason (8-4096 bytes).');
-    $reason=mb_strcut(trim($reason),0,1024,'UTF-8');
+            'Tool request requires a valid name, target, and diagnostic reason (8-'.syndamorph_production_setting('tool_reason_bytes').' bytes).');
+    $reason=mb_strcut(trim($reason),0,syndamorph_production_setting('tool_record_reason_bytes'),'UTF-8');
     $catalog=syndamorph_production_tool_catalog($role,$artifacts);
     if(!isset($catalog[$name])||!($catalog[$name]['readOnly']??false)||
         !in_array($target,$catalog[$name]['targets'],true))
