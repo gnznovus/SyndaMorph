@@ -191,6 +191,16 @@ function boss_audit_run(array $case,array $settings,bool $live=false,?array $dec
             $reply=array('data'=>array(array('id'=>$settings['model'],'display_name'=>$settings['model'])),'has_more'=>false);
         }elseif($url==='https://api.anthropic.com/v1/messages'){
             $task=$reviewTask($args);
+            // The Boss authority audit is deliberately not a Designer repair
+            // test. Decline the new pre-review self-repair opportunity so its
+            // original independent requirement and approval gates remain tested.
+            // Boss-directed corrections and archived replay keep their routing.
+            if($task==='design_correction'&&str_contains($args['body'],'Self-validate your own design')){
+                $reply=array('model'=>$settings['model'],'stop_reason'=>'end_turn',
+                    'content'=>array(array('type'=>'text','text'=>'{"blocked":true,"reason":"Audit reserves repairs for separate tests."}')),
+                    'usage'=>array('input_tokens'=>0,'output_tokens'=>0));
+                return array('response'=>array('code'=>200),'headers'=>array(),'body'=>wp_json_encode($reply));
+            }
             if($task==='developer'){
                 $request=json_decode($args['body'],true);
                 $developerContext=json_decode($request['messages'][0]['content'][0]['text']??'{}',true);
