@@ -2438,6 +2438,42 @@ expect(syndamorph_design_run_check($placement,array($golden))['status']==='verif
     'Direct geometry checks did not distinguish centered placement or vertical padding.');
 echo "PASS: direct centered-placement and vertical-padding requirement checks\n";
 
+// GEN-048: compiler nodes are not native DOM ids; link and focus must be measured separately.
+$nativeAnchor=array('node'=>'hero-cta','tag'=>'A','id'=>'','visible'=>true,'href'=>'#explore',
+    'keyboardReachable'=>true,'normalizedText'=>'Explore our hotel');
+$nativeViews=array_map(static fn($w)=>array('width'=>$w,'snapshot'=>array('elementCount'=>1,
+    'elements'=>array($nativeAnchor))),array(1440,768,375));
+$linkCheck=array('kind'=>'link','selector'=>'#hero-cta','value'=>'#explore');
+expect(syndamorph_design_run_check($linkCheck,$nativeViews)['status']==='verified',
+    'GEN-048 native link did not resolve compiler node to the actual measured anchor.');
+$nativeSpec=array('requirements'=>array(
+    array('id'=>'hero-cta','target'=>'hero-cta','dimension'=>'functional',
+        'requirement'=>'Provide one clear call-to-action','acceptance'=>'Link to local fragment',
+        'check'=>$linkCheck),
+    array('id'=>'hero-cta-focus','target'=>'hero-cta','dimension'=>'accessibility',
+        'requirement'=>'CTA shows a visible keyboard focus indicator',
+        'acceptance'=>'Keyboard focus outline is visible')));
+$nativeLinkChecks=syndamorph_native_local_link_checks($nativeSpec,$nativeViews);
+expect(($nativeLinkChecks['hero-cta']['status']??null)==='verified',
+    'GEN-048 independently measured anchor was not accepted as a native link.');
+expect(($nativeLinkChecks['hero-cta-focus']['status']??null)==='uncertain'&&
+    ($nativeLinkChecks['hero-cta-focus']['reason']??null)==='renderer_keyboard_focus_evidence_missing',
+    'GEN-048 missing focus receipt was incorrectly approved or left unexplained.');
+$nativeFocus=array('node'=>'hero-cta','href'=>'#explore','text'=>'Explore our hotel',
+    'keyboardFocused'=>true,'focusVisible'=>true,'indicatorVisible'=>true);
+$focusedViews=array_map(static function($sample)use($nativeFocus){
+    $sample['snapshot']['keyboardFocus']=array($nativeFocus);
+    return $sample;
+},$nativeViews);
+$verifiedLinks=syndamorph_native_local_link_checks($nativeSpec,$focusedViews);
+expect(($verifiedLinks['hero-cta-focus']['status']??null)==='verified',
+    'GEN-048 complete Playwright focus proof did not verify native CTA focus.');
+$fakeFocus=$focusedViews;
+$fakeFocus[1]['snapshot']['keyboardFocus'][0]['indicatorVisible']=false;
+expect(syndamorph_native_local_link_checks($nativeSpec,$fakeFocus)['hero-cta-focus']['status']==='uncertain',
+    'GEN-048 invisible focus indicator was incorrectly approved.');
+echo "PASS: GEN-048 native CTA and measured keyboard-focus evidence contracts\\n";
+
 $tabRequirements=array(
     array('id'=>'initial-tab','dimension'=>'functional'),
     array('id'=>'keyboard-tab','dimension'=>'functional'),
