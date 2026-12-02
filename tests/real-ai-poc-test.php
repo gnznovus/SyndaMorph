@@ -2505,6 +2505,73 @@ expect(syndamorph_native_acceptance_receipt(array('id'=>'hero-semantics'),
 echo "PASS: GEN-048 measured native acceptance and unnamed landmark rejection\\n";
 
 
+
+/** GEN-049: Boss may target a parent Group while the browser owns a leaf anchor. */
+$gen49Elements=array(
+    array('tag'=>'SECTION','node'=>'hero-root','parent'=>null,'visible'=>true),
+    array('tag'=>'DIV','node'=>'hero-content','parent'=>0,'visible'=>true),
+    array('tag'=>'DIV','node'=>'hero-actions','parent'=>1,'visible'=>true),
+    array('tag'=>'DIV','node'=>'hero-cta','parent'=>2,'visible'=>true),
+    array('tag'=>'A','node'=>'hero-cta','parent'=>3,'visible'=>true,
+        'normalizedText'=>'Book your stay','href'=>'#book-stay','keyboardReachable'=>true,
+        'rect'=>array(20,180,150,44)));
+$gen49Spec=array('requirements'=>array(
+    array('id'=>'hero-cta','target'=>'hero-actions','dimension'=>'functional',
+        'requirement'=>'One clear local call-to-action',
+        'check'=>array('kind'=>'element','selector'=>'a')),
+    array('id'=>'hero-cta-focus','target'=>'hero-actions','dimension'=>'accessibility',
+        'requirement'=>'CTA must show visible keyboard focus')));
+$gen49Samples=array_map(static fn($width)=>array('width'=>$width,'snapshot'=>array(
+    'elements'=>$gen49Elements)),array(1440,768,375));
+$gen49Structural=syndamorph_native_local_link_checks($gen49Spec,$gen49Samples);
+expect(($gen49Structural['hero-cta']['status']??null)==='verified'&&
+    ($gen49Structural['hero-cta-focus']['status']??null)==='uncertain',
+    'GEN-049 descendant CTA lookup failed or invented keyboard focus proof.');
+$gen49Focus=array('node'=>'hero-cta','href'=>'#book-stay','text'=>'Book your stay',
+    'keyboardFocused'=>true,'focusVisible'=>true,'indicatorVisible'=>true);
+foreach($gen49Samples as &$sample)$sample['snapshot']['keyboardFocus']=array($gen49Focus);
+unset($sample);
+expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Samples)['hero-cta-focus']['status']==='verified',
+    'GEN-049 parent-targeted focus proof was not matched to its measured child anchor.');
+$gen49Hidden=$gen49Samples;
+$gen49Hidden[1]['snapshot']['keyboardFocus'][0]['indicatorVisible']=false;
+expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Hidden)['hero-cta-focus']['status']==='uncertain',
+    'GEN-049 hidden focus indicator was incorrectly approved.');
+$gen49Other=$gen49Samples;
+$gen49Other[0]['snapshot']['elements'][2]['node']='unrelated-actions';
+expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Other)['hero-cta']['status']==='uncertain',
+    'GEN-049 unrelated Group unexpectedly owned its sibling CTA.');
+
+$gen49GradientSection=array('styles'=>array('backgroundColor'=>'rgba(0, 0, 0, 0)',
+    'backgroundImage'=>'linear-gradient(rgb(31, 42, 54), rgb(44, 62, 80))'));
+$gen49GoldButton=array('styles'=>array('color'=>'rgb(26, 26, 26)',
+    'backgroundColor'=>'rgba(0, 0, 0, 0)',
+    'backgroundImage'=>'linear-gradient(rgb(212, 180, 131), rgb(201, 164, 106))'));
+$gen49Backgrounds=syndamorph_native_acceptance_backgrounds($gen49GradientSection);
+expect(count($gen49Backgrounds)===2&&
+    syndamorph_native_acceptance_contrast_on(array('styles'=>array('color'=>'rgb(227, 233, 239)')),$gen49Backgrounds)>=4.5&&
+    syndamorph_native_acceptance_contrast_on($gen49GoldButton,
+        syndamorph_native_acceptance_backgrounds($gen49GoldButton))>=4.5,
+    'GEN-049 gradient contrast ignored the actual painted endpoint colors.');
+$gen49Bad=$gen49GoldButton;
+$gen49Bad['styles']['color']='rgb(200, 170, 120)';
+expect(syndamorph_native_acceptance_contrast_on($gen49Bad,
+    syndamorph_native_acceptance_backgrounds($gen49Bad))<4.5,
+    'GEN-049 low-contrast gradient did not fail.');
+expect(syndamorph_native_acceptance_backgrounds(array('styles'=>array(
+    'backgroundColor'=>'rgba(0, 0, 0, 0)','backgroundImage'=>'url(unknown)')))===array(),
+    'GEN-049 unmeasurable painted background was incorrectly accepted.');
+$gen49Content='<!-- wp:group {"layout":{"type":"flex"}} --><section><h2>Welcome</h2></section><!-- /wp:group -->';
+$gen49FontContext=array('artifact'=>array('content'=>$gen49Content));
+expect(syndamorph_native_acceptance_receipt(array('id'=>'hero-font-decision'),
+    array(array('width'=>375,'snapshot'=>array('elements'=>array()))),$gen49FontContext)['status']==='verified',
+    'GEN-049 inherited font decision stayed unresolved without a font declaration.');
+$gen49FontContext['artifact']['content'].='<style>@font-face{font-family:Remote}</style>';
+expect(syndamorph_native_acceptance_receipt(array('id'=>'hero-font-decision'),
+    array(array('width'=>375,'snapshot'=>array('elements'=>array()))),$gen49FontContext)['status']==='failed',
+    'GEN-049 embedded font slipped past inherited-font acceptance.');
+echo "PASS: GEN-049 descendant CTA, genuine focus, gradient contrast, inherited font\\n";
+
 // GEN-048: compiler nodes are not native DOM ids; link and focus must be measured separately.
 $nativeAnchor=array('node'=>'hero-cta','tag'=>'A','id'=>'','visible'=>true,'href'=>'#explore',
     'keyboardReachable'=>true,'normalizedText'=>'Explore our hotel');
