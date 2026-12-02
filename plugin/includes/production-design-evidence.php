@@ -246,7 +246,13 @@ function syndamorph_design_run_check(array $check,array $samples): array {
             $elements=$snapshot['elements']??array();
             if($elements&&array_key_exists('visible',$elements[0])){
                 $matching=array_values(array_filter($elements,
-                    static fn($element)=>syndamorph_design_matches($element,$check['selector'])));
+                    static fn($element)=>syndamorph_design_matches($element,$check['selector'])||
+                        // Compiler node identities are not DOM ids. For native links
+                        // only, match the independently measured anchor's node.
+                        ($check['kind']==='link'&&str_starts_with($check['selector'],'#')&&
+                         ($element['tag']??null)==='A'&&
+                         ($element['node']??null)===substr($check['selector'],1)&&
+                         ($element['id']??'')==='')));
                 $complete=($snapshot['elementCount']??count($elements))===count($elements);
                 if($check['kind']==='text'){
                     $outcome=$complete?'failed':'uncertain';
