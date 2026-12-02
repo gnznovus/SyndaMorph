@@ -1940,6 +1940,25 @@ expect(str_contains($layoutResult['content'],'"verticalAlignment":"center"')&&st
 expect(str_contains($layoutResult['preview'],'align-items:flex-start')&&str_contains($layoutResult['preview'],'justify-content:center'),'Preview layout alignment absent');
 $layoutPlan['blocks'][0]['style']['contentWidth']='36rem';
 expect(is_wp_error(syndamorph_compile_block_plan(wp_json_encode($layoutPlan))),'Conflicting layout types accepted');
+// Loopception STM: rejected candidates inform the next local surgery call without persistence.
+$stmMemory=new SyndaMorph_Job_Memory('stm-regression');
+foreach(array(1,2,3) as $stmRound) {
+    $stmMemory->record('hero-copy',array(
+        'round'=>$stmRound,'id'=>'hero-copy','accepted'=>false,
+        'outcome'=>'visual_regression','strategy'=>'typography',
+        'scoreBefore'=>30,'scoreAfter'=>22,
+        'introducedIssues'=>array(array('id'=>'tablet-wrap'),array('id'=>'tablet-height')),
+        'diagnosis'=>'Font adjustment worsened tablet geometry.',
+    ));
+}
+$stm=$stmMemory->stm('hero-copy');
+expect(count($stm['recentAttempts'])===3,'STM lost recent repair attempts');
+expect(($stm['repeatedFailures'][0]['count']??null)===3,'STM failed to group recurring visual regressions');
+expect(in_array('tablet-wrap',$stm['repeatedFailures'][0]['regressions']??array(),true),
+    'STM lost the measured regression identity');
+expect(count($stm['nextConstraints'])===1,'STM did not advise changing repeated repair strategy');
+expect($stmMemory->stm('unrelated')['recentAttempts']===array(),
+    'STM leaked one component\'s repair history into an unrelated component');
 $memory->reopen(array('heading'));
 expect($memory->eligible('heading'),'Stalled descendant not reopened after ancestor change');
 echo "PASS: GEN9 native layout, viewport height, normalization and visual context regressions\n";
