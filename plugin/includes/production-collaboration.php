@@ -521,7 +521,7 @@ function syndamorph_designer_self_failures(array $checks): array {
  * reference. A mismatch is a rejected transaction, never a partial mutation.
  */
 function syndamorph_design_surgery(string $reference,array $response) {
-    $patched=syndamorph_text_surgery($reference,$response['edits']??null,5,2400,3600);
+    $patched=syndamorph_text_surgery($reference,$response['edits']??null,syndamorph_production_setting('designer_surgery_edits'),2400,3600);
     if(is_wp_error($patched))return $patched;
     $candidate=$patched['text'];$changed=$patched['changes'];
     if(strlen($candidate)>120000||!preg_match('~<section\\b~i',$candidate)||
@@ -550,7 +550,7 @@ function syndamorph_design_css_checkpoint(string $raw): ?array {
 function syndamorph_design_css_finish(array $checkpoint,string $reply) {
     $decoded=json_decode(syndamorph_native_json_text($reply),true);
     $tail=$decoded['suffixCss']??null;
-    if(!is_string($tail)||trim($tail)===''||strlen($tail)>12000||
+    if(!is_string($tail)||trim($tail)===''||strlen($tail)>syndamorph_production_setting('native_excerpt_bytes')||
         substr_count($tail,'{')!==substr_count($tail,'}')||!str_contains($tail,'{')||
         substr_count($tail,'/*')!==substr_count($tail,'*/')||str_contains($tail,'<')||
         preg_match('~\b(?:url\s*\(|javascript:|https?://|@import)~i',$tail)||
@@ -1225,13 +1225,13 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         // checks on the next iteration; failure falls back to Boss unchanged.
         $localFailures=syndamorph_designer_self_failures($browserChecks);
         if($localFailures&&$savedDesignApproval===null&&$nativeReview===null&&
-            $designerSelfRepairCount<2&&!isset($designerSelfRepairSeen[$referenceHash])){
+            $designerSelfRepairCount<syndamorph_production_setting('designer_self_repairs')&&!isset($designerSelfRepairSeen[$referenceHash])){
             $designerSelfRepairSeen[$referenceHash]=true;
             if($on_event)$on_event('designer_self_validation',array(
                 'referenceSha256'=>$referenceHash,'status'=>'repair_requested',
                 'failedChecks'=>array_column($localFailures,'id')));
             $selfReply=$call('designer',
-                'Self-validate your own design before requesting Boss review. The attached explicit requirement checks failed in the real browser. Repair only those measured failures. Return JSON {"edits":[{"find":"exact unique fragment","replace":"replacement"}]} with at most five precise edits. Do not regenerate the reference. If no verified correction is possible return JSON {"blocked":true,"reason":"brief"}. Never invent evidence.',
+                'Self-validate your own design before requesting Boss review. The attached explicit requirement checks failed in the real browser. Repair only those measured failures. Return JSON {"edits":[{"find":"exact unique fragment","replace":"replacement"}]} with at most '.syndamorph_production_setting('designer_surgery_edits').' precise edits. Do not regenerate the reference. If no verified correction is possible return JSON {"blocked":true,"reason":"brief"}. Never invent evidence.',
                 array('reference'=>$reference,'failedChecks'=>$localFailures,
                     'requirements'=>$brief,'referenceSha256'=>$referenceHash,
                     'responsive'=>$responsive,'availableTools'=>syndamorph_production_tool_catalog('designer')),
@@ -2076,7 +2076,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     'texts'=>syndamorph_memory_texts($node),'primary'=>$primary));
             if(is_wp_error($repairScope)){$terminationReason='visual_crop_blocked';break;}
             $injectedLessons=$useLearning?array_slice($matchedLessons,0,syndamorph_production_setting('learning_lessons')):array();
-            $shortTermMemory=$memory->stm($id,$related,5);
+            $shortTermMemory=$memory->stm($id,$related,syndamorph_production_setting('stm_recent_attempts'));
             $repairContext=array('issueFocus'=>$focus,'id'=>$id,
                 'strategy'=>$assignment['strategy'],'repairScope'=>$scopeRecord,
                 'editableNodes'=>$editableNodes,'unresolvedRequirementIds'=>$ledger['unresolved'],
@@ -2090,9 +2090,9 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     array_flip(array('id','rule','pattern'))),$injectedLessons),
                 'imageScope'=>$repairScope['mode'],
                 'imageOrder'=>$imageOrder);
-            $instruction='Use the Boss instructions, prior attempts, shortTermMemory and measured geometry to select the smallest effective operation. For normal letter spacing use 0px or remove the override, not the literal normal. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. If the current artifact already satisfies the assigned browser-measured issue, return {"action":"verify","diagnosis":"specific measured evidence","changes":[]} rather than inventing a patch. A plain empty changes:[] response also requests independent verification, never automatic approval. A verification request triggers a fresh independent browser measurement; it is not an approval. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to eight combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
+            $instruction='Use the Boss instructions, prior attempts, shortTermMemory and measured geometry to select the smallest effective operation. For normal letter spacing use 0px or remove the override, not the literal normal. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. If the current artifact already satisfies the assigned browser-measured issue, return {"action":"verify","diagnosis":"specific measured evidence","changes":[]} rather than inventing a patch. A plain empty changes:[] response also requests independent verification, never automatic approval. A verification request triggers a fresh independent browser measurement; it is not an approval. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to '.syndamorph_production_setting('developer_surgery_edits').' combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
             if(($assignment['granularity']??'element')==='component')
-                $instruction.=' Component Surgery: diagnose dependent typography, line-height, padding and measured geometry as one problem. Make up to eight coordinated edits within the authorized component in one transaction. Do not repair one property while knowingly reintroducing another measured defect. Keep unrelated child content and siblings intact; do not regenerate the component.';
+                $instruction.=' Component Surgery: diagnose dependent typography, line-height, padding and measured geometry as one problem. Make up to '.syndamorph_production_setting('developer_surgery_edits').' coordinated edits within the authorized component in one transaction. Do not repair one property while knowingly reintroducing another measured defect. Keep unrelated child content and siblings intact; do not regenerate the component.';
             if($assignment['strategy']==='contract_correction')$instruction.=' Correct the specific contract failure in previousAttempts before trying new style values.';
             if($assignment['wrapParents'])$instruction.=' For structure, include wraps:[{"parent":"authorized parent","children":["consecutive direct child id"],"id":"new-group-id","style":{"contentWidth":"40rem"}}]. Preserve existing IDs and order. Include both wraps and changes for a hybrid operation. Core discards fluid blockGap; use supported child spacing if needed.';
             if($assignment['wrapParents']&&in_array('columns',array_column($editableNodes,'type'),true))
@@ -2115,7 +2115,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             }else $patch=json_decode(syndamorph_native_json_text($repair),true);
         }
         if($on_event)$on_event('repair_route',array('round'=>$round,'id'=>$id,'route'=>$route,'mode'=>$assignment['mode']));
-        $proposedChanges=is_array($patch['changes']??null)?array_slice($patch['changes'],0,8):array();
+        $proposedChanges=is_array($patch['changes']??null)?array_slice($patch['changes'],0,syndamorph_production_setting('developer_surgery_edits')):array();
         $wraps=is_array($patch['wraps']??null)?array_slice($patch['wraps'],0,2):array();
         $structural=$wraps||is_string($patch['squareGrid']??null);
         $attempt=array('round'=>$round,'id'=>$id,'route'=>$route,'issueGroup'=>$assignment['group'],'affectedComponents'=>array($id),
@@ -2132,7 +2132,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'learning'=>array('enabled'=>$useLearning,'matched'=>array_column($matchedLessons,'id'),
                 'injected'=>array_column($injectedLessons,'id'),
                 'followed'=>is_array($patch)?syndamorph_learning_followed($injectedLessons,$patch):array()),
-            'remainingIssues'=>array_slice(syndamorph_repair_prioritize($best['issues']),0,8));
+            'remainingIssues'=>array_slice(syndamorph_repair_prioritize($best['issues']),0,syndamorph_production_setting('repair_issue_context')));
         $reject=static function(string $detail,string $status='rejected',string $validation='patch_contract',array $evidence=array())
             use(&$memory,&$revisions,$on_event,&$attempt,$meter):void {
             $outcome=$evidence['outcome']??match($validation){
@@ -2208,7 +2208,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 'operationMode'=>'verification','changes'=>array(),'touched'=>array(),
                 'scoreAfter'=>$best['score'],'validation'=>array('browser'=>'fresh','compiler'=>'unchanged',
                     'evidenceSha256'=>$best['identity']['evidenceSha256']),
-                'usage'=>$meter(),'remainingIssues'=>array_slice(syndamorph_repair_prioritize($remaining),0,8)));
+                'usage'=>$meter(),'remainingIssues'=>array_slice(syndamorph_repair_prioritize($remaining),0,syndamorph_production_setting('repair_issue_context'))));
             foreach($resolvedKeys as $issueKey=>$_)if(isset($registry[$issueKey]))
                 $registry[$issueKey]['status']='resolved';
             if($on_event)$on_event('revision',end($revisions));
@@ -2420,7 +2420,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'validation'=>array('compiler'=>'passed','browser'=>'passed','vision'=>$parsedTarget['decision']),
             'nextDirection'=>$accepted?'Start from the retained improvement and address the highest remaining defect.':
                 'Use the measured deltas to propose a different operation on the retained candidate.',
-            'touched'=>$candidate['touched']??array(),'candidateIssues'=>array_slice(syndamorph_repair_prioritize($newIssues),0,8),
+            'touched'=>$candidate['touched']??array(),'candidateIssues'=>array_slice(syndamorph_repair_prioritize($newIssues),0,syndamorph_production_setting('repair_issue_context')),
             'remainingIssues'=>array_slice(syndamorph_repair_prioritize($best['issues']),0,8),
             'evidenceHash'=>hash('sha256',wp_json_encode($evidenceSummary($newEvidence)))));
         $memory->record($id,end($revisions));
