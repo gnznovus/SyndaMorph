@@ -261,21 +261,37 @@ function syndamorph_issue_model(array $issue,array $plan): ?array {
  * from one viewport. Compilation and browser QA remain mandatory. */
 function syndamorph_repair_measured(array $node,array $reference,array $native): ?array {
     if(!in_array($node['type']??'',array('heading','paragraph','button'),true)||empty($node['text']))return null;
-    $text=trim($node['text']);$maps=array();
+    $text=trim($node['text']);$maps=array();$widths=array();
+    if(!$reference||array_column($reference,'width')!==array_column($native,'width'))return null;
     foreach(array($reference,$native) as $samples) {
-        $set=array();
+        $set=array();$boxes=array();
         foreach($samples as $sample) {
             $matches=array_values(array_filter($sample['snapshot']['elements']??array(),static fn($e)=>trim((string)($e['text']??''))===$text && in_array(strtolower($e['tag']??''),array('h1','h2','h3','h4','h5','h6','p','a','button'),true)));
             if(count($matches)!==1)return null;
             $set[]=$matches[0]['styles']??array();
+            $boxes[]=array($matches[0]['rect'][2]??null,$matches[0]['styles']['padding']??null);
         }
         $maps[]=$set;
+        $widths[]=$boxes;
     }
-    if(count($maps[0])!==3||count($maps[1])!==3)return null;
+    $count=count($reference);
+    if($count<3||count($maps[0])!==$count||count($maps[1])!==$count)return null;
     $replacement=$node;
+    $sourceFonts=array_map('syndamorph_production_font_identity',array_column($maps[0],'fontFamily'));
+    $nativeFonts=array_map('syndamorph_production_font_identity',array_column($maps[1],'fontFamily'));
+    $matchedBoxes=$widths[0]===$widths[1]&&!in_array(null,array_column($widths[0],0),true)&&
+        !in_array(null,array_column($widths[0],1),true);
+    $needsSerif=in_array($node['type'],array('heading','paragraph'),true)&&
+        $sourceFonts===array_fill(0,$count,'system-serif')&&count($nativeFonts)===$count&&$nativeFonts!==$sourceFonts;
+    if($needsSerif&&$matchedBoxes)$replacement['style']['fontFamily']='system-serif';
     foreach(array('fontWeight','fontSize','letterSpacing','color') as $key) {
         $values=array_column($maps[0],$key);$current=array_column($maps[1],$key);
-        if(count($values)!==3||count($current)!==3||count(array_unique($values))!==1||$values===$current)continue;
+        if($key==='letterSpacing'){
+            if($needsSerif&&!$matchedBoxes)continue;
+            $values=array_map('syndamorph_production_letter_spacing',$values);
+            $current=array_map('syndamorph_production_letter_spacing',$current);
+        }
+        if(count($values)!==$count||count($current)!==$count||count(array_unique($values))!==1||$values===$current)continue;
         $v=$values[0];
         if($key==='color'&&preg_match('/^rgb\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\s*\)$/D',$v,$m)&&max(array_slice($m,1))<=255)$v=sprintf('#%02x%02x%02x',$m[1],$m[2],$m[3]);
         if($key==='fontWeight'&&!preg_match('/^[1-9]00$/D',$v))continue;

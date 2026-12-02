@@ -1,6 +1,7 @@
 <?php
 /** Bounded editable, local-only tabbed content for the native production engine. */
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/production-correspondence.php';
 
 function syndamorph_tabs_proof_contract(): array {
     return array('tab-block'=>'implementation','tab-initial'=>'functional','tab-click'=>'functional',
@@ -175,37 +176,56 @@ function syndamorph_native_link_contract(array $requirement): ?array {
         (($check['kind']??null)==='link')||
         (($check['kind']??null)==='element'&&strtolower($check['selector']??'')==='a')||
         (($local||$provisional)&&$mentionsControl));
-    $focus=$dimension==='accessibility'&&str_contains($text,'focus')&&$mentionsControl&&
-        (str_contains($text,'keyboard')||preg_match('/\btab\b/',$text));
+    $focus=$dimension==='accessibility'&&(($check['kind']??null)==='keyboard-focus'||
+        (str_contains($text,'focus')&&$mentionsControl&&(str_contains($text,'keyboard')||preg_match('/\btab\b/',$text))));
     if(!$link&&!$focus)return null;
     $structured=($check['kind']??null)==='link';
     $fragment=($check['operator']??null)==='local-fragment';
     return array('focus'=>$focus||$provisional,'fragmentOnly'=>$link&&($structured?$fragment:$local),
         'buttonStyle'=>$link&&(str_contains($text,'button-styled')||str_contains($text,'button style')),
         'linkCheck'=>$structured?$check:null,
-        'selector'=>($check['kind']??null)==='link'?($check['selector']??null):null,
+        'selector'=>in_array($check['kind']??null,array('link','keyboard-focus'),true)?($check['selector']??null):null,
         'widths'=>$check['widths']??null,
         'usesLinkSemantics'=>$link||preg_match('/\b(?:link|anchor|cta|call.to.action)\b/',$text)===1);
 }
 
-function syndamorph_native_local_link_checks(array $specification,array $samples): array {
+function syndamorph_native_local_link_checks(array $specification,array $samples,?array $correspondence=null): array {
     $result=array();
+    $reference=array_column($correspondence['reference']??array(),'snapshot','width');
     foreach($specification['requirements']??array() as $requirement){
         if(!is_array($requirement)||!is_string($requirement['id']??null)||!is_string($requirement['target']??null))continue;
         $id=$requirement['id'];$target=$requirement['target'];
         $contract=syndamorph_native_link_contract($requirement);
         if($contract===null)continue;
-        $views=array();$failed=false;$blocked=false;$uncertain=false;
+        $views=array();$failed=false;$blocked=false;$uncertain=false;$unresolved=false;$owner=null;
+        $selector=$contract['selector'];
+        $bind=$correspondence!==null&&is_string($selector)&&$selector!=='';
+        $tags=$contract['usesLinkSemantics']?array('A'):array('A','BUTTON','SUMMARY');
         foreach($samples as $sample){
             $width=$sample['width']??null;
             if($contract['widths']!==null&&!in_array($width,$contract['widths'],true))continue;
             $snapshot=$sample['snapshot']??array();
             $elements=$snapshot['elements']??array();
-            $controls=syndamorph_native_target_anchor($elements,$target,$contract['usesLinkSemantics']?array('A'):array('A','BUTTON','SUMMARY'));
-            $selector=$contract['selector'];
-            if(is_string($selector)&&$selector!=='')
-                $controls=array_values(array_filter($controls,static fn($el)=>syndamorph_design_matches($el,$selector)||
-                    (str_starts_with($selector,'#')&&($el['node']??null)===substr($selector,1)&&empty($el['id']))));
+            $binding=null;
+            if($bind){
+                $binding=isset($reference[$width])?syndamorph_correspondence_control($reference[$width],$snapshot,
+                    $correspondence['plan'],$selector,$target,$tags):
+                    array('status'=>'unresolved','reason'=>'reference_viewport_missing');
+                if($binding['status']==='bound'&&$owner!==null&&$owner!==$binding['nativePlanNode'])
+                    $binding=array('status'=>'unresolved','reason'=>'native_plan_node_changes_by_viewport');
+                if($binding['status']!=='bound'){
+                    $unresolved=true;$uncertain=true;
+                    $views[]=array('width'=>$width,'passed'=>false,'status'=>'uncertain','binding'=>$binding);
+                    continue;
+                }
+                $owner=$binding['nativePlanNode'];
+                $controls=array($elements[$binding['nativeIndex']]);
+            }else{
+                $controls=syndamorph_native_target_anchor($elements,$target,$tags);
+                if(is_string($selector)&&$selector!==''&&$contract['linkCheck']!==null)
+                    $controls=array_values(array_filter($controls,static fn($el)=>syndamorph_design_matches($el,$selector)||
+                        (str_starts_with($selector,'#')&&($el['node']??null)===substr($selector,1)&&empty($el['id']))));
+            }
             if($contract['linkCheck']!==null)
                 $controls=array_values(array_filter($controls,static fn($el)=>
                     syndamorph_verification_link_matches($el['href']??null,$contract['linkCheck'])));
@@ -220,7 +240,11 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
             if($contract['buttonStyle'])$semantic=$semantic&&
                 in_array('wp-block-button__link',$control['classes']??array(),true);
             $hasFocus=is_array($snapshot['keyboardFocus']??null);
-            $matching=$hasFocus&&$control!==null?array_values(array_filter($snapshot['keyboardFocus'],static fn($proof)=>
+            $sameControl=static fn(array $item):bool=>($item['node']??null)===($control['node']??null)&&
+                ($item['href']??null)===$href&&($item['tag']??null)===$tag&&
+                trim((string)($item['normalizedText']??$item['text']??''))===$label;
+            $unique=!$bind||count(array_filter($elements,$sameControl))===1;
+            $matching=$hasFocus&&$control!==null&&$unique?array_values(array_filter($snapshot['keyboardFocus'],static fn($proof)=>
                 ($proof['node']??null)===($control['node']??null)&&($proof['href']??null)===$href&&
                 ($proof['tag']??$tag)===$tag&&trim((string)($proof['text']??''))===$label&&
                 ($proof['keyboardFocused']??null)===true&&($proof['focusVisible']??null)===true&&
@@ -238,16 +262,20 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
             $uncertain=$uncertain||$status==='uncertain';
             $views[]=array('width'=>$sample['width']??null,'passed'=>$status==='verified','status'=>$status,
                 'label'=>$label,'href'=>$href,'fragmentTarget'=>$control['fragmentTarget']??null,
-                'keyboardProof'=>$contract['focus']?count($matching)===1:null);
+                'keyboardProof'=>$contract['focus']?count($matching)===1:null)+
+                ($binding===null?array():array('binding'=>$binding));
         }
         $missingWidths=$contract['widths']!==null&&array_diff($contract['widths'],array_column($views,'width'));
         $status=$failed?'failed':($blocked?'infrastructure_blocked':(!$views||$uncertain||$missingWidths?'uncertain':'verified'));
         $result[$id]=array('status'=>$status,'owner'=>'browser','evidence'=>$views,
             'destinationStatus'=>$contract['fragmentOnly']?'component_link_host_destination':'not_applicable');
+        if($bind)$result[$id]['binding']=array('requirementId'=>$id,'target'=>$target,'selector'=>$selector,
+            'artifact'=>$correspondence['identity']);
         if($blocked){
             $result[$id]['reason']='renderer_keyboard_focus_evidence_missing';
             $result[$id]['diagnostic']='The inspection lacks keyboardFocus for a required viewport. Refresh the configured renderer and re-inspect this artifact.';
         }elseif($failed)$result[$id]['reason']=$contract['focus']?'required_control_or_focus_indicator_failed':'required_native_link_failed';
+        elseif($unresolved)$result[$id]['reason']='reference_to_native_control_binding_unresolved';
     }
     return $result;
 }

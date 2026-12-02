@@ -1,0 +1,17 @@
+# GEN-055 native target binding and typography
+
+The archived verifier applied the approved `.hero-cta` selector to compiled Gutenberg HTML. The actual link was the `hero-cta` plan Button rendered as `.wp-block-button__link`. A local-fragment requirement failed even though independent Tab evidence identified the Button. Positive link and focus checks now resolve the selector on the approved reference and use the existing browser correspondence to find the measured compiled control. The receipt carries the requirement ID, viewport element identities, plan node, artifact hashes and version, and renderer observation. Missing or ambiguous targets leave the criterion unresolved. The destination operator and keyboard focus test apply to the bound control.
+
+The paragraph inherited the browser default serif and normal tracking in the approved reference. The native preview inherited system-ui and `-0.1px` tracking. Font size, weight, line height and available content width matched at the recorded widths. The archived tracking-only operation changed wrapping at 768 px and the regression gate rejected it. Adaptive Surgery can now set the supported local serif stack and normal tracking together when the measured content boxes agree. The existing regression gate still validates the entire candidate and compatible geometry at every width. A concurrent width mismatch keeps the tracking-only shortcut out of the deterministic route.
+
+## Replay evidence
+
+- Original archive SHA-256 `5757f5d9d8acfd7b7ef234aa765b5a758dcf333007572d55774f4868c6fa0ec5`.
+- Approved reference `4761ebe138e711df9f96c19b725fd2fbfb92ed1232ef26b4e334b588e392b885` and retained native content `68ae37a5f6aa203791e612f21755a0e2693a4278dfc2f5127e8850be0c7d39f5`. The local compiler reproduced the retained native preview `7b7da8b2d3d2737a4edbad8632c919a0aeb65b7931b866b022303571372f7727` byte for byte.
+- The repaired native content was `2b4ffd56b849fd838ac10c2fa529e1fc4e9d06f5fc5ae99a27fde2160e4e9662` and its local preview was `71c3cf3f46c45bf3348eefb52a534c742c76cd257cf4c15bd884114cf7362f18`. The archived retained score went from 22 to 4. The isolated replay cleared the remaining 4 points.
+- Pixel difference in the isolated renderer fell from 1.140% to 0.392% at 1440 px, 1.556% to 0.367% at 768 px, and 2.475% to 0.489% at 375 px. Paragraph line rectangles matched exactly at those widths. The historical build's tracking-only regression remains part of the archive. The local Chromium build produced different fallback-font metrics and retained the line counts for the tracking-only diagnostic.
+- The mapped CTA satisfied the link and Tab focus checks at all three required widths. Responsive inspection passed eight widths. The local WordPress Page template confirmed host H1 and component H2, and native markup satisfied the self-contained requirement. The test exercises the real 7-block Gutenberg receipt, and the final owner decision is a controlled recovery fixture. Paid AI spend was $0.
+
+## Hosted renderer preflight
+
+Shared Playground traffic uses the renderer vendored in the deployed backend-poc application. Build `e30d5f87c8cdf57834ece66207a478fca50684ec90fb0893adbce6aa2ef9a5b9` can respond with inspection Protocol 2 while missing `capabilities.keyboardFocus: 1`. Update the vendored `renderer/` from the reviewed SyndaMorph checkpoint and restart the Plesk Node app. Verify the authenticated renderer health and a no-AI Chromium inspection before retrying production. The hosted renderer is deployed independently of the plugin.

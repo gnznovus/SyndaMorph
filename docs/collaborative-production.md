@@ -1,5 +1,7 @@
 # Collaborative Gutenberg Production — development branch
 
+Functional QA resolves link and keyboard selectors on the approved reference, then verifies the corresponding compiled control. An absent or ambiguous correspondence leaves the requirement unresolved. The receipt is bound to the reference, plan, compiled artifacts, version, and renderer observation. See [GEN-055 native binding and typography](gen-055-native-binding.md).
+
 Tool correction preserves the current agent turn and meeting. Authorized verification operators and cumulative artifact-bound diagnostics are documented in [GEN-000054 tool recovery](gen-054-tool-recovery.md).
 
 Normal reviews, diagnostics and dispute recovery share a registered artifact-bound evidence contract. Specialists can request measured keyboard observations or an exact source excerpt under their existing role and tool limits. A design dispute uses the existing three-specialist rebase before escalation. See [the evidence and recovery contract](gen-053-agent-evidence.md).

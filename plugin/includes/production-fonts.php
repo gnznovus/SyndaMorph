@@ -27,6 +27,18 @@ function syndamorph_production_font_path(string $src): ?string {
     return null;
 }
 
+function syndamorph_production_font_identity(?string $stack): ?string {
+    if($stack===null)return null;
+    $normalized=strtolower(str_replace(array('"',"'"),'',$stack));
+    $families=array_map('trim',explode(',',$normalized));
+    return in_array($families,array(array('times new roman'),array('times new roman','serif')),true)?
+        'system-serif':implode(', ',$families);
+}
+
+function syndamorph_production_letter_spacing(?string $value): ?string {
+    return $value==='normal'||($value!==null&&preg_match('/^0(?:\.0+)?px$/D',$value))?'0px':$value;
+}
+
 function syndamorph_production_font_families(): array {
     if(!function_exists('wp_get_global_settings'))return array();
     $presets=wp_get_global_settings(array('typography','fontFamilies'));

@@ -1,5 +1,7 @@
 # SyndaMorph — Master Plan & Progress Tracker
 
+Native link and keyboard requirements now bind approved reference targets to the measured Gutenberg controls. The GEN-055 replay also covers the scoped repair for inherited serif typography and tracking, native editor validation, and delivery recovery. See [GEN-055 native binding and typography](gen-055-native-binding.md).
+
 Production tools now route recoverable schema errors back to the original specialist, retain diagnostics across reviews, and use registered semantic verification operators. See [GEN-000054 tool recovery and verification](gen-054-tool-recovery.md).
 
 Production Team reviews, specialist handoffs and dispute recovery now share the same bounded, artifact-bound evidence projection. Agents can inspect exact source separately from measured browser behavior, and a design dispute can request a fresh owner decision after the existing rebase. See [GEN-000053 agent evidence and recovery](gen-053-agent-evidence.md).

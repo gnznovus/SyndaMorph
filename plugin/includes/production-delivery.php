@@ -8,8 +8,12 @@ function syndamorph_delivery_pending(array $result): bool {
 }
 
 function syndamorph_delivery_functional_receipt(array $candidate,array $evidence,array $viewports,
-    array $specification,array $interactions,string $reference,array $designTabs,array $source=array()): array {
-    $checks=syndamorph_native_local_link_checks($specification,$evidence);
+    array $specification,array $interactions,string $reference,array $designTabs,array $source=array(),
+    ?array $correspondence=null): array {
+    if($correspondence!==null)
+        $correspondence['identity']=syndamorph_correspondence_identity($reference,$candidate,$correspondence['plan'],
+            $correspondence['version'],$correspondence['rendererBuild'],$correspondence['reference'],$evidence);
+    $checks=syndamorph_native_local_link_checks($specification,$evidence,$correspondence);
     $byRequirement=array_column($specification['requirements'],null,'id');
     foreach($interactions as $interaction){
         $requirementId=$interaction['requirementId'];
@@ -78,7 +82,8 @@ function syndamorph_delivery_recollect(array $final,array $retained,array $rende
         }
     }
     $functional=syndamorph_delivery_functional_receipt($artifact,$native,$widths,$spec,
-        syndamorph_native_verification_interactions($spec),$reference,$final['designApproval']['tabPanelSpecification'],$sourceProof);
+        syndamorph_native_verification_interactions($spec),$reference,$final['designApproval']['tabPanelSpecification'],$sourceProof,
+        array('plan'=>$retained['candidate']['plan'],'version'=>$pinned['version'],'rendererBuild'=>$newBuild,'reference'=>$ref));
     $responsive=syndamorph_native_responsive_receipt($artifact['preview'],$widths,$native,$newBuild,$sha);
     $hostRequirements=syndamorph_design_host_checks($spec);
     $host=$hostRequirements?syndamorph_design_host_accessibility($artifact['preview'],$hostRequirements,
@@ -88,7 +93,7 @@ function syndamorph_delivery_recollect(array $final,array $retained,array $rende
     $binding=$final['requirementLedger']['deliveryBinding'];
     $final['requirementLedger']=syndamorph_dialogue_native_ledger($final['requirementLedger'],$spec,$binding,$native,$functional,
         $host??array(),array('artifact'=>$artifact,'reference'=>$ref,'plan'=>$retained['candidate']['plan'],
-            'referenceHtml'=>$reference,'responsive'=>$responsive,'visualApproved'=>true));
+            'referenceHtml'=>$reference,'responsive'=>$responsive,'rendererBuild'=>$newBuild,'visualApproved'=>true));
     $final['deliveryVerification']['rendererBuild']=$newBuild;
     $final['deliveryVerification']['recollectedEvidenceSha256']=$recovered;
     $final['quality']['functionalChecks']=$functional;

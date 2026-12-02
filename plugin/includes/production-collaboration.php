@@ -6,6 +6,7 @@ require_once __DIR__.'/production-job-memory.php';
 require_once __DIR__.'/production-learning.php';
 require_once __DIR__.'/production-repair.php';
 require_once __DIR__.'/production-visual-qa.php';
+require_once __DIR__.'/production-correspondence.php';
 require_once __DIR__.'/production-inspection.php';
 require_once __DIR__.'/production-surgery.php';
 require_once __DIR__.'/production-tools.php';
@@ -352,53 +353,6 @@ function syndamorph_collab_block_issues(array $artifact): array {
     }
     return $issues;
 }
-/** Map a rendered leaf to its native-plan owner, without injecting custom block markup. */
-function syndamorph_collab_owner(array $nodes, string $text, string $fallback='blocks[0]'): string {
-    foreach($nodes as $node) {
-        if (!is_array($node)) continue;
-        if (isset($node['text']) && syndamorph_evidence_text((string)$node['text'])===$text) return (string)($node['id']??$fallback);
-        if (isset($node['children']) && is_array($node['children'])) {
-            $found=syndamorph_collab_owner($node['children'],$text,'');
-            if ($found!=='') return $found;
-        }
-    }
-    return $fallback;
-}
-/** Match by explicit HTML identity first, then by unambiguous semantic text. */
-function syndamorph_collab_pairs(array $reference,array $native,array $plan): array {
-    $visible=static fn(array $element):bool=>($element['visible']??true)!==false;
-    $reference=array_filter($reference,$visible);
-    $native=array_filter($native,$visible);
-    $index=static function(array $elements):array {
-        $out=array();
-        foreach($elements as $element) {
-            $text=$element['normalizedText']??syndamorph_evidence_text((string)($element['text']??''));
-            if($text==='')continue;
-            $tag=strtoupper($element['tag']??'');
-            if(in_array($tag,array('A','BUTTON'),true))$tag='CTA';
-            $key=$tag.'|'.$text;
-            $out[$key][]=$element;
-        }
-        return $out;
-    };
-    $referenceIndex=$index($reference);
-    $nativeIndex=$index($native);
-    $byId=array();
-    foreach($reference as $element)if(!empty($element['id']))$byId[$element['id']][]=$element;
-    $pairs=array();
-    foreach($nativeIndex as $key=>$elements)foreach($elements as $element) {
-        $id=$element['node']??$element['id']??'';
-        $matches=$byId[$id]??array();
-        if(count($matches)!==1 || ($matches[0]['tag']??'')!==($element['tag']??'')) {
-            $matches=count($elements)===1 ? ($referenceIndex[$key]??array()) : array();
-        }
-        if(count($matches)!==1)continue;
-        $text=$element['normalizedText']??syndamorph_evidence_text((string)$element['text']);
-        if($id==='' || !isset($element['node']))$id=syndamorph_collab_owner($plan['blocks'],$text);
-        $pairs[]=array('owner'=>$id,'reference'=>$matches[0],'native'=>$element);
-    }
-    return $pairs;
-}
 /** Report computed styles only for observed, matched text elements. */
 function syndamorph_collab_computed_text(array $reference,array $native,array $plan,array $indexes,array $priority): array {
     $fields=array_flip(array('fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','color',
@@ -434,9 +388,17 @@ function syndamorph_collab_style_findings(array $reference,array $native,array $
         foreach($pairs as $pair) {
             $source=$pair['reference'];$el=$pair['native'];$changes=array();
             $text=syndamorph_evidence_text($el['text']??'');
-            foreach(array('fontSize','fontWeight','color','letterSpacing','textTransform') as $key) {
+            foreach(array('fontSize','fontWeight','color','textTransform') as $key) {
                 if (($source['styles'][$key]??null)!==($el['styles'][$key]??null)) $changes[]=$key;
             }
+            $sourceFont=syndamorph_production_font_identity($source['styles']['fontFamily']??null);
+            $nativeFont=syndamorph_production_font_identity($el['styles']['fontFamily']??null);
+            if(in_array($source['tag']??null,array('P','H1','H2','H3','H4','H5','H6'),true)&&
+                ($sourceFont==='system-serif'||$nativeFont==='system-serif')&&$sourceFont!==$nativeFont)
+                $changes[]='fontFamily';
+            if(syndamorph_production_letter_spacing($source['styles']['letterSpacing']??null)!==
+                syndamorph_production_letter_spacing($el['styles']['letterSpacing']??null))
+                $changes[]='letterSpacing';
             if (count($source['textRect']??array())===4 && count($el['textRect']??array())===4) {
                 if (abs($source['textRect'][2]-$el['textRect'][2])>max(24,$source['textRect'][2]*0.20)) $changes[]='textWidth';
             }
@@ -1913,21 +1875,23 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         'implementation_inspection','developer',$capabilityNotes,$artifact,$surgery,$designMemo);
     if($initialSource!==null&&!$initialSource['passed'])$issues[]=syndamorph_source_issue($initialSource,$plan['blocks'][0]['id']);
     $functionalReceipts=array();
-    $functionalCheck=static function(array $candidate,array $evidence)use($viewports,$interactions,$designMemo,$specification,
-        $reference,$sourceDisclosure,$sourceScroll,$scopeRegion,$verifyScope,&$functionalReceipts):array {
-        $key=hash('sha256',wp_json_encode(array($candidate['content'],$candidate['preview'])));
+    $functionalCheck=static function(array $candidate,array $evidence,array $nativePlan,int $version)use(
+        $viewports,$interactions,$designMemo,$specification,$reference,$inspectReference,$renderer,
+        $sourceDisclosure,$sourceScroll,$scopeRegion,$verifyScope,&$functionalReceipts):array {
+        $key=hash('sha256',wp_json_encode(array($version,$candidate['content'],$candidate['preview'],$nativePlan)));
         if(in_array($functionalReceipts[$key]['status']??null,array('passed','failed','not_applicable'),true))
             return $functionalReceipts[$key];
         return $functionalReceipts[$key]=syndamorph_delivery_functional_receipt($candidate,$evidence,$viewports,$specification,
             $interactions,$reference,$designMemo['tabPanelSpecification'],array(
                 'scroll'=>$sourceScroll,'disclosure'=>$sourceDisclosure,'region'=>$scopeRegion,
-                'sourceVerification'=>$sourceScroll===null?array():($verifyScope($candidate['preview'])??array())));
+                'sourceVerification'=>$sourceScroll===null?array():($verifyScope($candidate['preview'])??array())),
+            array('plan'=>$nativePlan,'version'=>$version,'rendererBuild'=>$renderer['build'],'reference'=>$inspectReference));
     };
-    $nativeReviewTools=static function(array $candidate,array $samples,array $plan)use(
+    $nativeReviewTools=static function(array $candidate,array $samples,array $plan,int $version)use(
         $reference,$viewports,$registeredInteractions,$functionalCheck):array {
         return array('reference'=>$reference,'native'=>$candidate['preview'],'plan'=>$plan,'viewports'=>$viewports,
-            'interactionEvidence'=>array('reference'=>$registeredInteractions,'native'=>static function()use($candidate,$samples,$functionalCheck):array {
-                $receipt=$functionalCheck($candidate,$samples);
+            'interactionEvidence'=>array('reference'=>$registeredInteractions,'native'=>static function()use($candidate,$samples,$plan,$version,$functionalCheck):array {
+                $receipt=$functionalCheck($candidate,$samples,$plan,$version);
                 if($receipt['status']==='not_applicable')return array();
                 $cases=array();
                 if(!empty($receipt['runtimeSha256']))$cases['native-runtime']=$receipt;
@@ -1945,7 +1909,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $artifact['preview'],$viewports,$inspectNative,$renderer['build'],$sha);
         if($hostRequirements)$nativeReviewHost=syndamorph_design_host_accessibility(
             $artifact['preview'],$hostRequirements,$wordpressPage,$viewports)+array('artifactSha256'=>$sha);
-        $nativeReviewFunctional=$functionalCheck($artifact,$inspectNative);
+        $nativeReviewFunctional=$functionalCheck($artifact,$inspectNative,$plan,1);
         $deltas=array_column($comparison,'pixelDifferenceRatio');
         $visual=array_column($comparison,'width')===$viewports&&count($deltas)===count($viewports)&&
             syndamorph_visual_pixels_within_limits($deltas);
@@ -2014,7 +1978,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'imageOrder'=>array_merge(...array_map(static fn($index)=>array($viewports[$index].'-reference',$viewports[$index].'-native'),$visionViewports)))+$nativeEvidence,
         syndamorph_collab_output_cap($provider,$model),$screenshots,'validation',$nativeBinding,$approval,
         array('literalCopy'=>$copyCheck,'browser'=>$issues,'compiler'=>$artifact['checks'],'requirementLedger'=>$ledger),
-        $nativeReviewTools($artifact,$inspectNative,$plan));
+        $nativeReviewTools($artifact,$inspectNative,$plan,1));
     if(is_wp_error($review)){
         if($review->get_error_code()!=='sm_agent_review_pending')return $review;
         $artifact['contentSha256']=$nativeBinding['artifactSha256'];
@@ -2173,7 +2137,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     array_flip(array('id','rule','pattern'))),$injectedLessons),
                 'imageScope'=>$repairScope['mode'],
                 'imageOrder'=>$imageOrder);
-            $instruction='Use the Boss instructions, prior attempts, shortTermMemory and measured geometry to select the smallest effective operation. For normal letter spacing use 0px or remove the override, not the literal normal. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. If the current artifact already satisfies the assigned browser-measured issue, return {"action":"verify","diagnosis":"specific measured evidence","changes":[]} rather than inventing a patch. A plain empty changes:[] response also requests independent verification, never automatic approval. A verification request triggers a fresh independent browser measurement; it is not an approval. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to '.syndamorph_production_setting('developer_surgery_edits').' combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
+            $instruction='Use the Boss instructions, prior attempts, shortTermMemory and measured geometry to select the smallest effective operation. For normal letter spacing use 0px or remove the override. A tracking change can reflow text if the reference and native families or available widths differ. Use the measured family, line rectangles and container dimensions together. Button color, background, fontWeight and padding are supported by the native schema; verify actual host paint rather than assuming unsupported fields. Include a concise strategyDeviation when an explicit Boss strategy differs from your operation. If the current artifact already satisfies the assigned browser-measured issue, return {"action":"verify","diagnosis":"specific measured evidence","changes":[]} rather than inventing a patch. A plain empty changes:[] response also requests independent verification, never automatic approval. A verification request triggers a fresh independent browser measurement; it is not an approval. Use a materially different correction or state new evidence; if neither is available, report a blocker. Return only JSON {"diagnosis":"cause with evidence","changes":[{"target":"authorized id","path":"style.margin.bottom","value":"1rem"}]}. Apply up to '.syndamorph_production_setting('developer_surgery_edits').' combined edits only to the explicit authorized nodes. Omit unused changes. Preserve text, links, block types, existing IDs and unrelated siblings. Never return a full node or plan. If a supported repair is impossible, use {"blocked":"capability|design_constraint|missing_evidence","diagnosis":"why"}.';
             if(($assignment['granularity']??'element')==='component')
                 $instruction.=' Component Surgery: diagnose dependent typography, line-height, padding and measured geometry as one problem. Make up to '.syndamorph_production_setting('developer_surgery_edits').' coordinated edits within the authorized component in one transaction. Do not repair one property while knowingly reintroducing another measured defect. Keep unrelated child content and siblings intact; do not regenerate the component.';
             if($assignment['strategy']==='contract_correction')$instruction.=' Correct the specific contract failure in previousAttempts before trying new style values.';
@@ -2424,7 +2388,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 'measurements'=>syndamorph_memory_measurements($newEvidence,syndamorph_memory_texts(syndamorph_collab_find($candidate['plan']['blocks'],$id)),8),
                 'pixelComparison'=>$newComparison,'imageOrder'=>$imageOrder),$reviewCap,$scopedScreenshots,'revision_validation',$reviewBinding,
             $candidateHandoff,array('copy'=>$newCopy,'browser'=>$newIssues,'pixels'=>$newComparison,'unresolved'=>$ledger['unresolved']),
-            $nativeReviewTools($candidate['artifact'],$newEvidence,$candidate['plan']));
+            $nativeReviewTools($candidate['artifact'],$newEvidence,$candidate['plan'],$best['identity']['version']+1));
         if(is_wp_error($targetReview)&&$targetReview->get_error_code()==='sm_agent_review_pending'){
             $terminationReason='validation_dispute_review';$reviewHold=$targetReview->get_error_data()['resolution'];
             syndamorph_dialogue_message('escalation','orchestrator','boss','revision_validation',$reviewBinding,$reviewHold,$on_event);
@@ -2582,7 +2546,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $status='uncompleted';
         if($terminationReason==='quality_resolved')$terminationReason='native_responsive_'.$nativeResponsive['status'];
     }
-    $functional=$nativeReviewFunctional??$functionalCheck($artifact,$best['evidence']);
+    $functional=$nativeReviewFunctional??$functionalCheck($artifact,$best['evidence'],$best['plan'],$best['identity']['version']);
     if(!in_array($functional['status'],array('not_applicable','passed'),true)){
         $status='uncompleted';
         if($terminationReason==='quality_resolved')$terminationReason='functional_validation_'.$functional['status'];
@@ -2605,7 +2569,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $ledger=syndamorph_dialogue_native_ledger($ledger,$specification,$finalBinding,$best['evidence'],
         $functional,$hostNative??array(),array('artifact'=>$artifact,'reference'=>$inspectReference,
             'plan'=>$best['plan'],'referenceHtml'=>$reference,'responsive'=>$nativeResponsive,
-            'visualApproved'=>$best['score']===0&&$bossQaApproved));
+            'rendererBuild'=>$renderer['build'],'visualApproved'=>$best['score']===0&&$bossQaApproved));
     if($on_event)$on_event('requirement_ledger',$ledger);
     if($ledger['format']==='structured'&&$ledger['unresolved']&&$terminationReason==='quality_resolved')
         $terminationReason='requirements_pending';

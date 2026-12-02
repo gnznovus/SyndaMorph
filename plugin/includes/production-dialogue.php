@@ -186,11 +186,33 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
         $proof=$nativeChecks[$interaction['id']]??null;
         if($proof!==null)$nativeChecks[$interaction['requirementId']]=$proof;
     }
+    $referenceSamples=$acceptanceContext['reference']??null;
+    $observation=is_array($referenceSamples)&&$samples?
+        syndamorph_correspondence_observation_sha($referenceSamples,$samples):null;
     foreach($ledger['requirements'] as &$row){
         $id=$row['id'];
         $check=$row['requirement']['check']??null;
         $measurement=$host['checks'][$id]??$nativeChecks[$id]??null;
         $evidenceId=isset($host['checks'][$id])?'native-host':'native-functional';
+        $receipt=$measurement['binding']??null;
+        if(is_array($receipt)){
+            $identity=$receipt['artifact']??array();
+            $artifact=$acceptanceContext['artifact']??array();
+            $preview=$artifact['preview']??null;
+            $source=$acceptanceContext['referenceHtml']??null;
+            $plan=$acceptanceContext['plan']??null;
+            if(($receipt['requirementId']??null)!==$id||($receipt['selector']??null)!==($check['selector']??null)||
+                ($identity['contentSha256']??null)!==$binding['artifactSha256']||
+                ($identity['artifactVersion']??null)!==$binding['artifactVersion']||
+                (isset($acceptanceContext['rendererBuild'])&&($identity['rendererBuild']??null)!==$acceptanceContext['rendererBuild'])||
+                ($observation!==null&&($identity['observationSha256']??null)!==$observation)||
+                (is_string($preview)&&($identity['previewSha256']??null)!==hash('sha256',$preview))||
+                (is_string($source)&&($identity['referenceSha256']??null)!==hash('sha256',$source))||
+                (is_array($plan)&&($identity['planSha256']??null)!==SyndaMorph_Job_Memory::fingerprint($plan))){
+                $measurement=array('status'=>'pending','reason'=>'stale_native_control_binding');
+                $evidenceId='invalidated-native-receipt';
+            }
+        }
         if($measurement===null&&isset($functionalProof[$id]))
             $measurement=array('status'=>'verified','viewports'=>array_column($functional['viewports'],'width'));
         // Explicit application-authored checks take precedence over inferred

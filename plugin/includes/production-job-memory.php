@@ -161,14 +161,17 @@ function syndamorph_memory_measurements(array $samples,array $texts=array(),int 
             if($texts && !in_array($text,$texts,true))continue;
             if(!$texts && $text==='' && count($elements)>0)continue;
             $item=array('text'=>mb_substr($text,0,110),'rect'=>$el['rect']??array(),
-                'styles'=>array_intersect_key($el['styles']??array(),array_flip(array('fontSize','fontWeight','color','lineHeight','letterSpacing','margin','gap','textAlign','textTransform',
-                    'borderTopWidth','borderTopStyle','borderTopColor'))));
+                'styles'=>array_intersect_key($el['styles']??array(),array_flip(array('fontFamily','fontSize','fontWeight','color','lineHeight','letterSpacing','padding','maxWidth','margin','gap',
+                    'textAlign','textTransform','borderTopWidth','borderTopStyle','borderTopColor'))));
             if(isset($el['node']))$item['node']=$el['node'];
             if(isset($el['textRect']))$item['textRect']=$el['textRect'];
-            if(!empty($el['lineRects']))$item['lines']=count($el['lineRects']);
+            if(!empty($el['lineRects'])){
+                $item['lines']=count($el['lineRects']);
+                if($texts)$item['lineRects']=array_slice($el['lineRects'],0,6);
+            }
             $parent=$snapshot[$el['parent']??-1]??null;
             if($parent)$item['parent']=array('node'=>$parent['node']??null,'rect'=>$parent['rect'],
-                'layout'=>array_intersect_key($parent['styles']??array(),array_flip(array('display','gap','alignItems','justifyContent'))));
+                'layout'=>array_intersect_key($parent['styles']??array(),array_flip(array('display','gap','alignItems','justifyContent','padding','maxWidth'))));
             $elements[]=$item;
             if(count($elements)>=$limit)break;
         }

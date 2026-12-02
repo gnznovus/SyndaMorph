@@ -99,8 +99,11 @@ function syndamorph_native_component_receipt(array $requirement,array $context):
             'reason'=>$injectsHostMarkup?'component_injects_host_document_markup':'host_document_obligations_deferred',
             'evidence'=>array('scope'=>'standalone_component','componentObligationPassed'=>!$injectsHostMarkup));
     }
-    if((str_contains($text,'self-contained')||str_contains($text,'independently embeddable'))&&
-        (str_contains($text,'external assets')||str_contains($text,'remote urls'))){
+    $externalConstraint=str_contains($text,'external assets')||str_contains($text,'remote urls')||
+        preg_match('/\bno external (?:images|fonts|scripts|iframes|resources|dependencies)\b/',$text)===1;
+    $nativeScope=str_contains($text,'native blocks')&&str_contains($text,'scoped style')&&
+        preg_match('/\bno external\b/',$text)===1;
+    if($externalConstraint&&($nativeScope||str_contains($text,'self-contained')||str_contains($text,'independently embeddable'))){
         $reference=$context['referenceHtml']??null;
         $deliveryMarkup=$content.(is_string($reference)?$reference:'');
         $active=preg_match('~<\s*(?:script|iframe|object|embed|form|link)\b|\bon[a-z]+\s*=~i',$deliveryMarkup)===1;
@@ -108,10 +111,12 @@ function syndamorph_native_component_receipt(array $requirement,array $context):
         $documentMarkup=$documentMarkup||preg_match('~<!doctype\b|<\s*/?\s*(?:html|head|body|title|meta|base)\b~i',$deliveryMarkup)===1;
         $styleOk=true;
         if(str_contains($text,'scoped style')){
-            $styleOk=is_string($reference)?syndamorph_native_reference_style_scope($reference):null;
+            if(!$nativeScope)$styleOk=is_string($reference)?syndamorph_native_reference_style_scope($reference):null;
             if(preg_match('~<style\b~i',$content)===1||($artifact['checks']['no_active_markup']??false)!==true)$styleOk=false;
         }
-        $status=($documentMarkup||$active||$external||$styleOk===false)?'failed':($styleOk===true?'verified':'pending');
+        $noImages=preg_match('/\bno (?:external )?(?:img|images)\b/i',(string)($requirement['acceptance']??''))===1;
+        $imagePresent=$noImages&&preg_match('~<\s*img\b~i',$content)===1;
+        $status=($documentMarkup||$active||$external||$imagePresent||$styleOk===false)?'failed':($styleOk===true?'verified':'pending');
         return array('status'=>$status,'owner'=>'implementation_qa',
             'reason'=>match($status){
                 'verified'=>'component_markup_and_dependency_constraints_verified',

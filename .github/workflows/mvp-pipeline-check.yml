@@ -23,12 +23,15 @@ on:
       - 'plugin/assets/production-learning.js'
       - 'plugin/includes/production-history.php'
       - 'plugin/includes/production-delivery.php'
+      - 'plugin/includes/production-correspondence.php'
       - 'plugin/includes/production-evidence.php'
       - 'tests/evidence-replay-wordpress.php'
       - 'tests/tool-recovery-wordpress.php'
       - 'tests/fixtures/gen-000054-tool-recovery.json'
       - 'tests/fixtures/gen-000053-evidence.json'
       - 'tests/delivery-replay-*'
+      - 'tests/native-binding-*'
+      - 'tests/fixtures/gen-000055-native-binding.json'
       - 'tests/fixtures/gen-000051-delivery.json'
       - 'plugin/includes/production-editor-learning.php'
       - 'plugin/assets/production-history.js'
@@ -165,12 +168,15 @@ on:
       - 'plugin/assets/production-learning.js'
       - 'plugin/includes/production-history.php'
       - 'plugin/includes/production-delivery.php'
+      - 'plugin/includes/production-correspondence.php'
       - 'plugin/includes/production-evidence.php'
       - 'tests/evidence-replay-wordpress.php'
       - 'tests/tool-recovery-wordpress.php'
       - 'tests/fixtures/gen-000054-tool-recovery.json'
       - 'tests/fixtures/gen-000053-evidence.json'
       - 'tests/delivery-replay-*'
+      - 'tests/native-binding-*'
+      - 'tests/fixtures/gen-000055-native-binding.json'
       - 'tests/fixtures/gen-000051-delivery.json'
       - 'plugin/includes/production-editor-learning.php'
       - 'plugin/assets/production-history.js'
@@ -223,6 +229,8 @@ jobs:
           php -l tests/tool-recovery-wordpress.php
           php -l tests/delivery-replay-wordpress.php
           node --check tests/delivery-replay-browser.cjs
+          php -l tests/native-binding-wordpress.php
+          node --check tests/native-binding-browser.cjs
           node --check plugin/assets/production-history.js
           node --check plugin/assets/production-learning.js
           php -l plugin/includes/production-learning.php
@@ -354,6 +362,8 @@ jobs:
           node tests/production-group-browser.cjs
           docker compose cp tests/fixtures/gen-000051-delivery.json wordpress:/tmp/gen-000051-delivery.json
           node tests/delivery-replay-browser.cjs
+          docker compose cp tests/fixtures/gen-000055-native-binding.json wordpress:/tmp/gen-000055-native-binding.json
+          node tests/native-binding-browser.cjs
           docker compose cp tests/fixtures/gen-000053-evidence.json wordpress:/tmp/gen-000053-evidence.json
           docker compose exec -T wordpress php < tests/evidence-replay-wordpress.php
           docker compose cp tests/fixtures/gen-000054-tool-recovery.json wordpress:/tmp/gen-000054-tool-recovery.json
