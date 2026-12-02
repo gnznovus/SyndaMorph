@@ -117,7 +117,7 @@ final class SyndaMorph_Job_Memory {
             // Group equivalent failure families, not raw model prose or hashes.
             $key=$outcome.'|'.implode('|',$regressions);
             if(!isset($patterns[$key]))$patterns[$key]=array(
-                'outcome'=>$outcome,'regressions'=>array_slice($regressions,0,4),
+                'outcome'=>$outcome,'regressions'=>array_slice($regressions,0,syndamorph_production_setting('stm_regressions_per_pattern')),
                 'count'=>0,'rounds'=>array(),'strategies'=>array());
             $patterns[$key]['count']++;
             $patterns[$key]['rounds'][]=$entry['round']??null;
@@ -133,14 +133,14 @@ final class SyndaMorph_Job_Memory {
         }
         usort($repeated,static fn($a,$b)=>$b['count']<=>$a['count']);
         $constraints=array();
-        foreach(array_slice($repeated,0,3) as $pattern) {
+        foreach(array_slice($repeated,0,syndamorph_production_setting('stm_failure_patterns')) as $pattern) {
             $issueText=$pattern['regressions']?implode(', ',$pattern['regressions']):$pattern['outcome'];
             $constraints[]='Repeated '.$issueText.' in '.($pattern['count']).' attempts: change approach or show new measurements before retrying.';
         }
         $last=end($recent);
         return array(
             'recentAttempts'=>$recent,
-            'repeatedFailures'=>array_slice($repeated,0,3),
+            'repeatedFailures'=>array_slice($repeated,0,syndamorph_production_setting('stm_failure_patterns')),
             'nextConstraints'=>$constraints,
             'lastOutcome'=>is_array($last)?($last['outcome']??$last['validation']??null):null,
         );
