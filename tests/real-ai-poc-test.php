@@ -2472,6 +2472,39 @@ expect(is_wp_error(syndamorph_compile_block_plan(wp_json_encode($semanticPlan)))
     'GEN-048 semantic section accepted an accessible name different from its H2.');
 echo "PASS: GEN-048 named native semantic section compiler contract\\n";
 
+$nativeSectionSample=array('width'=>375,'snapshot'=>array('overflow'=>false,
+    'installedFonts'=>array('status'=>'ready'),
+    'elements'=>array(
+        array('node'=>'hero','tag'=>'SECTION','visible'=>true,'styles'=>array('backgroundColor'=>'rgb(24, 40, 58)'),
+            'accessibility'=>array('attributes'=>array('aria-label'=>'Welcome'))),
+        array('node'=>'hero-heading','tag'=>'H2','visible'=>true,'normalizedText'=>'Welcome',
+            'rect'=>array(10,20,250,50),
+            'styles'=>array('color'=>'rgb(255, 255, 255)','fontFamily'=>'Manrope, sans-serif')),
+        array('node'=>'hero-intro','tag'=>'P','visible'=>true,'normalizedText'=>'Explore a restful stay.',
+            'rect'=>array(10,90,250,60),
+            'styles'=>array('color'=>'rgb(217, 226, 236)','fontFamily'=>'Manrope, sans-serif')),
+        array('node'=>'hero-cta','tag'=>'A','visible'=>true,'normalizedText'=>'Explore',
+            'rect'=>array(10,180,120,44),
+            'styles'=>array('color'=>'rgb(24, 40, 58)','backgroundColor'=>'rgb(232, 194, 122)')))));
+$nativeAcceptanceContext=array('artifact'=>$semanticArtifact,'reference'=>array($nativeSectionSample),
+    'responsive'=>array('status'=>'passed'),'visualApproved'=>true);
+foreach(array('semantics','heading','intro','contrast','touch-target','premium-style','font',
+    'responsive-widths','mobile-stack','fluid-spacing','no-external','native-compat') as $kind){
+    $receipt=syndamorph_native_acceptance_receipt(array('id'=>'hero-'.$kind,
+        'requirement'=>$kind==='font'?'Use installed Manrope family':$kind),
+        array($nativeSectionSample),$nativeAcceptanceContext);
+    if($kind==='fluid-spacing')continue; // No clamp in this minimal fixture.
+    expect(($receipt['status']??null)==='verified',
+        'GEN-048 evidence-bound native acceptance failed for '.$kind);
+}
+$unlabelled=$nativeSectionSample;
+unset($unlabelled['snapshot']['elements'][0]['accessibility']);
+expect(syndamorph_native_acceptance_receipt(array('id'=>'hero-semantics'),
+    array($unlabelled),$nativeAcceptanceContext)['status']==='failed',
+    'GEN-048 unnamed semantic landmark incorrectly passed native acceptance.');
+echo "PASS: GEN-048 measured native acceptance and unnamed landmark rejection\\n";
+
+
 // GEN-048: compiler nodes are not native DOM ids; link and focus must be measured separately.
 $nativeAnchor=array('node'=>'hero-cta','tag'=>'A','id'=>'','visible'=>true,'href'=>'#explore',
     'keyboardReachable'=>true,'normalizedText'=>'Explore our hotel');
