@@ -96,6 +96,54 @@ final class SyndaMorph_Job_Memory {
             return $delta;
         },array_slice($attempts,-max(1,min(5,$limit))));
     }
+    /**
+     * RAM-only short-term repair context. All data is derived from recorded
+     * attempts; never keep another transcript or persistent memory store.
+     */
+    public function stm(string $id,array $related=array(),int $limit=4): array {
+        $recent=$this->feedback($id,$related,max(1,min(5,$limit)));
+        $patterns=array();
+        foreach($recent as $entry) {
+            if(!empty($entry['accepted']))continue;
+            $outcome=(string)($entry['outcome']??$entry['validation']??'unknown');
+            $regressions=array();
+            foreach((array)($entry['introducedIssues']??array()) as $issue) {
+                if(is_array($issue))$regressions[]=(string)($issue['id']??$issue['detail']??'');
+                elseif(is_string($issue))$regressions[]=$issue;
+            }
+            $regressions=array_values(array_unique(array_filter($regressions)));
+            sort($regressions);
+            // Group equivalent failure families, not raw model prose or hashes.
+            $key=$outcome.'|'.implode('|',$regressions);
+            if(!isset($patterns[$key]))$patterns[$key]=array(
+                'outcome'=>$outcome,'regressions'=>array_slice($regressions,0,4),
+                'count'=>0,'rounds'=>array(),'strategies'=>array());
+            $patterns[$key]['count']++;
+            $patterns[$key]['rounds'][]=$entry['round']??null;
+            $strategy=(string)($entry['strategy']??'');
+            if($strategy!=='')$patterns[$key]['strategies'][$strategy]=true;
+        }
+        $repeated=array();
+        foreach($patterns as $pattern) {
+            if($pattern['count']<2)continue;
+            $pattern['strategies']=array_keys($pattern['strategies']);
+            $pattern['rounds']=array_values(array_filter($pattern['rounds'],static fn($value)=>$value!==null));
+            $repeated[]=$pattern;
+        }
+        usort($repeated,static fn($a,$b)=>$b['count']<=>$a['count']);
+        $constraints=array();
+        foreach(array_slice($repeated,0,3) as $pattern) {
+            $issueText=$pattern['regressions']?implode(', ',$pattern['regressions']):$pattern['outcome'];
+            $constraints[]='Repeated '.$issueText.' in '.($pattern['count']).' attempts: change approach or show new measurements before retrying.';
+        }
+        $last=end($recent);
+        return array(
+            'recentAttempts'=>$recent,
+            'repeatedFailures'=>array_slice($repeated,0,3),
+            'nextConstraints'=>$constraints,
+            'lastOutcome'=>is_array($last)?($last['outcome']??$last['validation']??null):null,
+        );
+    }
     public function snapshot(): array { return array('version'=>1,'brief'=>$this->brief,'attempts'=>$this->attempts,'uniqueCandidates'=>count(array_replace(array(),...array_values($this->seen))),'stalled'=>$this->stalled); }
 }
 /** Compact data for a task. Full evidence remains in the private archive. */
