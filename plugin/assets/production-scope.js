@@ -311,6 +311,10 @@
             return;
         }
         if (!candidate.eligible) throw new Error('This section is still pending source or production QA.');
+        if (candidate.boundEditorReceipt?.passed) {
+            manifest=await request(url(),{action:'save_pattern',region:id});
+            return;
+        }
         if (candidate.assetKind || candidate.verifiedLayout) {
             const count = window.SyndaMorphAIExport.validateNative(candidate.content, 200,
                 ['recordedHeader','desktopOffer','firstFold','recordedNewsletter'].includes(candidate.verifiedLayout));

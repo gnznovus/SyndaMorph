@@ -1107,21 +1107,23 @@ function syndamorph_scope_candidate(array $manifest,string $key): ?array {
     }
     if(empty($region['attempts']))return null;
     $attempt=end($region['attempts']);
+    $final=syndamorph_history_latest($attempt['id'],'job_complete');
     if(($attempt['status']??null)==='verification_pending'){
         $pending=syndamorph_history_latest($attempt['id'],'delivery_pending');
         if(!$pending||!syndamorph_delivery_pending($pending))return null;
-        return array('id'=>$attempt['id'],'content'=>$pending['artifact']['content'],
-            'checksum'=>$pending['deliveryVerification']['contentSha256'],'eligible'=>false,
-            'deliveryEvidenceSha256'=>$pending['deliveryVerification']['evidenceSha256'],
-            'sourceAcceptance'=>$pending['sourceAcceptance']??null);
+        if(($final['deliveryVerification']['evidenceSha256']??null)!==$pending['deliveryVerification']['evidenceSha256'])
+            return array('id'=>$attempt['id'],'content'=>$pending['artifact']['content'],
+                'checksum'=>$pending['deliveryVerification']['contentSha256'],'eligible'=>false,
+                'deliveryEvidenceSha256'=>$pending['deliveryVerification']['evidenceSha256'],
+                'sourceAcceptance'=>$pending['sourceAcceptance']??null);
     }
-    $final=syndamorph_history_latest($attempt['id'],'job_complete');
     if(empty($final['artifact']['content']))return null;
     $final=syndamorph_history_responsive_result($attempt['id'],$final);
     $checksum=hash('sha256',$final['artifact']['content']);
     $hostChecks=syndamorph_design_host_checks($final['designApproval']['productionSpecification']??array());
     return array('id'=>$attempt['id'],'content'=>$final['artifact']['content'],
         'checksum'=>$checksum,'sourceAcceptance'=>$final['sourceAcceptance']??null,'hostChecks'=>$hostChecks,
+        'boundEditorReceipt'=>$final['deliveryVerification']['editor']??null,
         'eligible'=>!empty($final['sourceAcceptance']['passed'])&&!empty($final['quality']['bossApproved'])&&
             syndamorph_history_delivery_ready($final,$checksum)&&
             ($final['sourceAcceptance']['id']??null)===$key&&hash_equals((string)($final['sourceAcceptance']['artifactSha256']??''),$checksum)&&
@@ -1174,7 +1176,9 @@ function syndamorph_scope_save_pattern(array $manifest,string $key,?array $image
             'region'=>$key,'checkpoint'=>$region['checkpoint'],'editor'=>$imageEditor,'qa'=>$fresh));
     }else{
         $validation=$candidate?syndamorph_history_latest($candidate['id'],'editor_validation'):null;
-        if(empty($candidate['eligible'])||empty($validation['passed'])||empty($validation['completionEligible'])||
+        $verified=$candidate['boundEditorReceipt']??null;
+        $editorEligible=$verified!==null?$verified===$validation:!empty($validation['completionEligible']);
+        if(empty($candidate['eligible'])||empty($validation['passed'])||!$editorEligible||
             !hash_equals($candidate['checksum'],(string)($validation['contentSha256']??'')))
             return syndamorph_scope_error('editor','The region must pass all QA and Gutenberg validation before saving.');
     }
