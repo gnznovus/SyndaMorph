@@ -141,6 +141,32 @@ function syndamorph_tabs_design_copy(string $html,array $interactions): array {
  * Verify provisional native CTA links against independent browser DOM and
  * keyboard focus receipts; this does not claim the host destination exists.
  */
+/** Resolve a spec Group or leaf ID to its measured DOM descendants, not guessed selectors. */
+function syndamorph_native_target_anchor(array $elements,string $target): array {
+    $matches=array();
+    foreach($elements as $index=>$el){
+        if(($el['tag']??null)!=='A'||($el['visible']??false)!==true)continue;
+        $parent=$index;$seen=array();$owned=false;
+        while(is_int($parent)&&isset($elements[$parent])&&!isset($seen[$parent])){
+            $seen[$parent]=true;
+            if(($elements[$parent]['node']??null)===$target){$owned=true;break;}
+            $parent=$elements[$parent]['parent']??null;
+        }
+        if($owned)$matches[]=$el;
+    }
+    return $matches;
+}
+
+/** A bounded, independently measured native link receipt; no host destination claim. */
+function syndamorph_native_anchor_qualifies(array $element,?string $expectedHref=null): bool {
+    $href=$element['href']??null;
+    return is_string($href)&&($expectedHref===null||$href===$expectedHref)&&
+        (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$href)===1||
+         preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1)&&
+        trim((string)($element['normalizedText']??$element['text']??''))!==''&&
+        ($element['keyboardReachable']??false)===true;
+}
+
 function syndamorph_native_local_link_checks(array $specification,array $samples): array {
     $result=array();
     foreach(($specification['requirements']??array()) as $requirement){
@@ -151,6 +177,7 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         $text=strtolower((string)($requirement['requirement']??'').' '.(string)($requirement['acceptance']??''));
         $link=($requirement['dimension']??'')==='functional'&&(
             (($check['kind']??'')==='link'&&is_string($check['value']??null))||
+            (($check['kind']??'')==='element'&&($check['selector']??'')==='a')||
             (str_contains($text,'provisional')&&
              (str_contains($text,'link')||str_contains($text,'button')||str_contains($text,'call-to-action'))));
         $focus=($requirement['dimension']??'')==='accessibility'&&
@@ -160,22 +187,16 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         $views=array();$hasMissingEvidence=false;
         foreach($samples as $sample){
             $snapshot=$sample['snapshot']??array();
-            $anchors=array_values(array_filter($snapshot['elements']??array(),
-                static fn($el)=>($el['node']??null)===$target&&($el['tag']??null)==='A'&&
-                    ($el['visible']??false)===true));
+            $anchors=syndamorph_native_target_anchor($snapshot['elements']??array(),$target);
             $expectedHref=$link?($check['value']??null):null;
-            $links=array_values(array_filter($anchors,static function($el)use($expectedHref){
-                $href=$el['href']??null;
-                return is_string($href)&&($expectedHref===null||$href===$expectedHref)&&
-                    (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$href)===1||
-                     preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1)&&
-                    trim((string)($el['normalizedText']??$el['text']??''))!==''&&
-                    ($el['keyboardReachable']??false)===true;
-            }));
+            $links=array_values(array_filter($anchors,
+                static fn($el)=>syndamorph_native_anchor_qualifies($el,$expectedHref)));
             $proofAvailable=is_array($snapshot['keyboardFocus']??null);
             if($focus&&!$proofAvailable)$hasMissingEvidence=true;
             $proofs=$proofAvailable?array_values(array_filter($snapshot['keyboardFocus'],
-                static fn($proof)=>($proof['node']??null)===$target&&
+                static fn($proof)=>count($links)===1&&
+                    ($proof['node']??null)===($links[0]['node']??null)&&
+                    ($proof['href']??null)===$links[0]['href']&&
                     ($proof['keyboardFocused']??false)===true&&
                     ($proof['focusVisible']??false)===true&&
                     ($proof['indicatorVisible']??false)===true)):array();
@@ -190,7 +211,7 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         $verified=$views&&array_filter($views,static fn($row)=>!$row['passed'])===array();
         $result[$id]=array('status'=>$verified?'verified':'uncertain','owner'=>'browser',
             'evidence'=>$views,'destinationStatus'=>$link?'provisional_host_integration':'not_applicable');
-        if($hasMissingEvidence)$result[$id]['reason']='renderer_keyboard_focus_evidence_missing';
+        if($hasMissingEvidence)$result[$id]['reason']='renderer_keyboard_focus_evidence_missing_or_stale_build';
     }
     return $result;
 }
