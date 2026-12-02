@@ -23,7 +23,9 @@ function syndamorph_production_tool(string $role,string $name,array $args) {
             $viewports=$args['viewports']??array(1440,768,375);
             if(!is_string($html)||!is_array($viewports))return syndamorph_inspection_failure('request_invalid');
             $build=null;
-            $result=syndamorph_collab_inspect($html,$viewports,$build);
+            $capabilities=isset($GLOBALS['syndamorph_production_renderer_build'])
+                ?SYNDAMORPH_NATIVE_INSPECTION_CAPABILITIES:array();
+            $result=syndamorph_collab_inspect($html,$viewports,$build,null,null,null,$capabilities);
             if(!is_wp_error($result)&&$build!==null&&isset($GLOBALS['syndamorph_production_renderer_build'])&&
                 $build!==$GLOBALS['syndamorph_production_renderer_build'])
                 return syndamorph_inspection_failure('protocol_mismatch',array('rendererBuild'=>$build,'previousRendererBuild'=>$GLOBALS['syndamorph_production_renderer_build']));

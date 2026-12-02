@@ -935,36 +935,58 @@ process.stdin.on('end', async () => {
                     status:fontFrame.ready?'ready':'failed',loaded:fontFrame.loaded};
                 // Independent keyboard-tab focus evidence. Browser navigation
                 // never activates links; clear focus before screenshot capture.
-                const priorBodyTabIndex=await page.evaluate(()=>document.body.getAttribute('tabindex'));
-                await page.evaluate(()=>{
+                const focusCandidates=await page.evaluate(()=>{
+                    const candidates=[...document.querySelectorAll(
+                        'a,area,button,input,select,textarea,summary,[tabindex],[contenteditable],audio[controls],video[controls]')];
+                    const indicator=el=>{
+                        const s=getComputedStyle(el);
+                        return [s.outlineStyle,s.outlineWidth,s.outlineColor,s.outlineOffset,s.boxShadow];
+                    };
+                    const before=new Map(candidates.map((el,index)=>[el,{index,indicator:indicator(el)}]));
+                    const priorTabIndex=document.body.getAttribute('tabindex');
                     document.body.setAttribute('tabindex','-1');
                     document.body.focus();
+                    window.__smKeyboardInspection={before,indicator,priorTabIndex};
+                    return candidates.length;
                 });
                 const keyboardFocus=[];
                 const observed=new Set();
-                for(let step=0;step<12;step++){
-                    await page.keyboard.press('Tab');
-                    const proof=await page.evaluate(()=>{
-                        const el=document.activeElement;
-                        if(!el||el.tagName!=='A')return null;
-                        const s=getComputedStyle(el),outline=parseFloat(s.outlineWidth)>0&&
-                            !['none','hidden'].includes(s.outlineStyle)&&
-                            !['transparent','rgba(0, 0, 0, 0)'].includes(s.outlineColor);
-                        const visible=el.matches(':focus-visible');
-                        return {node:(el.getAttribute('data-sm-node')||el.parentElement?.getAttribute('data-sm-node')||'').slice(0,128),
-                            href:el.getAttribute('href')?.slice(0,300)||null,
-                            text:(el.textContent||'').trim().replace(/\s+/gu,' ').slice(0,160),
-                            keyboardFocused:true,focusVisible:visible,indicatorVisible:visible&&(outline||s.boxShadow!=='none')};
+                try {
+                    for(let step=0;step<=focusCandidates;step++){
+                        await page.keyboard.press('Tab');
+                        const proof=await page.evaluate(()=>{
+                            const el=document.activeElement;
+                            const {before,indicator}=window.__smKeyboardInspection;
+                            const original=before.get(el);
+                            if(!original)return null;
+                            const current=indicator(el);
+                            const [style,width,color,,shadow]=current;
+                            const outline=parseFloat(width)>0&&!['none','hidden'].includes(style)&&
+                                !['transparent','rgba(0, 0, 0, 0)'].includes(color);
+                            const visible=el.matches(':focus-visible');
+                            const changed=current.some((value,index)=>value!==original.indicator[index]);
+                            const normalize=value=>(value||'').trim().replace(/\s+/gu,' ').slice(0,160);
+                            return {index:original.index,tag:el.tagName,
+                                node:(el.getAttribute('data-sm-node')||el.parentElement?.getAttribute('data-sm-node')||'').slice(0,128),
+                                href:el.getAttribute('href')?.slice(0,300)||null,
+                                text:normalize(el.textContent),keyboardFocused:true,
+                                focusVisible:visible,indicatorVisible:visible&&changed&&(outline||shadow!=='none')};
+                        });
+                        // Once focus leaves the document or revisits a control,
+                        // this isolated document's Tab order has been traversed.
+                        if(!proof||observed.has(proof.index))break;
+                        observed.add(proof.index);
+                        keyboardFocus.push(proof);
+                    }
+                } finally {
+                    await page.evaluate(()=>{
+                        const {priorTabIndex}=window.__smKeyboardInspection;
+                        if(priorTabIndex===null)document.body.removeAttribute('tabindex');
+                        else document.body.setAttribute('tabindex',priorTabIndex);
+                        document.activeElement?.blur();
+                        delete window.__smKeyboardInspection;
                     });
-                    if(!proof)continue;
-                    const key=proof.node+'|'+proof.href+'|'+proof.text;
-                    if(!observed.has(key)){keyboardFocus.push(proof);observed.add(key);}
                 }
-                await page.evaluate(old=>{
-                    if(old===null)document.body.removeAttribute('tabindex');
-                    else document.body.setAttribute('tabindex',old);
-                    document.activeElement?.blur();
-                },priorBodyTabIndex);
                 snapshot.keyboardFocus=keyboardFocus;
                 await a11yPage.setViewportSize({width,height:HEIGHT});
                 await waitForInstalledFonts(a11yPage);

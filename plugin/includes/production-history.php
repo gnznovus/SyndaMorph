@@ -7,6 +7,7 @@ require_once __DIR__.'/production-learning.php';
 require_once __DIR__.'/production-tabs.php';
 require_once __DIR__.'/production-responsive.php';
 require_once __DIR__.'/production-design-evidence.php';
+require_once __DIR__.'/production-delivery.php';
 
 function syndamorph_history_tables(): array {
     global $wpdb;
@@ -93,6 +94,7 @@ function syndamorph_history_append( int $id, string $event, array $data ): int {
     $event_id=(int)$wpdb->insert_id;
     $update = array( 'updated_at' => gmdate( 'Y-m-d H:i:s' ) );
     if ( 'job_complete' === $event ) { $update['status'] = 'generated' === ($data['status'] ?? '') ? 'completed' : (in_array(($data['status'] ?? ''),array('uncompleted','needs_review','failed','completed','stopped','aborted','paused'),true) ? $data['status'] : 'needs_review'); }
+    if ( 'delivery_pending' === $event ) { $update['status'] = 'verification_pending'; }
     if ( 'job_error' === $event ) { $update['status'] = 'failed'; }
     if ( 'job_resumed' === $event ) { $update['status'] = 'running'; }
     if ( 'editor_validation' === $event && !empty($data['passed']) && !empty($data['completionEligible']) ) { $update['status'] = 'completed'; }
@@ -114,8 +116,17 @@ function syndamorph_history_latest(int $id,string $type): ?array {
 }
 
 /** Older archives may lack a typed ledger. Current jobs require a bound Boss delivery decision. */
+function syndamorph_history_result_event(array $result): string {
+    return syndamorph_delivery_pending($result)?'delivery_pending':'job_complete';
+}
+
 function syndamorph_history_delivery_ready(array $final,string $checksum): bool {
     if(!empty($final['quality']['reviewPending']))return false;
+    if(isset($final['deliveryVerification'])&&
+        (($final['quality']['deliveryDecision']['payload']['evidenceSha256']??null)!==
+            ($final['deliveryVerification']['finalEvidenceSha256']??null)||
+         ($final['deliveryVerification']['editor']['passed']??null)!==true||
+         ($final['stageStatus']['wordpressEditor']??null)!=='passed'))return false;
     $ledger=$final['requirementLedger']??null;
     if($ledger===null)return true;
     $format=$ledger['format']??null;
@@ -124,6 +135,191 @@ function syndamorph_history_delivery_ready(array $final,string $checksum): bool 
     $decision=$final['quality']['deliveryDecision']??array();
     return $checksReady&&($ledger['deliveryArtifactSha256']??null)===$checksum&&
         ($decision['decision']??null)==='approved'&&($decision['payload']['artifactSha256']??null)===$checksum;
+}
+
+function syndamorph_history_editor_block_count(string $content): ?int {
+    $actual=0;
+    $verify=static function(array $nodes)use(&$verify,&$actual):bool{
+        foreach($nodes as $node){
+            $name=$node['blockName']??null;
+            if(!is_string($name)||(!str_starts_with($name,'core/')&&$name!=='syndamorph/tabs'))return false;
+            if(!WP_Block_Type_Registry::get_instance()->is_registered($name)||
+                ($name==='syndamorph/tabs'&&syndamorph_tabs_decode($node['attrs']['panelData']??null)===null))return false;
+            if(++$actual>200||!$verify($node['innerBlocks']??array()))return false;
+        }
+        return true;
+    };
+    $nodes=parse_blocks($content);
+    return is_array($nodes)&&$verify($nodes)&&$actual>0?$actual:null;
+}
+
+/** Replay only a completed response from the latest delivery dispatch. */
+function syndamorph_history_delivery_call(int $id): ?array {
+    global $wpdb;
+    list(,$events)=syndamorph_history_tables();
+    $dispatch=(int)$wpdb->get_var($wpdb->prepare(
+        "SELECT MAX(id) FROM $events WHERE job_id=%d AND event_type='delivery_dispatch'",$id));
+    if(!$dispatch)return null;
+    $rows=$wpdb->get_results($wpdb->prepare(
+        "SELECT event_type,payload FROM $events WHERE job_id=%d AND id>%d
+         AND event_type IN ('agent_start','agent_delta','agent_complete','agent_failure','agent_reconciled') ORDER BY id",
+        $id,$dispatch),ARRAY_A);
+    $calls=is_array($rows)?syndamorph_job_resume_call_records($rows):null;
+    if(!is_array($calls)||count($calls)!==1)return null;
+    $call=$calls[0];
+    return ($call['role']??null)==='boss'&&($call['task']??null)==='delivery_decision'&&
+        trim($call['text']??'')!==''?$call:null;
+}
+
+/** An editor submission advances only the same retained artifact and evidence. */
+function syndamorph_history_submit_delivery_editor(int $id,string $checksum,string $evidence,bool $passed,int $count,string $kind) {
+    global $wpdb;
+    [$jobs,$events]=syndamorph_history_tables();
+    $lock='sm_delivery_'.substr(hash('sha256',$jobs.':'.$id),0,32);
+    if((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,0)',$lock))!=='1')
+        return new WP_Error('sm_delivery_busy','Delivery verification for this job is already in progress.',array('status'=>409));
+    try{
+        $row=$wpdb->get_row($wpdb->prepare("SELECT category,status,context FROM $jobs WHERE id=%d",$id),ARRAY_A);
+        $pending=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,payload FROM $events WHERE job_id=%d AND event_type='delivery_pending' ORDER BY id DESC LIMIT 1",$id),ARRAY_A);
+        $terminal=$wpdb->get_row($wpdb->prepare(
+            "SELECT id,payload FROM $events WHERE job_id=%d AND event_type IN ('job_complete','job_error') ORDER BY id DESC LIMIT 1",$id),ARRAY_A);
+        $final=json_decode($pending['payload']??'',true);
+        if(!$row||$row['category']!=='GEN'||!is_array($final)||!syndamorph_delivery_pending($final)||
+            ($final['deliveryVerification']['evidenceSha256']??null)!==$evidence||
+            ($final['artifact']['contentSha256']??null)!==$checksum||
+            !hash_equals($checksum,hash('sha256',$final['artifact']['content']??'')))
+            return new WP_Error('sm_delivery_stale','This editor submission does not match the current delivery checkpoint.',array('status'=>409));
+        if((int)($terminal['id']??0)>(int)$pending['id']){
+            $done=json_decode($terminal['payload'],true);
+            if(($done['artifact']['contentSha256']??null)===$checksum&&
+                ($done['deliveryVerification']['evidenceSha256']??null)===$evidence)
+                return rest_ensure_response(array('status'=>$row['status'],'recorded'=>true,'result'=>$done));
+            return new WP_Error('sm_delivery_state','Delivery is closed for this checkpoint.',array('status'=>409));
+        }
+        if($row['status']!=='verification_pending'&&$row['status']!=='running')
+            return new WP_Error('sm_delivery_state','The job can no longer continue from this delivery checkpoint.',array('status'=>409));
+        $cancelled=static function()use($id,$final):?WP_REST_Response{
+            $action=syndamorph_job_control_requested($id);
+            if(!in_array($action,array('stop','abort'),true))return null;
+            $result=array_replace($final,array('status'=>$action==='stop'?'stopped':'aborted','controlAction'=>$action));
+            syndamorph_history_append($id,'job_complete',$result);
+            return rest_ensure_response(array('status'=>$result['status'],'recorded'=>true,'result'=>$result));
+        };
+        if($cancelledResult=$cancelled())return $cancelledResult;
+        if($passed&&syndamorph_history_editor_block_count($final['artifact']['content'])!==$count)
+            return new WP_Error('sm_native_validation','The registered native block count differs from the editor receipt.',array('status'=>422));
+        $receipt=array('passed'=>$passed,'contentSha256'=>$checksum,'checkpointEvidenceSha256'=>$evidence,
+            'blockCount'=>$passed?$count:null,'failureKind'=>$passed?null:$kind);
+        $last=syndamorph_history_latest($id,'editor_validation');
+        if(($last['checkpointEvidenceSha256']??null)===$evidence&&($last['passed']??null)===true&&!$passed)
+            $receipt=$last; // A late failure cannot revoke an already verified identical serialization.
+        $context=json_decode($row['context'],true);
+        $source=$context['sourceEvidence']??null;
+        $recovered=syndamorph_history_latest($id,'delivery_evidence_recovered');
+        if(($recovered['checkpointEvidenceSha256']??null)===$evidence)$final=$recovered['result'];
+        $recollected=false;
+        if($receipt['passed']){
+            $ready=syndamorph_inspection_ready($final['quality']['viewportWidths'],SYNDAMORPH_NATIVE_INSPECTION_CAPABILITIES);
+            if(is_wp_error($ready)){
+                if($last!==$receipt)syndamorph_history_append($id,'editor_validation',$receipt);
+                return $ready;
+            }
+            $needsProof=$ready['build']!==$final['deliveryVerification']['rendererBuild']||
+                in_array('pending',array_intersect_key($final['stageStatus'],array('functional'=>1,'responsive'=>1,'hostAccessibility'=>1)),true);
+            if($needsProof){
+                $retained=syndamorph_history_best_candidate($id);
+                if(is_wp_error($retained))return $retained;
+                if(!$retained)return new WP_Error('sm_delivery_stale','The retained native proof checkpoint is missing.',array('status'=>409));
+                $fresh=syndamorph_delivery_recollect($final,$retained,$ready,$source);
+                if(is_wp_error($fresh)){
+                    if($last!==$receipt)syndamorph_history_append($id,'editor_validation',$receipt);
+                    return $fresh;
+                }
+                $final=$fresh;
+                syndamorph_history_append($id,'delivery_evidence_recovered',array('checkpointEvidenceSha256'=>$evidence,'result'=>$final));
+                $recollected=true;
+            }
+        }
+        $updated=syndamorph_delivery_reconcile_editor($final,$receipt);
+        if(is_wp_error($updated))return $updated;
+        if($last!==$receipt)syndamorph_history_append($id,'editor_validation',$receipt);
+        if($last!==$receipt||$recollected||syndamorph_history_latest($id,'requirement_ledger')!==$updated['requirementLedger'])
+            syndamorph_history_append($id,'requirement_ledger',$updated['requirementLedger']);
+        if(!syndamorph_delivery_evidence_ready($updated,$source)){
+            return rest_ensure_response(array('status'=>'verification_pending','recorded'=>true,'result'=>$updated));
+        }
+        if($cancelledResult=$cancelled())return $cancelledResult;
+        // A persisted owner decision is reusable only for the identical
+        // requirement and editor evidence. Retrying an HTTP response is free.
+        $known=syndamorph_history_latest($id,'agent_decision');
+        $result=is_array($known)?syndamorph_delivery_apply_boss_decision($updated,$known):null;
+        $binding=$updated['deliveryVerification']['finalEvidenceSha256'];
+        $previous=syndamorph_history_latest($id,'delivery_dispatch');
+        if(!is_array($result)&&$previous){
+            $saved=syndamorph_history_delivery_call($id);
+            if(!$saved)
+                return new WP_Error('sm_delivery_dispatch_unresolved','An earlier Boss delivery request may have been dispatched. Resolve that request before retrying.',array('status'=>409));
+            if(($previous['evidenceSha256']??null)===$binding){
+                $result=syndamorph_delivery_boss_review($updated,static fn()=>$saved['text'],
+                    static fn($type,$data)=>syndamorph_history_append($id,$type,$data),0);
+                if(is_wp_error($result))return $result;
+            }
+        }
+        if(is_array($result)){
+            $account=syndamorph_history_account($id,true);
+            foreach(array('usage','estimatedCostUsd','unmeteredReserveUsd') as $field)$result[$field]=$account[$field];
+            $result['agentMetrics']=$account['metrics'];
+            syndamorph_history_append($id,'job_complete',$result);
+            return rest_ensure_response(array('status'=>$result['status'],'recorded'=>true,'result'=>$result));
+        }
+        if(get_transient('syndamorph_ai_real_job_lock'))
+            return new WP_Error('sm_team_busy','Another production job is running.',array('status'=>429));
+        if(wp_json_encode($context['settings']??array())!==wp_json_encode(syndamorph_models_settings()))
+            return new WP_Error('sm_delivery_settings','Restore the model and budget settings saved with this job before continuing.',array('status'=>409));
+        $account=syndamorph_history_account($id,true);
+        if(!$account['costBounded'])
+            return new WP_Error('sm_delivery_budget','Previous attempts cannot be safely bounded.',array('status'=>409));
+        $limit=$context['scope']['budgetUsd']??null;
+        if(!empty($context['scope']['id'])){
+            $manifest=syndamorph_history_latest((int)$context['scope']['id'],'scope_manifest');
+            if(!$manifest)return new WP_Error('sm_delivery_budget','The parent scope budget is unavailable.',array('status'=>409));
+            $manifest=syndamorph_scope_status($manifest);
+            if(!$manifest['costBounded'])return new WP_Error('sm_delivery_budget','The parent scope has unbounded attempts.',array('status'=>409));
+            $outside=max(0,$manifest['spentUsd']+$manifest['unmeteredReserveUsd']-$account['estimatedCostUsd']-$account['unmeteredReserveUsd']);
+            $limit=min((float)$limit,max(0,(float)$manifest['budgetUsd']-$outside));
+        }
+        $preferences=$GLOBALS['syndamorph_production_preferences']??null;
+        syndamorph_production_preferences_pin($context['productionPreferences']??null);
+        set_transient('syndamorph_ai_real_job_lock',1,syndamorph_production_setting('job_seconds'));
+        $GLOBALS['syndamorph_active_job_id']=$id;
+        $emit=static function(string $type,array $data)use($id,$binding):void{
+            if($type==='agent_start'&&($data['task']??null)==='delivery_decision')
+                syndamorph_history_append($id,'delivery_dispatch',array('evidenceSha256'=>$binding,'requestId'=>$data['requestId']??null));
+            syndamorph_history_append($id,$type,$data);
+        };
+        try{
+            $result=syndamorph_collab_run($context['brief'],true,$emit,false,$source,$limit,null,
+                array('account'=>array('usage'=>$account['usage'],'completedCalls'=>$account['completedCalls'],
+                    'unmeteredReserveUsd'=>$account['unmeteredReserveUsd'],'metrics'=>$account['metrics']),
+                    'deliveryVerification'=>$updated));
+            if($cancelledResult=$cancelled())return $cancelledResult;
+            if(is_wp_error($result)){
+                syndamorph_history_append($id,'delivery_blocked',array('code'=>$result->get_error_code(),'message'=>$result->get_error_message(),
+                    'evidenceSha256'=>$binding));
+                return $result;
+            }
+            syndamorph_history_append($id,'job_complete',$result);
+            return rest_ensure_response(array('status'=>$result['status'],'recorded'=>true,'result'=>$result));
+        } finally {
+            unset($GLOBALS['syndamorph_active_job_id']);
+            if($preferences===null)unset($GLOBALS['syndamorph_production_preferences']);
+            else $GLOBALS['syndamorph_production_preferences']=$preferences;
+            delete_transient('syndamorph_ai_real_job_lock');
+        }
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));
+    }
 }
 
 /** Reinspection supplies supplemental evidence for the exact archived artifact and preview. */
@@ -487,8 +683,9 @@ add_action( 'rest_api_init', static function (): void {
             $row=$wpdb->get_row($wpdb->prepare("SELECT id,status,category FROM $jobs WHERE id=%d",$id),ARRAY_A);
             if(!$row||$row['category']!=='GEN')
                 return new WP_Error('sm_control_unknown','Unknown production job.',array('status'=>404));
-            if($row['status']!=='running')
-                return new WP_Error('sm_control_terminal','Only a running job can be stopped or aborted.',array('status'=>409));
+            $staged=$row['status']==='verification_pending'&&in_array($action,array('stop','abort'),true);
+            if($row['status']!=='running'&&!$staged)
+                return new WP_Error('sm_control_terminal','This job cannot accept the requested production control.',array('status'=>409));
             $existing=syndamorph_job_control_requested($id);
             if($existing!=='')return rest_ensure_response(array('action'=>$existing,'state'=>'requested','id'=>$id));
             update_option('syndamorph_job_control_'.$id,$action,false);
@@ -685,10 +882,20 @@ add_action( 'rest_api_init', static function (): void {
             $id=(int)$request['id'];
             $checksum=(string)$request->get_param('contentSha256');
             $count=(int)$request->get_param('blockCount');
+            $deliveryEvidence=$request->get_param('deliveryEvidenceSha256');
+            if(is_string($deliveryEvidence)&&preg_match('/^[a-f0-9]{64}$/D',$deliveryEvidence)){
+                $valid=$request->get_param('valid');
+                $kind=(string)$request->get_param('failureKind');
+                if(!is_bool($valid)||!preg_match('/^[a-f0-9]{64}$/D',$checksum)||($valid&&($count<1||$count>200)))
+                    return new WP_Error('sm_native_validation','Invalid native delivery receipt.',array('status'=>400));
+                if(!in_array($kind,array('registry','parser','serialization','unknown'),true))$kind='unknown';
+                return syndamorph_history_submit_delivery_editor($id,$checksum,$deliveryEvidence,$valid,$count,$kind);
+            }
+            $job=$wpdb->get_row($wpdb->prepare("SELECT category,status FROM $jobs WHERE id=%d",$id),ARRAY_A);
+            $final=syndamorph_history_latest($id,'job_complete');
+            if($deliveryEvidence!==null||($job['status']??null)==='verification_pending'||isset($final['deliveryVerification']))
+                return new WP_Error('sm_delivery_stale','The current delivery checkpoint requires a valid evidence checksum.',array('status'=>409));
             if(false===$request->get_param('valid')){
-                $job=$wpdb->get_row($wpdb->prepare("SELECT category,status FROM $jobs WHERE id=%d",$id),ARRAY_A);
-                $raw=$wpdb->get_var($wpdb->prepare("SELECT payload FROM $events WHERE job_id=%d AND event_type='job_complete' ORDER BY id DESC LIMIT 1",$id));
-                $final=is_string($raw)?json_decode($raw,true):null;
                 if(!$job||$job['category']!=='GEN'||!is_string($final['artifact']['content']??null)||!hash_equals(hash('sha256',$final['artifact']['content']),$checksum))
                     return new WP_Error('sm_native_validation','Invalid archived artifact.',array('status'=>409));
                 $kind=(string)$request->get_param('failureKind');
@@ -701,11 +908,8 @@ add_action( 'rest_api_init', static function (): void {
             }
             if(!preg_match('/^[a-f0-9]{64}$/D',$checksum) || $count<1 || $count>200 || true!==$request->get_param('valid'))
                 return new WP_Error('sm_native_validation','Invalid native editor verification.',array('status'=>400));
-            $job=$wpdb->get_row($wpdb->prepare("SELECT category,status FROM $jobs WHERE id=%d",$id),ARRAY_A);
             if(!$job || $job['category']!=='GEN' || !in_array($job['status'],array('needs_review','completed','uncompleted'),true))
                 return new WP_Error('sm_native_validation','Job is not eligible for completed status.',array('status'=>409));
-            $raw=$wpdb->get_var($wpdb->prepare("SELECT payload FROM $events WHERE job_id=%d AND event_type='job_complete' ORDER BY id DESC LIMIT 1",$id));
-            $final=is_string($raw)?json_decode($raw,true):null;
             if(!is_array($final) || ($final['outputType']??'')!=='gutenberg' ||
                 !is_string($final['artifact']['content']??null) ||
                 !hash_equals(hash('sha256',$final['artifact']['content']),$checksum))
@@ -783,7 +987,7 @@ add_action( 'rest_api_init', static function (): void {
             $id = (int) $request['id'];
             $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $jobs WHERE id=%d", $id ), ARRAY_A );
             if ( ! $row ) { return new WP_Error( 'sm_history_missing', 'Job not found.', array( 'status' => 404 ) ); }
-            $records = $wpdb->get_results( $wpdb->prepare( "SELECT event_type,payload,created_at FROM $events WHERE job_id=%d AND event_type NOT IN ('candidate_baseline','validation_checkpoint','scope_source','scope_page_source') ORDER BY id ASC", $id ), ARRAY_A );
+            $records = $wpdb->get_results( $wpdb->prepare( "SELECT event_type,payload,created_at FROM $events WHERE job_id=%d AND event_type NOT IN ('candidate_baseline','validation_checkpoint','scope_source','scope_page_source','delivery_evidence_recovered') ORDER BY id ASC", $id ), ARRAY_A );
             if ( ! is_array( $records ) ) { return new WP_Error( 'sm_history_read', 'Could not read job events.', array( 'status' => 503 ) ); }
             return rest_ensure_response( array_merge( syndamorph_history_summary( $row ), array(
                 'context' => json_decode( $row['context'], true ),

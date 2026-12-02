@@ -161,18 +161,18 @@ if($phase==='setup') {
     $section=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('section',$capture)),$brief,$keys[0]));
     scope_expect(is_wp_error(syndamorph_scope_run($section,$keys[1],false,$engine)),'Single section accepted unrelated identity.');
     $section=scope_ok(syndamorph_scope_run($section,$keys[0],false,$engine));
-    scope_expect($section['regions'][$keys[0]]['status']==='needs_review',wp_json_encode($section['regions'][$keys[0]]));
+    scope_expect($section['regions'][$keys[0]]['status']==='verification_pending',wp_json_encode($section['regions'][$keys[0]]));
     scope_expect(is_wp_error(syndamorph_scope_save_pattern($section,$keys[0])),'Pattern was saved before editor validation.');
     $page=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('page',$capture)),$brief,null,0.24));
     scope_expect($page['budgetUsd']===0.24&&$page['sectionBudgetUsd']===0.15,'Full Page did not retain a separate aggregate budget.');
     $page=scope_ok(syndamorph_scope_run($page,$keys[0],false,$engine));
     $page=scope_ok(syndamorph_scope_run($page,$keys[1],false,static fn()=>new WP_Error('sm_fixture_failure','Injected isolated section failure.')));
     $page=scope_ok(syndamorph_scope_run($page,$keys[2],false,$engine));
-    scope_expect(array_column($page['regions'],'status')===array('needs_review','failed','needs_review'),wp_json_encode(array_column($page['regions'],'status')));
-    scope_expect(count($calls)===18,'Expected six shared agent tasks, including Boss delivery review, in each successful offline section job.');
+    scope_expect(array_column($page['regions'],'status')===array('verification_pending','failed','verification_pending'),wp_json_encode(array_column($page['regions'],'status')));
+    scope_expect(count($calls)===15,'Expected five production tasks per region before native editor verification and delivery review.');
     $tiny=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('section',$capture)),$brief,$keys[0],0.000001));
     $tiny=scope_ok(syndamorph_scope_run($tiny,$keys[0],false,$engine));
-    scope_expect($tiny['regions'][$keys[0]]['status']==='failed'&&count($calls)===18&&$tiny['spentUsd']===0.0,'Budget was not enforced before provider invocation.');
+    scope_expect($tiny['regions'][$keys[0]]['status']==='failed'&&count($calls)===15&&$tiny['spentUsd']===0.0,'Budget was not enforced before provider invocation.');
     $mismatch=$capture;
     $mismatch['sections'][0]['variants'][375]['inventory']['text'][]='A captured sentence omitted by the Designer.';
     $rejected=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('section',$mismatch)),$brief,$keys[0]));
@@ -180,12 +180,12 @@ if($phase==='setup') {
     $attempt=$rejected['regions'][$keys[0]]['attempts'][0];
     $rejectedResult=syndamorph_history_latest($attempt['id'],'job_complete');
     scope_expect($attempt['status']==='uncompleted'&&$attempt['completedCalls']===6&&$attempt['estimatedCostUsd']>0&&
-        count($calls)===24&&$rejectedResult['designApproval']['bossApproval']['decision']==='approved'&&
+        count($calls)===21&&$rejectedResult['designApproval']['bossApproval']['decision']==='approved'&&
         $rejectedResult['stageStatus']['sourceFidelity']==='blocked'&&
         $rejectedResult['sourceQuality']['native']['markup']['passed']===false&&
         $rejectedResult['quality']['revisions']===array()&&!empty($rejectedResult['artifact']['contentSha256']),
         'Pinned source copy failure did not survive the approved design, native QA and Boss escalation: '.wp_json_encode(
-            array($attempt,$rejectedResult['stageStatus']??null,array_slice($calls,18))));
+            array($attempt,$rejectedResult['stageStatus']??null,array_slice($calls,15))));
     $layoutSource=$capture['sections'][0];
     $authorization=array('authorized'=>true,'widths'=>array(375),'reason'=>'Reduce whitespace in the compact layout.');
     $unconfigured=scope_ok(syndamorph_scope_open('section',$capture));
@@ -221,15 +221,19 @@ if($phase==='setup') {
         $brief,$keys[0],null,array_merge($authorization,array('reason'=>'Increase compact layout room for the text.'))));
     $authorizedJob=scope_ok(syndamorph_scope_run($authorizedJob,$keys[0],false,$engine));
     $candidate=syndamorph_scope_candidate($authorizedJob,$keys[0]);
-    scope_expect(!empty($candidate['eligible'])&&$candidate['sourceAcceptance']['layoutAuthorization']===
+    scope_expect(empty($candidate['eligible'])&&!empty($candidate['deliveryEvidenceSha256'])&&$candidate['sourceAcceptance']['layoutAuthorization']===
         syndamorph_scope_layout_authorization($authorizedJob,$keys[0]),
         'The authenticated source layout authorization did not survive production and native QA.');
-    $archived=syndamorph_history_latest($candidate['id'],'job_complete');
+    $archived=syndamorph_history_latest($candidate['id'],'delivery_pending');
+    // Exercise a legacy archived terminal decision on the same native material.
+    unset($archived['deliveryVerification']);
+    $archived['quality']['bossApproved']=true;
+    $archived['quality']['deliveryDecision']=array('decision'=>'approved','payload'=>array('artifactSha256'=>$candidate['checksum']));
     $archived['status']='uncompleted';
     $archived['quality']['terminationReason']='native_responsive_pending';
     $archived['quality']['continuousResponsive']['status']='pending';
     syndamorph_history_append($candidate['id'],'job_complete',$archived);
-    scope_expect(empty(syndamorph_scope_candidate($authorizedJob,$keys[0])['eligible']),
+    scope_expect(empty(syndamorph_scope_candidate(syndamorph_scope_status($authorizedJob),$keys[0])['eligible']),
         'Pending native responsive QA could promote an artifact.');
     $request=new WP_REST_Request('POST','/syndamorph/v1/history/'.$candidate['id'].'/reinspect-reference');
     $response=rest_do_request($request);
@@ -237,7 +241,7 @@ if($phase==='setup') {
     scope_expect($response->get_status()===200&&($rechecked['responsive']['status']??null)==='passed'&&
         $rechecked['aiCalls']===0&&$rechecked['status']==='needs_review'&&
         syndamorph_history_latest($candidate['id'],'job_complete')===$archived&&
-        !empty(syndamorph_scope_candidate($authorizedJob,$keys[0])['eligible']),
+        !empty(syndamorph_scope_candidate(syndamorph_scope_status($authorizedJob),$keys[0])['eligible']),
         'Independent DOM reinspection failed to recover the exact archived artifact: '.wp_json_encode($rechecked));
     $recover=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('section',$capture)),$brief,$keys[0]));
     $interruptReview=true;
@@ -270,10 +274,10 @@ if($phase==='setup') {
     $recover=scope_ok(syndamorph_scope_resume_checkpoint($recover,$keys[0],array(),$engine));
     $attempts=$recover['regions'][$keys[0]]['attempts'];
     $savedRecovery=syndamorph_history_latest($prior['id'],'job_resumed');
-    scope_expect(count($attempts)===1&&$attempts[0]['id']===$prior['id']&&$attempts[0]['status']==='needs_review'&&
-        $attempts[0]['completedCalls']===6&&$attempts[0]['estimatedCostUsd']>$prior['estimatedCostUsd']&&
+    scope_expect(count($attempts)===1&&$attempts[0]['id']===$prior['id']&&$attempts[0]['status']==='verification_pending'&&
+        $attempts[0]['completedCalls']===5&&$attempts[0]['estimatedCostUsd']>$prior['estimatedCostUsd']&&
         $attempts[0]['unmeteredReserveUsd']===$prior['unmeteredReserveUsd']&&$savedRecovery['priorCompletedCalls']===2&&
-        array_slice($calls,$priorCalls)===array('North:final_approval','North:developer','North:validation','North:delivery_decision'),
+        array_slice($calls,$priorCalls)===array('North:final_approval','North:developer','North:validation'),
         'Design review recovery repeated completed work, created a GEN, or lost the original accounting.');
     $interrupted=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('section',$capture)),$brief,$keys[0]));
     $interruptDeveloper=true;
@@ -286,9 +290,9 @@ if($phase==='setup') {
         'An interrupted Developer discarded the approved design or allowed generation from the beginning.');
     $continued=scope_ok(syndamorph_scope_resume_checkpoint($interrupted,$keys[0],array(),$engine));
     $latest=end($continued['regions'][$keys[0]]['attempts']);
-    scope_expect($latest['id']===$prior['id']&&$latest['status']==='needs_review'&&$latest['completedCalls']===6&&
+    scope_expect($latest['id']===$prior['id']&&$latest['status']==='verification_pending'&&$latest['completedCalls']===5&&
         $latest['unmeteredReserveUsd']===$prior['unmeteredReserveUsd']&&
-        array_slice($calls,$priorCalls)===array('North:developer','North:validation','North:delivery_decision')&&
+        array_slice($calls,$priorCalls)===array('North:developer','North:validation')&&
         (syndamorph_history_latest($prior['id'],'design_approval_replay')['status']??null)==='revalidated',
         'Developer recovery failed to reuse the verified approval or repeated the reviewed stages.');
     $streamJob=scope_ok(syndamorph_history_create('GEN','Offline capped Developer stream',array()));
@@ -315,7 +319,7 @@ if($phase==='setup') {
     scope_expect(syndamorph_scope_retained_native_nodes($partial,$recovered)===null,
         'Native completion changed the authored literal inside a retained node.');
     $nativeId=$prior['id'];
-    $held=syndamorph_history_latest($nativeId,'job_complete');
+    $held=syndamorph_history_latest($nativeId,'delivery_pending');
     $held['status']='uncompleted';
     $held['quality']['bossApproved']=false;
     $held['sourceAcceptance']['passed']=false;
@@ -344,11 +348,11 @@ if($phase==='setup') {
     syndamorph_history_append($nativeId,'native_layout_recovery',$nativeCheckpoint);
     $nativeRecovered=scope_ok(syndamorph_scope_resume_checkpoint($blockedNative,$keys[0],array(),$engine));
     $nativeAttempt=end($nativeRecovered['regions'][$keys[0]]['attempts']);
-    $nativeResult=syndamorph_history_latest($nativeId,'job_complete');
-    scope_expect($nativeAttempt['id']===$nativeId&&$nativeAttempt['status']==='needs_review'&&
-        $nativeResult['artifact']['contentSha256']===$nativeSha&&$nativeAttempt['completedCalls']===8&&
+    $nativeResult=syndamorph_history_latest($nativeId,'delivery_pending');
+    scope_expect($nativeAttempt['id']===$nativeId&&$nativeAttempt['status']==='verification_pending'&&
+        $nativeResult['artifact']['contentSha256']===$nativeSha&&$nativeAttempt['completedCalls']===6&&
         $nativeAttempt['unmeteredReserveUsd']===$prior['unmeteredReserveUsd']&&
-        array_slice($calls,$beforeNativeReview)===array('North:validation','North:delivery_decision'),
+        array_slice($calls,$beforeNativeReview)===array('North:validation'),
         'Native review changed the archived artifact, repeated a production stage or lost the original accounting: '.
         wp_json_encode(array($nativeRecovered['regions'][$keys[0]]['status'],$nativeResult['quality']['issues']??array(),
             syndamorph_history_latest($nativeId,'job_error'))));
@@ -369,9 +373,9 @@ if($phase==='setup') {
     scope_expect(is_wp_error($result)&&$result->get_error_code()==='sm_native_review_identity'&&count($calls)===$beforeRevisedReview,
         'An unbound revised reference entered paid review.');
     $result=scope_ok($engine($brief,false,static function(){},false,$reviewSource,0.15,0.12,$revision));
-    scope_expect($result['status']==='needs_review'&&$result['artifact']['contentSha256']===$nativeSha&&
+    scope_expect($result['status']==='verification_pending'&&$result['artifact']['contentSha256']===$nativeSha&&
         $result['designApproval']['referenceSha256']===$revisedSha&&
-        array_slice($calls,$beforeRevisedReview)===array('North:final_approval','North:validation','North:delivery_decision'),
+        array_slice($calls,$beforeRevisedReview)===array('North:final_approval','North:validation'),
         'A bound reference correction did not receive fresh design and native reviews without regeneration.');
     $planning=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('section',$capture)),$brief,$keys[0]));
     $order=wp_json_encode(array('version'=>1,'title'=>'North','sections'=>array(array('id'=>'north','label'=>'North')),
@@ -393,9 +397,9 @@ if($phase==='setup') {
     $planning=scope_ok(syndamorph_scope_resume_checkpoint($planning,$keys[0],array(),$engine));
     $attempts=$planning['regions'][$keys[0]]['attempts'];
     $record=syndamorph_history_latest($planningId,'job_resumed');
-    scope_expect(count($attempts)===1&&$attempts[0]['id']===$planningId&&$attempts[0]['status']==='needs_review'&&
-        $attempts[0]['completedCalls']===6&&$record['planningSha256']===hash('sha256',$order)&&
-        array_slice($calls,$priorCalls)===array('North:designer','North:final_approval','North:developer','North:validation','North:delivery_decision'),
+    scope_expect(count($attempts)===1&&$attempts[0]['id']===$planningId&&$attempts[0]['status']==='verification_pending'&&
+        $attempts[0]['completedCalls']===5&&$record['planningSha256']===hash('sha256',$order)&&
+        array_slice($calls,$priorCalls)===array('North:designer','North:final_approval','North:developer','North:validation'),
         'Planning recovery repeated Boss classification, changed the archived response or created a new job.');
     $reviewPage=scope_ok(syndamorph_scope_configure(scope_ok(syndamorph_scope_open('page',$capture)),$brief,null,0.24));
     $reviewPage=scope_ok(syndamorph_scope_run($reviewPage,$keys[1],false,static function($brief,$stream,$emit){
@@ -411,7 +415,7 @@ if($phase==='setup') {
         'A paid retry bypassed the saved design decision or dropped its reason.');
     $reviewPage=scope_ok(syndamorph_scope_run($reviewPage,$keys[2],false,$engine));
     scope_expect($reviewPage['regions'][$keys[1]]['designDecisionRequired']&&
-        $reviewPage['regions'][$keys[2]]['status']==='needs_review'&&count($calls)===$priorCalls+6,
+        $reviewPage['regions'][$keys[2]]['status']==='verification_pending'&&count($calls)===$priorCalls+5,
         'One pending design decision blocked independent production work.');
 
     $proofHtml='<section><h2>About</h2><p style="color:#605d5d">Eyebrow</p>'.
@@ -509,11 +513,11 @@ if($phase==='setup') {
         'A staged timeout did not retain the same review checkpoint.');
     $staged=scope_ok(syndamorph_scope_resume_checkpoint($staged,$keys[0],array(),$engine));
     $stagedAttempt=$staged['regions'][$keys[0]]['attempts'][0];
-    $stagedFinal=syndamorph_history_latest($stagedAttempt['id'],'job_complete');
-    scope_expect($stagedAttempt['id']===$stagedPrior['id']&&$stagedAttempt['status']==='needs_review'&&
+    $stagedFinal=syndamorph_history_latest($stagedAttempt['id'],'delivery_pending');
+    scope_expect($stagedAttempt['id']===$stagedPrior['id']&&$stagedAttempt['status']==='verification_pending'&&
         $stagedAttempt['unmeteredReserveUsd']===$stagedPrior['unmeteredReserveUsd']&&
         ($stagedFinal['artifact']['contentSha256']??null)===$stagedSha&&
-        array_slice($calls,$beforeStaged)===array('North:boss','North:final_approval','North:final_approval','North:validation','North:delivery_decision'),
+        array_slice($calls,$beforeStaged)===array('North:boss','North:final_approval','North:final_approval','North:validation'),
         'Staged review recovery regenerated the artifact, lost accounting, or skipped a gate: '.
         wp_json_encode(syndamorph_history_latest($stagedAttempt['id'],'job_error')));
     $identitySentence='Use native grouped Details for the recorded disclosure interaction.';
@@ -564,6 +568,22 @@ if($phase==='setup') {
         'differentPage'=>$differentPage['id'],'keys'=>$keys,'mockCalls'=>count($calls),
         'authorizedMobileLayout'=>true,'sameGenReviewRecovery'=>true,'sameGenPlanningRecovery'=>true,'designHoldIsolated'=>true,
         'sourceWorkOrderEvidence'=>true,'sameGenDeveloperRecovery'=>true)).PHP_EOL;
+} elseif($phase==='delivery-hold') {
+    set_transient('syndamorph_ai_real_job_lock',1,60);
+    echo "{}\n";
+} elseif($phase==='delivery-owner') {
+    delete_transient('syndamorph_ai_real_job_lock');
+    $id=(int)getenv('SM_SCOPE_JOB');
+    $staged=syndamorph_history_latest($id,'delivery_pending');
+    $receipt=syndamorph_history_latest($id,'editor_validation');
+    scope_expect(($receipt['passed']??false)&&!syndamorph_history_latest($id,'job_complete'),
+        'Native editor verification must precede the offline delivery decision.');
+    $final=scope_ok(syndamorph_delivery_reconcile_editor($staged,$receipt));
+    scope_ok(syndamorph_delivery_boss_review($final,static fn($role,$prompt,$input)=>wp_json_encode(array(
+        'artifactSha256'=>$input['binding']['artifactSha256'],'evidenceSha256'=>$input['binding']['evidenceSha256'],
+        'decision'=>'approved','issues'=>array(),'summary'=>'Offline section delivery fixture.')),
+        static fn($type,$data)=>syndamorph_history_append($id,$type,$data),1024));
+    echo "{}\n";
 } elseif($phase==='retry') {
     $page=syndamorph_scope_status(syndamorph_history_latest((int)getenv('SM_SCOPE_JOB'),'scope_manifest'));
     scope_expect($page['page']['editorVerified']&&!$page['page']['allRegions'],'Expected an independently verified partial WordPress draft.');
@@ -572,7 +592,7 @@ if($phase==='setup') {
     $page=scope_ok(syndamorph_scope_increase_budget($page,0.30));
     scope_expect($page['budgetUsd']===0.30&&$page['spentUsd']===$prior,'Raising the cap changed recorded spend.');
     $page=scope_ok(syndamorph_scope_run($page,$keys[1],true,$engine));
-    scope_expect($page['regions'][$keys[1]]['status']==='needs_review'&&count($page['regions'][$keys[1]]['attempts'])===2&&count($calls)===6,
+    scope_expect($page['regions'][$keys[1]]['status']==='verification_pending'&&count($page['regions'][$keys[1]]['attempts'])===2&&count($calls)===5,
         wp_json_encode($page['regions'][$keys[1]]));
     echo wp_json_encode(array('page'=>$page['id'],'mockCalls'=>count($calls))).PHP_EOL;
 } else { throw new RuntimeException('Unknown fixture phase.'); }

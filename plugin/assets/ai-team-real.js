@@ -496,7 +496,7 @@
                 !!data.quality?.inspection && data.quality?.bossApproved===false;
             const humanReview=data.status==='needs_review' && data.quality?.reviewPending===true;
             if (!humanReview && !qaPending && requiredTasks().some(role => !completedRoles.has(role))) throw new Error('Incomplete initial agent handoffs: ' + completed + ' / ' + requiredTasks().length + '.');
-            text(job, data.status === 'uncompleted' ? 'Uncompleted' : data.status === 'needs_review' ? 'Review needed' : 'Generated');
+            text(job, data.status === 'completed' ? 'Completed' : data.status === 'uncompleted' ? 'Uncompleted' : data.status === 'needs_review' ? 'Review needed' : 'Generated');
             text(output, 'Review output');
             text(notice, 'Production finished. Review every agent output; nothing was published.');
             setFeed(humanReview?'Review needed':requiredTasks().length+' initial tasks finished · '+(data.status || 'review'),
@@ -507,6 +507,7 @@
             const responsiveBlocked=['pending','failed'].includes(stages?.responsive);
             const blockers=Array.isArray(stages?.blockerIds)?stages.blockerIds.slice(0,5).join(', '):'';
             const reason=data.quality?.terminationReason || 'quality review pending';
+            const editorVerified=stages?.wordpressEditor==='passed';
             const detail=humanReview
                 ? 'Production is waiting for a decision. Review the saved checkpoint and team handoffs in History.'
                 : qaPending
@@ -519,16 +520,49 @@
                     (blockers?' · '+blockers:'')+'. Review the functional evidence in History.'
                 : responsiveBlocked ? 'Design approved · Native compilation passed · Responsive QA '+stages.responsive+
                     '. Review the viewport evidence in History.'
+                : editorVerified ? 'Design, compilation, browser QA, and WordPress editor verification passed.'
                 : stages ? 'Design approved · Native compilation passed · Browser QA passed · WordPress editor review pending.'
                     : data.quality?'Browser and vision evidence recorded; WordPress editor validation pending.':'AI output available; visual fidelity unverified.';
             setReview(humanReview?'Team decision pending':
-                data.status==='uncompleted'?'Production uncompleted · QA needs work':'Generation complete · review required',detail);
+                data.status==='completed'?'Delivery approved':data.status==='uncompleted'?'Production uncompleted · QA needs work':'Generation complete · review required',detail);
             text(notice,(humanReview||qaPending||qaBlocked||functionalBlocked||responsiveBlocked)?detail:
                 'Production finished. Review every agent output; nothing was published.');
             appendReport(data);
             if (!replaying) tab('results');
         }
     }
+    function showPendingDelivery(result) {
+        setControls(false);
+        text(job,'Verification pending');
+        text(operation,'Retained native artifact saved in History');
+        const blockers=result.stageStatus?.blockerIds || [];
+        const detail=blockers.length ? 'Pending requirements: '+blockers.join(', ')+'.' :
+            'The exact artifact is awaiting WordPress editor verification and a Boss delivery decision.';
+        setReview('Delivery verification pending',detail);
+        setFeed('Delivery verification pending','idle');
+    }
+
+    async function continueDelivery(result,id) {
+        const binding=result.deliveryVerification;
+        if(!id||!binding?.evidenceSha256||!result.artifact?.content)throw new Error('The saved delivery checkpoint is unavailable.');
+        text(operation,'Verifying the retained artifact in the Gutenberg registry');
+        const receipt=window.SyndaMorphAIExport.deliveryReceipt(result.artifact.content,binding.contentSha256,binding.evidenceSha256);
+        const base=cfg.url.split('/ai/team-stream')[0];
+        try {
+            const response=await fetch(base+'/history/'+encodeURIComponent(id)+'/validate-native',{
+                method:'POST',credentials:'same-origin',
+                headers:{'Content-Type':'application/json','X-WP-Nonce':cfg.nonce},body:JSON.stringify(receipt),
+            });
+            const outcome=await response.json();
+            if(!response.ok||!outcome.result)throw new Error(outcome.message||'Delivery verification is unavailable.');
+            if(outcome.status==='verification_pending')showPendingDelivery(outcome.result);
+            else onEvent('job_complete',outcome.result);
+        }catch(error){
+            showPendingDelivery(result);
+            text(operation,error.message);
+        }
+    }
+
     async function readEvents(response) {
         if (!response.ok) {
             let message = 'Production request failed (HTTP ' + response.status + ').';
@@ -541,6 +575,7 @@
         const decoder = new TextDecoder();
         let buffer = '';
         let finished = false;
+        let delivery = null;
         const startTime=performance.now();let chunks=0,firstChunk=null,lastChunk=null,firstDelta=null,deltaCount=0;
         try { while (true) {
             const next = await reader.read();
@@ -564,6 +599,12 @@
                 try { payload = JSON.parse(parts.join('\n')); }
                 catch (_) { throw new Error('Malformed production event.'); }
                 if(event==='agent_delta'){deltaCount++;if(firstDelta===null)firstDelta=performance.now()-startTime;}
+                if(event==='delivery_pending'){
+                    delivery=payload;
+                    finished=true;
+                    showPendingDelivery(payload);
+                    continue;
+                }
                 onEvent(event, payload);
                 if (event === 'job_complete') finished = true;
             }
@@ -571,6 +612,7 @@
         } finally { window.SyndaMorphProductionGroup?.streamClosed(); }
         root.dispatchEvent(new CustomEvent('syndamorph-stream-diagnostic',{detail:{chunks,firstChunkMs:firstChunk,lastChunkMs:lastChunk,firstDeltaMs:firstDelta,deltaCount,elapsedMs:performance.now()-startTime,finished}}));
         if (!finished) throw new Error('Stream disconnected before completion; some provider calls may have been billed.');
+        if(delivery)await continueDelivery(delivery,currentIdentity?.id);
     }
     root.addEventListener('syndamorph-native-verified', event => {
         if (currentIdentity?.id === event.detail?.id) {
@@ -606,6 +648,14 @@
     // History uses the exact same event consumer and output renderer as live jobs.
     window.SyndaMorphProductionReplay = Object.freeze({
         busy: () => running || replaying,
+        async verifyDelivery(record) {
+            await this.replay(record);
+            const pending=[...(record.events||[])].reverse().find(event=>event.type==='delivery_pending')?.data;
+            running=true;
+            run.disabled=true;
+            try { await continueDelivery(pending,record.id); }
+            finally { running=false;run.disabled=false; }
+        },
         async resumeValidator(record) {
             await this.replay(record);
             running=true;

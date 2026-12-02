@@ -1,5 +1,7 @@
 # Collaborative Gutenberg Production — development branch
 
+Native delivery uses one artifact-bound requirement ledger. Editor verification and any fresh renderer evidence become part of the binding the Boss must acknowledge before terminal approval. See the [delivery verification contract](gen-051-delivery-verification.md).
+
 > **Current (2026-11-24):** Adaptive Surgery v2 supersedes the fixed repair/review limits, style-only surgery constraints, viewport defaults and stagnant-target halt rules described in earlier historical sections below. See [Master Plan & Progress Tracker](master-plan.md), especially §4, and the current addendum at the end of this document. Earlier contracts remain for traceability; **do not implement the obsolete limits as active behavior**.
 
 This specification applies only when **Native Gutenberg** is selected. HTML/CSS production retains its four-agent stream and explicit manual conversion. No automatic publishing or paid retries occur.

@@ -1,5 +1,7 @@
 # Production History
 
+Native GEN jobs can appear as `verification_pending`. History can run the WordPress editor check on the retained serialization and collect missing renderer evidence before requesting the final Boss decision. Earlier terminal decisions and evidence stay in History. See [recovery and replay](gen-051-delivery-verification.md).
+
 
 > **Current project status (2026-11-24):** See [Master Plan](master-plan.md) for implemented vs planned capabilities. Adaptive Surgery v2 now records richer accepted/rejected repairs, browser evidence, operation costs, scoped feedback and verified-learning events. The historical GEN/REF sequences and append-only History contract below remain; **campaign-level persistent queues, steering events, and campaign checkpoints are planned, not already supported.** Future AI Knowledge Management will move *learning management controls* out of History while preserving History as immutable evidence.
 

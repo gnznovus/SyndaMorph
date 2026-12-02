@@ -94,12 +94,14 @@ async function verifyOverlayEvidence(browser) {
                 await window.SyndaMorphScope.open(id);
                 return document.querySelector('#syndamorph-team-scope-progress').innerText;
             }
-            if(operation==='pattern') {
+            if(operation==='candidate') return request(endpoint,null,{region:key});
+            if(operation==='editor' || operation==='pattern') {
                 const native = await request(endpoint,null,{region:key});
-                if(!native.eligible)throw Error('Expected full region source and Designer-reference QA');
+                if(native.eligible || !native.deliveryEvidenceSha256) throw Error('Expected a staged, ineligible native region');
                 const blockCount = validate(native.content);
                 const validation = await request(cfg.historyUrl + '/' + native.id + '/validate-native',
-                    {valid:true,contentSha256:native.checksum,blockCount});
+                    {valid:true,contentSha256:native.checksum,blockCount,deliveryEvidenceSha256:native.deliveryEvidenceSha256});
+                if(operation==='editor') return validation;
                 return {validation,blockCount,state:await request(endpoint,{action:'save_pattern',region:key})};
             }
             if(operation==='reuse') return request(endpoint,{action:'reuse_section',region:key,sectionId:args[2]});
@@ -113,8 +115,15 @@ async function verifyOverlayEvidence(browser) {
             }
             throw Error('Unexpected browser fixture operation');
         },{operation,args});
+        async function verifyAndSave(scope,key) {
+            const native=await run('candidate',scope,key);
+            await fixture('delivery-hold');
+            await assert.rejects(run('editor',scope,key),/sm_team_busy/);
+            await fixture('delivery-owner',native.id);
+            return run('pattern',scope,key);
+        }
         const [first,middle,last] = archive.keys;
-        const selected = await run('pattern',archive.section, first);
+        const selected = await verifyAndSave(archive.section, first);
         assert.equal(selected.state.status,'completed');
         assert.equal(selected.blockCount,3);
         assert.equal(selected.validation.status,'completed');
@@ -132,16 +141,16 @@ async function verifyOverlayEvidence(browser) {
         assert.equal(reusedPage.page.allRegions,false);
         assert.equal(reusedPage.page.editorVerified,true);
         assert.deepEqual(reusedPage.page.placements.map(p=>p.patternId),[reusedRegion.patternId]);
-        await run('pattern',archive.page,first);
-        await run('pattern',archive.page,last);
+        await verifyAndSave(archive.page,first);
+        await verifyAndSave(archive.page,last);
         const partial = await run('assemble',archive.page);
         assert.equal(partial.status,'uncompleted');
         assert.equal(partial.page.editorVerified,true);
         assert.deepEqual(partial.page.placements.map(p=>p.id),[first,last]);
         assert.match(await run('open',archive.page),/Partial draft/);
         const recovered = await fixture('retry',archive.page);
-        assert.equal(recovered.mockCalls,6);
-        const middlePattern = await run('pattern',archive.page,middle);
+        assert.equal(recovered.mockCalls,5);
+        const middlePattern = await verifyAndSave(archive.page,middle);
         assert.equal(middlePattern.blockCount,6);
         const complete = await run('assemble',archive.page);
         assert.equal(complete.status,'completed',JSON.stringify(complete.page.qa));

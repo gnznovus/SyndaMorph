@@ -8,6 +8,7 @@ const SYNDAMORPH_INSPECTION_PROTOCOL = 2;
 const SYNDAMORPH_INSPECTION_SCREENSHOT_BYTES = 400000;
 const SYNDAMORPH_INSPECTION_RESPONSE_BYTES = 3602048;
 const SYNDAMORPH_INSPECTION_ATTEMPTS = 3;
+const SYNDAMORPH_NATIVE_INSPECTION_CAPABILITIES = array('keyboardFocus'=>1);
 
 function syndamorph_inspection_endpoint() {
     if ( syndamorph_internal_uses_shared_backend( 'renderer' ) ) {
@@ -41,6 +42,8 @@ function syndamorph_inspection_failure(string $category,array $details=array()):
         'font_evidence_missing'=>'The isolated renderer could not verify the referenced installed fonts.',
         'source_frame_unavailable'=>'The isolated renderer could not reproduce the pinned source screenshot frame.',
         'protocol_mismatch'=>'WordPress and the renderer use different inspection protocols. Check the renderer build.',
+        'capability_unavailable'=>'The renderer lacks a mandatory verification capability. Update the configured renderer before starting production.',
+        'capability_evidence_missing'=>'The compatible renderer did not return the required verification evidence. Retry inspection or check its deployment.',
         'rejected'=>'The isolated renderer rejected the inspection request.',
         'request_invalid'=>'Inspection requires one to five distinct integer widths from 320 to 1920 CSS px and bounded HTML.',
     );
@@ -198,10 +201,14 @@ function syndamorph_inspection_retry(callable $request) {
     }
 }
 
-function syndamorph_inspection_ready(array $viewports) {
+function syndamorph_inspection_missing_capabilities(array $required,$available): array {
+    return array_keys(array_diff_assoc($required,is_array($available)?array_filter($available,'is_int'):array()));
+}
+
+function syndamorph_inspection_ready(array $viewports,array $requiredCapabilities=array()) {
     $endpoint=syndamorph_inspection_endpoint();
     if(is_wp_error($endpoint))return $endpoint;
-    return syndamorph_inspection_retry(static function()use($viewports) {
+    return syndamorph_inspection_retry(static function()use($viewports,$requiredCapabilities) {
         $response=syndamorph_internal_request('renderer','GET','/healthz',
             array('timeout'=>5,'redirection'=>0,'limit_response_size'=>2049));
         $result=syndamorph_inspection_envelope($response,2048,$viewports);
@@ -215,14 +222,29 @@ function syndamorph_inspection_ready(array $viewports) {
             ($data['maxScreenshotBytes']??null)!==SYNDAMORPH_INSPECTION_SCREENSHOT_BYTES||
             ($data['build']??null)!==$details['rendererBuild'])
             return syndamorph_inspection_failure('protocol_mismatch',$details);
-        return array('protocol'=>$details['rendererProtocol'],'build'=>$details['rendererBuild']);
+        $missing=syndamorph_inspection_missing_capabilities($requiredCapabilities,$data['capabilities']??null);
+        if($missing)return syndamorph_inspection_failure('capability_unavailable',$details+
+            array('missingCapabilities'=>$missing,'requiredCapabilities'=>$requiredCapabilities));
+        return array('protocol'=>$details['rendererProtocol'],'build'=>$details['rendererBuild'])+
+            ($requiredCapabilities?array('capabilities'=>$requiredCapabilities):array());
     });
+}
+
+function syndamorph_inspection_keyboard_evidence_valid($rows): bool {
+    if(!is_array($rows)||!array_is_list($rows))return false;
+    foreach($rows as $row){
+        if(!is_array($row)||!is_string($row['node']??null)||!is_string($row['text']??null)||
+            !array_key_exists('href',$row)||($row['href']!==null&&!is_string($row['href']))||
+            ($row['keyboardFocused']??null)!==true||!is_bool($row['focusVisible']??null)||
+            !is_bool($row['indicatorVisible']??null))return false;
+    }
+    return true;
 }
 
 const SYNDAMORPH_PAGE_RASTER_PROFILE = 'grayscale-text-v1';
 
 function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,375),?string &$rendererBuild=null,
-    ?string $extent=null,?array $sourceFrames=null,?string $rasterProfile=null) {
+    ?string $extent=null,?array $sourceFrames=null,?string $rasterProfile=null,array $requiredCapabilities=array()) {
     $endpoint=syndamorph_inspection_endpoint();
     if(is_wp_error($endpoint))return $endpoint;
     $htmlLimit=in_array($extent,array('page','page-fold'),true)?2*1024*1024:120000;
@@ -240,7 +262,7 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
         $evidence=array();$build=null;
         foreach(array_chunk($viewports,5) as $batch) {
             $batchFrames=$sourceFrames===null?null:array_intersect_key($sourceFrames,array_flip($batch));
-            $samples=syndamorph_collab_inspect($html,$batch,$batchBuild,$extent,$batchFrames,$rasterProfile);
+            $samples=syndamorph_collab_inspect($html,$batch,$batchBuild,$extent,$batchFrames,$rasterProfile,$requiredCapabilities);
             if(is_wp_error($samples))return $samples;
             if($build!==null && $build!==$batchBuild)
                 return syndamorph_inspection_failure('protocol_mismatch',array('expectedWidths'=>$viewports,
@@ -306,6 +328,7 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
                     'viewport'=>$sample['width'],'rendererBuild'=>$build));
         }
         $missingFrames=false;
+        $missingCapabilities=array();
         foreach($result['evidence'] as $sample){
             $width=$sample['width'];
             if(($sample['rasterProfile']??null)!==$rasterProfile)
@@ -321,6 +344,11 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
                     return syndamorph_inspection_failure('source_frame_unavailable',array('expectedWidths'=>$viewports,
                         'viewport'=>$width,'rendererBuild'=>$build));
             }
+            if(isset($requiredCapabilities['keyboardFocus'])&&
+                !syndamorph_inspection_keyboard_evidence_valid($sample['snapshot']['keyboardFocus']??null)){
+                $missingCapabilities['keyboardFocus'][]=$width;
+                continue;
+            }
             $collected[$width]=$sample;
         }
         $missing=array_values(array_diff($viewports,array_keys($collected)));
@@ -328,7 +356,9 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
             $rendererBuild=$build;
             return array_map(static fn($width)=>$collected[$width],$viewports);
         }
-        $error=syndamorph_inspection_failure($missingFrames?'source_frame_unavailable':'missing_evidence',$details);
+        $error=$missingCapabilities
+            ?syndamorph_inspection_failure('capability_evidence_missing',$details+array('missingCapabilities'=>$missingCapabilities))
+            :syndamorph_inspection_failure($missingFrames?'source_frame_unavailable':'missing_evidence',$details);
     }
     return new WP_Error($error->get_error_code(),$error->get_error_message(),array_merge((array)$error->get_error_data(),
         array('expectedWidths'=>$viewports,'retainedWidths'=>array_values(array_intersect($viewports,array_keys($collected))),

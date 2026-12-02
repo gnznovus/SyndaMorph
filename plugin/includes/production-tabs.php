@@ -137,15 +137,11 @@ function syndamorph_tabs_design_copy(string $html,array $interactions): array {
     return $copy;
 }
 
-/**
- * Verify provisional native CTA links against independent browser DOM and
- * keyboard focus receipts; this does not claim the host destination exists.
- */
 /** Resolve a spec Group or leaf ID to its measured DOM descendants, not guessed selectors. */
-function syndamorph_native_target_anchor(array $elements,string $target): array {
+function syndamorph_native_target_anchor(array $elements,string $target,array $tags=array('A')): array {
     $matches=array();
     foreach($elements as $index=>$el){
-        if(($el['tag']??null)!=='A'||($el['visible']??false)!==true)continue;
+        if(!in_array($el['tag']??null,$tags,true)||($el['visible']??false)!==true)continue;
         $parent=$index;$seen=array();$owned=false;
         while(is_int($parent)&&isset($elements[$parent])&&!isset($seen[$parent])){
             $seen[$parent]=true;
@@ -157,70 +153,104 @@ function syndamorph_native_target_anchor(array $elements,string $target): array 
     return $matches;
 }
 
-/** A bounded, independently measured native link receipt; no host destination claim. */
+/** A native control's structural evidence does not prove its keyboard behavior. */
 function syndamorph_native_anchor_qualifies(array $element,?string $expectedHref=null): bool {
     $href=$element['href']??null;
+    $text=trim((string)($element['normalizedText']??$element['text']??''));
+    $a11y=$element['accessibility']['attributes']??array();
     return is_string($href)&&($expectedHref===null||$href===$expectedHref)&&
         (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$href)===1||
-         preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1)&&
-        trim((string)($element['normalizedText']??$element['text']??''))!==''&&
+         preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1)&&$text!==''&&
+        ($a11y['aria-hidden']??null)!=='true'&&empty($element['unnamedControl'])&&empty($element['clipped'])&&
         ($element['keyboardReachable']??false)===true;
+}
+
+/** Translate supported legacy acceptance text without using requirement IDs. */
+function syndamorph_native_link_contract(array $requirement): ?array {
+    $check=$requirement['check']??array();
+    $text=strtolower((string)($requirement['requirement']??'').' '.(string)($requirement['acceptance']??''));
+    $dimension=$requirement['dimension']??null;
+    $local=str_contains($text,'local fragment')||str_contains($text,'href starts with #');
+    $provisional=str_contains($text,'provisional');
+    $mentionsControl=(bool)preg_match('/\b(?:link|anchor|cta|button|call.to.action)\b/',$text);
+    $link=$dimension==='functional'&&(
+        (($check['kind']??null)==='link'&&is_string($check['value']??null))||
+        (($check['kind']??null)==='element'&&strtolower($check['selector']??'')==='a')||
+        (($local||$provisional)&&$mentionsControl));
+    $focus=$dimension==='accessibility'&&str_contains($text,'focus')&&$mentionsControl&&
+        (str_contains($text,'keyboard')||preg_match('/\btab\b/',$text));
+    if(!$link&&!$focus)return null;
+    return array('focus'=>$focus||$provisional,'fragmentOnly'=>$link&&$local,
+        'buttonStyle'=>$link&&(str_contains($text,'button-styled')||str_contains($text,'button style')),
+        'href'=>($check['kind']??null)==='link'?$check['value']:null,
+        'usesLinkSemantics'=>$link||preg_match('/\b(?:link|anchor|cta|call.to.action)\b/',$text)===1);
 }
 
 function syndamorph_native_local_link_checks(array $specification,array $samples): array {
     $result=array();
-    foreach(($specification['requirements']??array()) as $requirement){
-        if(!is_array($requirement)||!is_string($requirement['id']??null)||
-            !is_string($requirement['target']??null))continue;
+    foreach($specification['requirements']??array() as $requirement){
+        if(!is_array($requirement)||!is_string($requirement['id']??null)||!is_string($requirement['target']??null))continue;
         $id=$requirement['id'];$target=$requirement['target'];
-        $check=$requirement['check']??null;
-        $text=strtolower((string)($requirement['requirement']??'').' '.(string)($requirement['acceptance']??''));
-        $link=($requirement['dimension']??'')==='functional'&&(
-            (($check['kind']??'')==='link'&&is_string($check['value']??null))||
-            (($check['kind']??'')==='element'&&($check['selector']??'')==='a')||
-            (str_contains($text,'provisional')&&
-             (str_contains($text,'link')||str_contains($text,'button')||str_contains($text,'call-to-action'))));
-        $focus=($requirement['dimension']??'')==='accessibility'&&
-            str_contains($text,'focus')&&
-            (str_contains($text,'link')||str_contains($text,'cta')||str_contains($text,'keyboard'));
-        if(!$link&&!$focus)continue;
-        // Legacy provisional-link contracts require keyboard focus as part of
-        // the same proof. Explicit CTA element checks can verify structure
-        // separately because their accessibility requirement owns focus.
-        $needsFocus=$focus||($link&&str_contains($text,'provisional'));
-        $views=array();$hasMissingEvidence=false;
+        $contract=syndamorph_native_link_contract($requirement);
+        if($contract===null)continue;
+        $views=array();$failed=false;$blocked=false;$uncertain=false;
         foreach($samples as $sample){
             $snapshot=$sample['snapshot']??array();
-            $anchors=syndamorph_native_target_anchor($snapshot['elements']??array(),$target);
-            $expectedHref=$link?($check['value']??null):null;
-            $links=array_values(array_filter($anchors,
-                static fn($el)=>syndamorph_native_anchor_qualifies($el,$expectedHref)));
-            $proofAvailable=is_array($snapshot['keyboardFocus']??null);
-            if($needsFocus&&!$proofAvailable)$hasMissingEvidence=true;
-            $proofs=$proofAvailable?array_values(array_filter($snapshot['keyboardFocus'],
-                static fn($proof)=>count($links)===1&&
-                    ($proof['node']??null)===($links[0]['node']??null)&&
-                    ($proof['href']??null)===$links[0]['href']&&
-                    ($proof['keyboardFocused']??false)===true&&
-                    ($proof['focusVisible']??false)===true&&
-                    ($proof['indicatorVisible']??false)===true)):array();
-            $passed=count($anchors)===1&&count($links)===1;
-            if($needsFocus)$passed=$passed&&count($proofs)===1&&
-                $links[0]['href']===$proofs[0]['href']&&
-                trim((string)($links[0]['normalizedText']??$links[0]['text']))===$proofs[0]['text'];
-            $views[]=array('width'=>$sample['width']??null,'passed'=>$passed,
-                'href'=>count($links)===1?$links[0]['href']:null,
-                'keyboardProof'=>$needsFocus?count($proofs)===1:null);
+            $elements=$snapshot['elements']??array();
+            $controls=syndamorph_native_target_anchor($elements,$target,$contract['usesLinkSemantics']?array('A'):array('A','BUTTON','SUMMARY'));
+            $control=count($controls)===1?$controls[0]:null;
+            $tag=$control['tag']??null;
+            $href=$control['href']??null;
+            $label=trim((string)($control['normalizedText']??$control['text']??''));
+            $semantic=$control!==null&&($tag==='A'?syndamorph_native_anchor_qualifies($control,$contract['href']):
+                ($control['keyboardReachable']??false)===true&&!empty($label)&&empty($control['unnamedControl'])&&
+                empty($control['clipped'])&&($control['accessibility']['attributes']['aria-hidden']??null)!=='true');
+            if($contract['fragmentOnly'])$semantic=$semantic&&is_string($href)&&str_starts_with($href,'#');
+            if($contract['buttonStyle'])$semantic=$semantic&&
+                in_array('wp-block-button__link',$control['classes']??array(),true);
+            $hasFocus=is_array($snapshot['keyboardFocus']??null);
+            $matching=$hasFocus&&$control!==null?array_values(array_filter($snapshot['keyboardFocus'],static fn($proof)=>
+                ($proof['node']??null)===($control['node']??null)&&($proof['href']??null)===$href&&
+                ($proof['tag']??$tag)===$tag&&trim((string)($proof['text']??''))===$label&&
+                ($proof['keyboardFocused']??null)===true&&($proof['focusVisible']??null)===true&&
+                ($proof['indicatorVisible']??null)===true)):array();
+            $complete=($snapshot['elementCount']??count($elements))===count($elements);
+            $status= match(true){
+                !$semantic&&(!$control&&!$complete) => 'uncertain',
+                !$semantic => 'failed',
+                $contract['focus']&&!$hasFocus => 'infrastructure_blocked',
+                $contract['focus']&&count($matching)!==1 => 'failed',
+                default => 'verified',
+            };
+            $failed=$failed||$status==='failed';
+            $blocked=$blocked||$status==='infrastructure_blocked';
+            $uncertain=$uncertain||$status==='uncertain';
+            $views[]=array('width'=>$sample['width']??null,'passed'=>$status==='verified','status'=>$status,
+                'label'=>$label,'href'=>$href,'fragmentTarget'=>$control['fragmentTarget']??null,
+                'keyboardProof'=>$contract['focus']?count($matching)===1:null);
         }
-        $verified=$views&&array_filter($views,static fn($row)=>!$row['passed'])===array();
-        $result[$id]=array('status'=>$verified?'verified':'uncertain','owner'=>'browser',
-            'evidence'=>$views,'destinationStatus'=>$link?'provisional_host_integration':'not_applicable');
-        if($hasMissingEvidence){
+        $status=$failed?'failed':($blocked?'infrastructure_blocked':(!$views||$uncertain?'uncertain':'verified'));
+        $result[$id]=array('status'=>$status,'owner'=>'browser','evidence'=>$views,
+            'destinationStatus'=>$contract['fragmentOnly']?'component_link_host_destination':'not_applicable');
+        if($blocked){
             $result[$id]['reason']='renderer_keyboard_focus_evidence_missing';
-            $result[$id]['diagnostic']='Renderer snapshot lacks keyboardFocus; verify localhost renderer build matches current source.';
-        }
+            $result[$id]['diagnostic']='The inspection lacks keyboardFocus for a required viewport. Refresh the configured renderer and re-inspect this artifact.';
+        }elseif($failed)$result[$id]['reason']=$contract['focus']?'required_control_or_focus_indicator_failed':'required_native_link_failed';
     }
     return $result;
+}
+
+function syndamorph_native_verification_interactions(array $specification): array {
+    $interactions=$specification['interactions']??array();
+    $classified=array_column($interactions,'requirementId');
+    foreach($interactions as $interaction)
+        array_push($classified,...array_column($interaction['proof']??array(),'requirementId'));
+    foreach($specification['requirements']??array() as $requirement){
+        if($requirement['dimension']==='functional'&&!in_array($requirement['id'],$classified,true))
+            $interactions[]=array('id'=>$requirement['id'],'requirementId'=>$requirement['id'],
+                'kind'=>'unclassified','classification'=>'unsupported');
+    }
+    return $interactions;
 }
 
 function syndamorph_tabs_verify(array $artifact,array $widths,array $interactions=array(),array $designTabs=array(),
@@ -263,12 +293,13 @@ function syndamorph_tabs_verify(array $artifact,array $widths,array $interaction
         if(($designTabs[$id]??null)!==$panels)
             $receipt['blockers'][]=array('id'=>$id,'reason'=>'approved_panel_copy_mismatched_or_unavailable');
     }
+    foreach($nativeChecks as $id=>$check){
+        if(($check['status']??null)==='failed')$nativeFailed=true;
+        if(!in_array($check['status']??null,array('verified','host_owned','not_applicable'),true))
+            $receipt['blockers'][]=array('id'=>$id,'reason'=>$check['reason']??'independent_native_proof_incomplete',
+                'status'=>$check['status']??'uncertain');
+    }
     if(!$expected){
-        foreach($nativeChecks as $id=>$check){
-            if(($check['status']??null)==='failed')$nativeFailed=true;
-            elseif(($check['status']??null)!=='verified')
-                $receipt['blockers'][]=array('id'=>$id,'reason'=>'independent_native_proof_incomplete');
-        }
         if($nativeFailed)$receipt['status']='failed';
         elseif(!$receipt['blockers']){
             $receipt['status']='passed';

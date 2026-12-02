@@ -12,6 +12,7 @@ require_once __DIR__.'/production-tools.php';
 require_once __DIR__.'/production-specification.php';
 require_once __DIR__.'/production-responsive.php';
 require_once __DIR__.'/production-dialogue.php';
+require_once __DIR__.'/production-delivery.php';
 require_once __DIR__.'/production-preplanning.php';
 require_once __DIR__.'/production-meeting.php';
 require_once __DIR__.'/production-text-surgery.php';
@@ -590,7 +591,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(isset($source['referenceArchive']))
             $sourceDisclosure=syndamorph_source_disclosure_profile($scopeRegion,$source['referenceArchive']);
     }
-    $renderer=syndamorph_inspection_ready($viewports);
+    $renderer=syndamorph_inspection_ready($viewports,SYNDAMORPH_NATIVE_INSPECTION_CAPABILITIES);
     if(is_wp_error($renderer))return syndamorph_inspection_with_stage($renderer,'preflight','',0);
     $GLOBALS['syndamorph_production_renderer_build']=$renderer['build'];
     if($on_event)$on_event('renderer_ready',$renderer+array('expectedWidths'=>$viewports));
@@ -770,6 +771,22 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
         return $followup===null?$result['text']:$followup;
     };
+    if(isset($resume['deliveryVerification'])){
+        $final=$resume['deliveryVerification'];
+        if(!syndamorph_delivery_evidence_ready($final,$source))
+            return new WP_Error('sm_delivery_evidence','Mandatory delivery evidence is unresolved.');
+        if(($final['deliveryVerification']['rendererBuild']??null)!==$renderer['build'])
+            return new WP_Error('sm_delivery_renderer_changed','Renderer changed. Recollect proof for the retained artifact before requesting another decision.');
+        $result=syndamorph_delivery_boss_review($final,$call,$on_event,syndamorph_collab_output_cap($provider,$model));
+        if(is_wp_error($result))return $result;
+        $result['usage']=$usage;
+        $result['agentMetrics']=$metrics;
+        $result['events']=array_merge($result['events']??array(),$events);
+        $result['estimatedCostUsd']=round(syndamorph_collab_cost($usage,$in,$out),6);
+        $result['unmeteredReserveUsd']=$unmeteredReserve;
+        $result['elapsedMs']+=(int)((microtime(true)-$started)*1000);
+        return $result;
+    }
     $deferInspection=static function(WP_Error $error,string $html,string $stage,string $role,array $capabilityNotes,
         ?array $artifact=null,array $surgery=array(),array $designMemo=array())use(
             &$usage,&$metrics,&$events,&$outputs,&$handoffs,&$calls,$provider,$model,$settings,$in,$out,$max,
@@ -870,14 +887,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 array('stage'=>'planning','role'=>'boss','field'=>'source disclosure interaction','id'=>$sourceDisclosure['id']));
         }
     }
-    $classifiedRequirements=array_column($interactions,'requirementId');
-    foreach($interactions as $interaction)
-        array_push($classifiedRequirements,...array_column($interaction['proof']??array(),'requirementId'));
-    foreach($specification['requirements'] as $requirement){
-        if($requirement['dimension']==='functional'&&!in_array($requirement['id'],$classifiedRequirements,true))
-            $interactions[]=array('id'=>$requirement['id'],'requirementId'=>$requirement['id'],
-                'kind'=>'unclassified','classification'=>'unsupported');
-    }
+    $interactions=syndamorph_native_verification_interactions($specification);
     $tabsDesignNote=in_array('tabs',array_column($interactions,'kind'),true)?
         ' For each classified tabs interaction include a wrapper with data-sm-tabs-reference equal to the exact interaction ID. Inside the wrapper place each panel in an ordered direct child with a unique data-sm-tab-panel ID. Mark its heading and body with data-sm-tab-heading and data-sm-tab-body. Give its label via data-sm-tab-label or a directly owned tablist button with matching aria-labelledby and aria-controls. Show the first panel and hide inactive panel content. For the built-in standard appearance use direct tablist buttons and linked tabpanel elements, and add data-sm-tabs-appearance="standard" to the wrapper. The application attaches the registered block stylesheet before review. Do not author styles for its controls or add any script or runtime behavior.':'';
     $scrollIds=array_column(array_filter($interactions,static fn($interaction)=>
@@ -1845,22 +1855,10 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     if($initialSource!==null&&!$initialSource['passed'])$issues[]=syndamorph_source_issue($initialSource,$plan['blocks'][0]['id']);
     $functionalCheck=static function(array $candidate,array $evidence)use($viewports,$interactions,$designMemo,$specification,
         $reference,$sourceDisclosure,$sourceScroll,$scopeRegion,$verifyScope):array {
-        $nativeChecks=syndamorph_native_local_link_checks($specification,$evidence);
-        $byRequirement=array_column($specification['requirements'],null,'id');
-        foreach($interactions as $interaction){
-            $check=$byRequirement[$interaction['requirementId']]['check']??null;
-            if($interaction['classification']==='native'&&$interaction['kind']==='link'&&($check['kind']??'')==='link')
-                $nativeChecks[$interaction['id']]=syndamorph_design_run_check($check,$evidence);
-        }
-        $nativeChecks=syndamorph_scroll_strip_verify($candidate,$viewports,$reference)+$nativeChecks;
-        if($sourceScroll!==null)$nativeChecks+=syndamorph_scroll_strip_source_checks($specification,$sourceScroll,$candidate,
-            $evidence,$scopeRegion,$verifyScope($candidate['preview'])??array(),$nativeChecks);
-        $disclosures=syndamorph_disclosures_verify($candidate,$viewports,$reference);
-        if($sourceDisclosure!==null&&
-            ($candidate['disclosureGroups'][$sourceDisclosure['id']]??null)!==$sourceDisclosure['panels'])
-            $disclosures[$sourceDisclosure['id']]=array('status'=>'failed','reason'=>'recorded_disclosure_copy_not_preserved');
-        $nativeChecks=$disclosures+$nativeChecks;
-        return syndamorph_tabs_verify($candidate,$viewports,$interactions,$designMemo['tabPanelSpecification'],$nativeChecks);
+        return syndamorph_delivery_functional_receipt($candidate,$evidence,$viewports,$specification,
+            $interactions,$reference,$designMemo['tabPanelSpecification'],array(
+                'scroll'=>$sourceScroll,'disclosure'=>$sourceDisclosure,'region'=>$scopeRegion,
+                'sourceVerification'=>$sourceScroll===null?array():($verifyScope($candidate['preview'])??array())));
     };
     $nativeReviewResponsive=null;$nativeReviewHost=null;$nativeReviewFunctional=null;
     if($nativeReview!==null){
@@ -2519,7 +2517,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $finalBinding=syndamorph_dialogue_evidence($finalBinding,array($best['identity'],$functional,$hostNative,$nativeResponsive));
     $ledger=syndamorph_dialogue_native_ledger($ledger,$specification,$finalBinding,$best['evidence'],
         $functional,$hostNative??array(),array('artifact'=>$artifact,'reference'=>$inspectReference,
-            'responsive'=>$nativeResponsive,'visualApproved'=>$best['score']===0&&$bossQaApproved));
+            'plan'=>$best['plan'],'referenceHtml'=>$reference,'responsive'=>$nativeResponsive,
+            'visualApproved'=>$best['score']===0&&$bossQaApproved));
     if($on_event)$on_event('requirement_ledger',$ledger);
     if($ledger['format']==='structured'&&$ledger['unresolved']&&$terminationReason==='quality_resolved')
         $terminationReason='requirements_pending';
@@ -2547,40 +2546,15 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $deliveryDecision=null;
     $receiptsPending=$nativeResponsive['status']==='pending'||($hostNative['status']??null)==='pending'||
         $functional['status']==='pending';
-    if(($status==='needs_review'||($receiptsPending&&empty($sourceQuality['issues'])))&&
-        !isset($reviewHold)&&$best['score']===0&&$bossQaApproved){
-        $delivery=$call('boss','Decide whether to approve delivery of this exact native candidate using the Validator assessment and the recorded requirements. Return only JSON with artifactSha256, evidenceSha256, decision (approved, changes_requested, or needs_review), issues and summary. Echo both checksums from binding. Open mandatory evidence must be disclosed. Approval cannot assert WordPress editor validation.',
-            array('binding'=>$finalBinding,'validatorAssessment'=>array('decision'=>'approved','issues'=>$best['bossFindings']),
-                'independentObservations'=>$best['observations'],'pixelComparison'=>$best['comparison'],
-                'requirements'=>array_map(static fn($row)=>array_intersect_key($row,array_flip(
-                    array('id','owner','status','requirement','evidence'))),$ledger['requirements']),
-                'functional'=>$functional['status'],'responsive'=>$nativeResponsive['status'],
-                'sourceFidelity'=>$sourceQuality===null?'not_applicable':($sourceQuality['issues']?'blocked':'passed')),
-            syndamorph_collab_output_cap($provider,$model),array(),'delivery_decision');
-        if(is_wp_error($delivery)){
-            $reviewHold=array('stage'=>'delivery_decision','reason'=>$delivery->get_error_code());
-        }else{
-            $decision=json_decode(syndamorph_native_json_text($delivery),true);
-            if(($decision['artifactSha256']??null)!==$finalBinding['artifactSha256']||
-                ($decision['evidenceSha256']??null)!==$finalBinding['evidenceSha256']||!is_array($decision['issues']??null)||
-                !in_array($decision['decision']??null,array('approved','changes_requested','needs_review'),true)||
-                ($decision['decision']==='approved'&&$decision['issues'])){
-                $reviewHold=array('stage'=>'delivery_decision','reason'=>'sm_delivery_decision_contract');
-            }else{
-                $deliveryDecision=syndamorph_authority_decision('boss','delivery_decision',$decision,
-                    array('approved','changes_requested','needs_review'),$on_event);
-                $deliveryAction=$decision['decision'];
-                if($deliveryAction!=='needs_review')
-                    syndamorph_dialogue_message($deliveryAction==='approved'?'approval':'changes_requested','boss','developer',
-                        'delivery_decision',$finalBinding,array('decision'=>$decision,'unresolved'=>$ledger['unresolved']),$on_event);
-                if($deliveryAction!=='approved')$reviewHold=$deliveryDecision;
-            }
-        }
-        if(isset($reviewHold)){
-            $terminationReason='delivery_review_pending';
-            $escalation=$reviewHold;
-            syndamorph_dialogue_message('escalation','orchestrator','boss','delivery_decision',$finalBinding,$reviewHold,$on_event);
-        }
+    $deliveryCandidate=($status==='needs_review'||($receiptsPending&&empty($sourceQuality['issues'])))&&
+        !isset($reviewHold)&&$best['score']===0&&$bossQaApproved;
+    $deliveryCheckpoint=null;
+    if($deliveryCandidate){
+        $status='verification_pending';
+        $deliveryCheckpoint=array('version'=>1,'contentSha256'=>$artifact['contentSha256'],
+            'artifactVersion'=>$finalBinding['artifactVersion'],'evidenceSha256'=>$finalBinding['evidenceSha256'],
+            'rendererBuild'=>$renderer['build']);
+        $terminationReason='delivery_verification_pending';
     }
     if(isset($reviewHold))$status='needs_review';
     $cost=round(syndamorph_collab_cost($usage,$in,$out),6);
@@ -2609,7 +2583,9 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             'browserInspected'=>true,'visionInspected'=>true,'validatorApproved'=>$bossQaApproved,
             'bossApproved'=>($deliveryDecision['decision']??null)==='approved','deliveryDecision'=>$deliveryDecision,
             'nativeEditorVerified'=>false),
-        'published'=>false,'renderedInBrowser'=>true)+($scopeRegion===null?array():array('sourceAcceptance'=>array(
+        'published'=>false,'renderedInBrowser'=>true)+
+        ($deliveryCheckpoint===null?array():array('deliveryVerification'=>$deliveryCheckpoint))+
+        ($scopeRegion===null?array():array('sourceAcceptance'=>array(
             'passed'=>!$sourceQuality['issues'],'id'=>$scopeRegion['id'],'artifactSha256'=>$artifact['contentSha256'])+
             ($sourceLayout===null?array():array('layoutAuthorization'=>$sourceLayout))));
 }

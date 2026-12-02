@@ -99,6 +99,13 @@
                 catch(error){ status.textContent=error.message; }
             }));
         }
+        if(record.status==='verification_pending'){
+            actions.prepend(button('Continue delivery verification',async()=>{
+                if(!clearDetail())return;
+                try { await window.SyndaMorphProductionReplay.verifyDelivery(record); }
+                catch(error){ status.textContent=error.message; }
+            }));
+        }
         if(context.workflow==='source-scope-v1') {
             actions.prepend(button('Open scope checkpoint',()=>window.SyndaMorphScope.open(record.id)));
             const manifest=[...(record.events||[])].reverse().find(event=>event.type==='scope_manifest');

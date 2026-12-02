@@ -108,7 +108,7 @@
         for (const row of targets()) {
             const entry = node('li');
             const checkpoint = row.recoveryStage;
-            const states = {pattern_saved:'Pattern saved',needs_review:'Editor verification pending',uncompleted:'QA pending',completed:'Pattern save pending'};
+            const states = {pattern_saved:'Pattern saved',needs_review:'Review needed',verification_pending:'Editor and delivery verification pending',uncompleted:'QA pending',completed:'Pattern save pending'};
             entry.append(node('strong', row.label), node('span', ' · ' + (row.id === activeRegion ? 'Running' :
                 row.designDecisionRequired ? 'Design decision pending' : row.reviewPending ? 'Team review pending' : states[row.status] || row.status)));
             for (const attempt of row.attempts) entry.append(node('span', ' · ' + attempt.jobId));
@@ -157,7 +157,7 @@
                 select.addEventListener('change', () => { verify.disabled = !select.value || running; });
                 entry.append(label,select,verify);
             }
-            if (!row.patternId && !row.reviewPending && ['needs_review','completed'].includes(row.status)) entry.append(button('Validate and save pattern', () => finishRegion(row.id)));
+            if (!row.patternId && !row.reviewPending && ['needs_review','verification_pending','completed'].includes(row.status)) entry.append(button('Validate and save pattern', () => finishRegion(row.id)));
             if (row.status === 'blocked' && row.imageReplayAvailable) {
                 if (row.imageEvidence) entry.append(button('Verify native image strip', async () => {
                     manifest = await request(url(), {action:'stage_image_strip',region:row.id});
@@ -299,6 +299,17 @@
     }
     async function finishRegion(id) {
         const candidate = await request(url(), null, {region: id});
+        if (candidate.deliveryEvidenceSha256) {
+            const validationUrl=cfg.historyUrl+'/'+candidate.id+'/validate-native';
+            const receipt=window.SyndaMorphAIExport.deliveryReceipt(candidate.content,candidate.checksum,candidate.deliveryEvidenceSha256);
+            const verified=await request(validationUrl,receipt);
+            if(verified.status!=='completed') {
+                manifest=await request(url());
+                throw new Error('The retained section still has open delivery requirements.');
+            }
+            manifest=await request(url(),{action:'save_pattern',region:id});
+            return;
+        }
         if (!candidate.eligible) throw new Error('This section is still pending source or production QA.');
         if (candidate.assetKind || candidate.verifiedLayout) {
             const count = window.SyndaMorphAIExport.validateNative(candidate.content, 200,
@@ -328,7 +339,7 @@
         render();
         manifest = await request(url(), {action,region:id,confirmed:true});
         activeRegion = null;
-        if (manifest.regions[id].status === 'needs_review' && !manifest.regions[id].reviewPending) {
+        if (['needs_review','verification_pending'].includes(manifest.regions[id].status) && !manifest.regions[id].reviewPending) {
             try { await finishRegion(id); }
             catch (error) { message.textContent = manifest.regions[id].label + ': ' + error.message; }
         }

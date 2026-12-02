@@ -1,5 +1,7 @@
 # SyndaMorph — Master Plan & Progress Tracker
 
+Native delivery verification now stages retained Gutenberg artifacts until an exact editor receipt and final Boss decision are recorded. Renderer capability negotiation and recovery preserve the approved artifact during verification. See [GEN-000051 delivery verification](gen-051-delivery-verification.md).
+
 **Updated:** 2026-12-02 (Asia/Bangkok)  
 **Repository:** https://github.com/gnznovus/SyndaMorph  
 **Integration candidate:** `integration/v0.12.74`. [Checkpoint and verification record](v0.12.74-integration.md)

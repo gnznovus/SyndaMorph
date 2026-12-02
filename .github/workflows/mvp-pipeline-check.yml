@@ -22,6 +22,9 @@ on:
       - 'plugin/includes/production-learning.php'
       - 'plugin/assets/production-learning.js'
       - 'plugin/includes/production-history.php'
+      - 'plugin/includes/production-delivery.php'
+      - 'tests/delivery-replay-*'
+      - 'tests/fixtures/gen-000051-delivery.json'
       - 'plugin/includes/production-editor-learning.php'
       - 'plugin/assets/production-history.js'
       - 'plugin/assets/production-ai-export.js'
@@ -156,6 +159,9 @@ on:
       - 'plugin/includes/production-learning.php'
       - 'plugin/assets/production-learning.js'
       - 'plugin/includes/production-history.php'
+      - 'plugin/includes/production-delivery.php'
+      - 'tests/delivery-replay-*'
+      - 'tests/fixtures/gen-000051-delivery.json'
       - 'plugin/includes/production-editor-learning.php'
       - 'plugin/assets/production-history.js'
       - 'plugin/assets/production-ai-export.js'
@@ -201,6 +207,9 @@ jobs:
           node --check plugin/assets/production-rich-content.js
           php -l plugin/includes/production-standards.php
           php -l plugin/includes/production-history.php
+          php -l plugin/includes/production-delivery.php
+          php -l tests/delivery-replay-wordpress.php
+          node --check tests/delivery-replay-browser.cjs
           node --check plugin/assets/production-history.js
           node --check plugin/assets/production-learning.js
           php -l plugin/includes/production-learning.php
@@ -330,6 +339,8 @@ jobs:
           node tests/gutenberg-native-browser.cjs
           node tests/production-scope-browser.cjs
           node tests/production-group-browser.cjs
+          docker compose cp tests/fixtures/gen-000051-delivery.json wordpress:/tmp/gen-000051-delivery.json
+          node tests/delivery-replay-browser.cjs
           docker compose --profile gateway-tunnel up -d --wait --wait-timeout 90 backend gateway gateway-tunnel
           node tests/gateway-tunnel-smoke.cjs
           docker compose exec -T wordpress php -r 'require "/var/www/html/wp-load.php"; require_once ABSPATH . "wp-admin/includes/plugin.php"; $result = activate_plugin("syndamorph/syndamorph.php"); if (is_wp_error($result)) { exit(1); } $subscriber = wp_insert_user(["user_login"=>"transport_subscriber","user_pass"=>"subscriber-local-test-password","role"=>"subscriber"]); if (is_wp_error($subscriber)) { exit(1); }'

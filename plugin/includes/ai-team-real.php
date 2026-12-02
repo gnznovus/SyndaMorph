@@ -315,7 +315,7 @@ function syndamorph_team_sse_run( string $brief, string $format = 'html', ?array
             }elseif(!syndamorph_team_quota_suspend($result,$id,$format,$emit))
                 $emit('job_error',syndamorph_team_failure_payload($result,$id));
         } else {
-            $emit( 'job_complete', $result );
+            $emit( syndamorph_history_result_event($result), $result );
         }
     } catch ( Throwable $error ) {
         $failure=syndamorph_team_failure_payload(new WP_Error('sm_team_internal',
@@ -386,7 +386,7 @@ function syndamorph_team_sse_resume(int $id,string $brief,string $format,array $
                     'Resume is blocked by checkpoint divergence; no earlier paid call was retried.'));
             }elseif(!syndamorph_team_quota_suspend($result,$id,$format,$emit))
                 $emit('job_error',syndamorph_team_failure_payload($result,$id));
-        }else $emit('job_complete',$result);
+        }else $emit(syndamorph_history_result_event($result),$result);
     }catch(Throwable $error){
         $failure=syndamorph_team_failure_payload(new WP_Error('sm_team_internal',
             'Continuation failed. Inspect History before retrying.',array('stage'=>'system')),$id);
@@ -535,7 +535,7 @@ add_action( 'rest_api_init', static function (): void {
                 $GLOBALS['syndamorph_active_job_id']=$record['id'];
                 $result = syndamorph_team_real_run( trim( $brief ), true, $emit, $format );
                 if ( is_wp_error( $result ) ) { $emit( 'job_error', syndamorph_team_failure_payload( $result,$record['id'] ) ); }
-                else { $emit( 'job_complete', $result ); }
+                else { $emit( syndamorph_history_result_event($result), $result ); }
             } finally {
                 unset($GLOBALS['syndamorph_active_job_id']);
                 delete_transient( 'syndamorph_ai_real_job_lock' );

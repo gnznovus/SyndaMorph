@@ -149,7 +149,7 @@ function syndamorph_dialogue_ledger(array $specification,array $results,array $b
 
 function syndamorph_dialogue_ledger_summary(array $ledger): array {
     $ledger['unresolved']=array_column(array_filter($ledger['requirements'],
-        static fn($row)=>in_array($row['status'],array('failed','uncertain'),true)),'id');
+        static fn($row)=>!in_array($row['status'],array('verified','host_owned','not_applicable'),true)),'id');
     return $ledger;
 }
 
@@ -174,17 +174,33 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
             $measurement=syndamorph_design_run_check($check,$samples);
             $evidenceId='native-browser';
         }
-        if($measurement===null&&$samples&&$acceptanceContext){
-            $measurement=syndamorph_native_acceptance_receipt($row['requirement'],$samples,$acceptanceContext);
+        if($measurement===null&&$acceptanceContext){
+            $measurement=syndamorph_native_component_receipt($row['requirement'],$acceptanceContext);
+            if($measurement===null&&$samples)
+                $measurement=syndamorph_native_acceptance_receipt($row['requirement'],$samples,$acceptanceContext);
             if($measurement!==null)$evidenceId='native-acceptance';
+        }
+        $last=$row['history'][array_key_last($row['history'])]??array();
+        if($measurement===null&&($last['stage']??null)==='implementation_qa'&&
+            (($last['artifactSha256']??null)!==$binding['artifactSha256']||
+             ($last['artifactVersion']??null)!==$binding['artifactVersion'])){
+            $measurement=array('status'=>'pending','reason'=>'artifact_changed_recollection_required');
+            $evidenceId='invalidated-native-receipt';
         }
         if($measurement===null)continue;
         $status=$measurement['status']??'uncertain';
-        $row['status']=in_array($status,array('verified','failed'),true)?$status:'uncertain';
+        $row['status']=in_array($status,array('verified','failed','pending','uncertain','host_owned','not_applicable',
+            'infrastructure_blocked'),true)?$status:'uncertain';
+        $row['owner']=$row['status']==='host_owned'?'host':'implementation_qa';
+        $row['dependencies']=$measurement['dependencies']??array('compiled_native',$evidenceId);
+        if(isset($measurement['reason'])&&!in_array($row['status'],array('verified','not_applicable'),true))
+            $row['reason']=$measurement['reason'];
+        elseif(in_array($row['status'],array('verified','not_applicable'),true))unset($row['reason']);
         $row['evidence']=array('id'=>$evidenceId,'measurement'=>$measurement);
-        $row['history'][]=array('stage'=>'implementation_qa','artifactSha256'=>$binding['artifactSha256'],
+        $observation=array('stage'=>'implementation_qa','artifactSha256'=>$binding['artifactSha256'],
             'artifactVersion'=>$binding['artifactVersion'],'evidenceSha256'=>$binding['evidenceSha256'],
             'owner'=>$row['owner'],'status'=>$row['status'],'evidence'=>$row['evidence']);
+        if($last!==$observation)$row['history'][]=$observation;
     }
     unset($row);
     $ledger['deliveryArtifactSha256']=$binding['artifactSha256'];

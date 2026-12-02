@@ -199,5 +199,17 @@
         refresh();
         return {destroy(){disposed=true;panel.remove();},busy:()=>busy};
     }
-    window.SyndaMorphAIExport=Object.freeze({mount,validateNative});
+    function deliveryReceipt(content, checksum, evidenceSha256) {
+        const binding={contentSha256:checksum,deliveryEvidenceSha256:evidenceSha256};
+        try {
+            return {...binding,valid:true,blockCount:validateNative(content)};
+        } catch(error) {
+            const message=String(error?.message||'');
+            const failureKind=/registry|registration|API unavailable/i.test(message)?'registry':
+                /serialization invalid/i.test(message)?'serialization':
+                    /parser|no native blocks/i.test(message)?'parser':'unknown';
+            return {...binding,valid:false,failureKind};
+        }
+    }
+    window.SyndaMorphAIExport=Object.freeze({mount,validateNative,deliveryReceipt});
 })();

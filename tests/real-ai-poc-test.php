@@ -42,7 +42,7 @@ function wp_remote_get($url,$args) {
     if($url==='http://renderer:3000/healthz') {
         if(isset($GLOBALS['inspection_health']))return $GLOBALS['inspection_health'];
         return inspection_reply(array('service'=>'syndamorph-renderer','inspectionProtocol'=>2,'build'=>str_repeat('a',64),
-            'maxResponseBytes'=>3602048,'maxScreenshotBytes'=>400000));
+            'maxResponseBytes'=>3602048,'maxScreenshotBytes'=>400000,'capabilities'=>array('keyboardFocus'=>1)));
     }
     $GLOBALS['model_fetches']++;
     if ( $url !== 'https://api.anthropic.com/v1/models?limit=100' ) throw new RuntimeException('Unexpected models endpoint');
@@ -96,6 +96,7 @@ function wp_remote_post($url,$args) {
         }
         return inspection_reply(array('evidence'=>array_map(
             static fn($width)=>array('width'=>$width,'screenshot'=>inspection_fixture_jpeg($width),'a11y'=>array(),'snapshot'=>(isset($GLOBALS['source_fixture_copy'])?array('copy'=>$GLOBALS['source_fixture_copy']):array())+array(
+                'keyboardFocus'=>array(),
                 'overflow'=>$designProbe&&$width===900&&(str_contains($input['html'],'--test-overflow:1')||
                     ($native&&($GLOBALS['native_responsive_test']??null)==='overflow')),
                 'elements'=>array_merge(!empty($GLOBALS['section_alignment_fixture'])?array(
@@ -568,7 +569,7 @@ expect(str_contains($ui, 'id="syndamorph-real-results"') &&
     'Safe HTML results panel is missing');
 $server = file_get_contents(dirname(__DIR__) . '/plugin/includes/ai-team-real.php');
 $models = file_get_contents(dirname(__DIR__) . '/plugin/includes/ai-models.php');
-expect(str_contains($server, "\$emit( 'job_complete'") &&
+expect(str_contains($server, 'syndamorph_history_result_event($result)') &&
     str_contains($server, "syndamorph_team_sse_emit( 'job_error'") &&
     str_contains($server, "'agent_delta'") &&
     str_contains($models, '$on_delta( $delta[\'text\'] )'),
@@ -672,8 +673,9 @@ expect(count($GLOBALS['generations'][3]['messages'][0]['content'])===3,'Initial 
 expect(count($GLOBALS['generations'][4]['messages'][0]['content'])===5,'Vision validator must receive text and four screenshots');
 expect($native['quality']['browserInspected']===true && $native['quality']['visionInspected']===true,'Browser and vision evidence not recorded');
 expect(count($native['quality']['pixelComparison'])===3,'Real pixel-comparison metrics not recorded');
-expect($native['status']==='needs_review','Unverified Gutenberg editor must not be auto-approved');
-expect($native['quality']['bossApproved']===true,'Boss must explicitly approve native QA before handoff to editor review');
+expect($native['status']==='verification_pending','Unverified Gutenberg editor must not be auto-approved');
+expect($native['quality']['validatorApproved']===true&&!$native['quality']['bossApproved']&&
+    $native['quality']['deliveryDecision']===null,'Boss delivery must wait for the Gutenberg receipt');
 expect($native['designApproval']['decision']==='approved'&&$native['designApproval']['reviewRounds']===1&&$native['handoffs'][0]['type']==='assignment'&&$native['handoffs'][1]['decision']==='approved','Designer reference crossed handoff without Boss approval');
 expect(count($GLOBALS['generations'][2]['messages'][0]['content'])===3,'Boss did not receive desktop/mobile visual evidence before Developer');
 expect(str_contains(wp_json_encode($GLOBALS['generations'][3]['system']),'JSON'),'Native developer contract missing');
@@ -715,16 +717,16 @@ $reviewed=syndamorph_collab_run('Create a section with an editable heading.',fal
         if($type==='execution_gate'&&$data['stage']==='design_approval')$gateEvents[]=$data;
     },false);
 unset($GLOBALS['design_feasibility_test']);
-expect(!is_wp_error($reviewed)&&$reviewed['status']==='needs_review'&&
+expect(!is_wp_error($reviewed)&&$reviewed['status']==='verification_pending'&&
     array_column($gateEvents,'agentDecision')===array('approved')&&
     array_column($gateEvents,'executionStatus')===array('ready')&&
     str_contains($reviewed['referenceHtml'],'text-wrap:balance')&&
     count($GLOBALS['generations'])===5&&$reviewed['designApproval']['designFindings']['nativeConstraints'],
     'A native capability observation displaced the approved design handoff');
 expect($reviewed['requirementLedger']['format']==='legacy'&&$reviewed['requirementLedger']['unresolved']&&
-    syndamorph_history_delivery_ready($reviewed,$reviewed['artifact']['contentSha256'])&&
+    !syndamorph_history_delivery_ready($reviewed,$reviewed['artifact']['contentSha256'])&&
     !syndamorph_history_delivery_ready($reviewed,str_repeat('a',64)),
-    'Legacy criteria blocked the original completion path or approval was accepted on another artifact.');
+    'A new legacy work order bypassed the registered editor and bound delivery decision.');
 $GLOBALS['scoped_receipt_test']=true;
 $GLOBALS['generations']=array();$probeReceipts=array();
 $repaired=syndamorph_collab_run('Repair the scoped heading.',false,
@@ -732,7 +734,7 @@ $repaired=syndamorph_collab_run('Repair the scoped heading.',false,
         if($type==='tool_invocation')$probeReceipts[]=$data;
     },false);
 unset($GLOBALS['scoped_receipt_test']);
-expect(!is_wp_error($repaired)&&$repaired['status']==='needs_review'&&
+expect(!is_wp_error($repaired)&&$repaired['status']==='verification_pending'&&
     count($repaired['quality']['revisions'])===2&&
     $repaired['quality']['revisions'][0]['contractDiagnostic']['expected']==='blocks[0].children[0]'&&
     $repaired['quality']['revisions'][0]['contractDiagnostic']['received']==='developer'&&
@@ -836,7 +838,7 @@ $GLOBALS['syndamorph_resume_calls']=array(
 $GLOBALS['syndamorph_resume_index']=0;
 $GLOBALS['syndamorph_resume_suppress']=true;
 $resumed=syndamorph_team_real_run('Create a native premium hotel hero.',false,null,'gutenberg');
-expect(is_array($resumed)&&$resumed['status']==='needs_review'
+expect(is_array($resumed)&&$resumed['status']==='verification_pending'
     &&count($GLOBALS['generations'])===5&&$GLOBALS['syndamorph_resume_index']===3,
     'Paused native production did not reuse three completed paid calls and execute only remaining two');
 unset($GLOBALS['syndamorph_resume_calls'],$GLOBALS['syndamorph_resume_index'],$GLOBALS['syndamorph_resume_suppress']);
@@ -1068,7 +1070,7 @@ foreach(array('revised','verify','repeat','stale','missing','bad-id','bad-payloa
             'An invalid challenge reached Boss');
         continue;
     }
-    expect(is_array($disputed)&&$disputed['status']==='needs_review'&&
+    expect(is_array($disputed)&&$disputed['status']===($case==='repeat'?'needs_review':'verification_pending')&&
         str_contains($disputed['referenceHtml'],'The full introduction ends with this sentence.')&&
         count(array_filter($dialogue,static fn($m)=>$m['type']==='dispute_resolution'))===($case==='verify'?2:1)&&
         count($GLOBALS['generations'])===match($case){'repeat'=>6,'verify'=>8,default=>7},
@@ -1112,7 +1114,9 @@ $tooLongReason=str_repeat('X',syndamorph_production_setting('dialogue_reason_byt
 expect(is_wp_error(syndamorph_dialogue_parse_resolution(wp_json_encode(array(
     'challengeId'=>$challengeId,'decision'=>'upheld','reason'=>$tooLongReason)),$challengeId)),
     'Dispute explanation exceeded configured safety bound without being rejected.');
-$recoverBinding=syndamorph_dialogue_binding(str_repeat('a',64),1,array('literal-copy'),array());
+$recoverBinding=syndamorph_dialogue_evidence(
+    syndamorph_dialogue_binding(str_repeat('a',64),1,array('literal-copy'),array()),
+    array('literal-copy'=>'A known paragraph'));
 $recoverSeen=array();$recoverCalls=0;$recoverCorrections=array();
 $recovered=syndamorph_dialogue_resolve(array('action'=>'challenge','reason'=>'Check the literal content.',
     'artifactSha256'=>$recoverBinding['artifactSha256'],
@@ -1501,7 +1505,7 @@ $GLOBALS['options']['syndamorph_ai_model_settings']['maxJobUsd']=1.0;
 $revised=syndamorph_team_real_run('Create a native premium hotel hero.',false,null,'gutenberg');
 expect(!is_wp_error($revised),'Targeted collaborative revision failed: '.(is_wp_error($revised)?$revised->get_error_message():'unknown'));
 expect(count($GLOBALS['generations'])===7,'Direct Developer and scoped QA should make exactly two incremental calls');
-expect($revised['status']==='needs_review' && count($revised['quality']['revisions'])===1 && $revised['quality']['revisions'][0]['accepted'],
+expect($revised['status']==='verification_pending' && count($revised['quality']['revisions'])===1 && $revised['quality']['revisions'][0]['accepted'],
     'Successful targeted revision did not resolve the issue');
 expect(str_contains($revised['artifact']['content'],'font-size:2.5rem'),'Best native artifact did not keep the repaired heading');
 expect(str_contains($revised['artifact']['content'],'A premium hotel experience.'),'Revision destroyed approved sibling');
@@ -1843,7 +1847,7 @@ foreach(array('progress','duplicate') as $scenario){
             $last['operationSignature']!==$regression['operationSignature'] &&
             $last['baselineBefore']===$first['baselineAfter'] && count($history)===3 &&
             $last['baselineAfter']['version']===3 && $cta['style']['lineHeight']===1.3 &&
-            $progress['status']==='needs_review',
+            $progress['status']==='verification_pending',
             'A distinct style operation did not advance the retained candidate');
     }else{
         expect($last['outcome']==='duplicate' && $last['operationSignature']===$regression['operationSignature'] &&
@@ -1948,7 +1952,7 @@ $GLOBALS['options']['syndamorph_ai_model_settings']['maxJobUsd']=1.0;
 $GLOBALS['parent_issue_test']=true;
 $parentCase=syndamorph_team_real_run('Correct a layout gap without regenerating a group.',false,null,'gutenberg');
 expect(!is_wp_error($parentCase),'Ancestor issue surgical test failed: '.(is_wp_error($parentCase)?$parentCase->get_error_message():'unknown'));
-expect($parentCase['status']==='needs_review'&&count($parentCase['quality']['revisions'])===1 &&
+expect($parentCase['status']==='verification_pending'&&count($parentCase['quality']['revisions'])===1 &&
     $parentCase['quality']['revisions'][0]['accepted']&&$parentCase['quality']['score']===0,
     'Boss-approved leaf surgery failed to clear ancestor-owned visual issue');
 expect(in_array('blocks[0]',$parentCase['quality']['revisions'][0]['reviewScope'],true),
@@ -2246,6 +2250,7 @@ expect(!is_wp_error($designReceipt)&&$designReceipt['aiCalls']===0&&count($GLOBA
 $GLOBALS['generations']=array();
 $GLOBALS['inspection_escalation_test']='continue_independent';
 $visibleEvidence=array_map(static function($sample){
+    $sample['snapshot']['keyboardFocus']=array();
     $sample['snapshot']['elements']=array(array('tag'=>'SECTION','rect'=>array(0,0,$sample['width'],100),'styles'=>array()));
     return $sample;
 },$fixtureEvidence);
@@ -2452,8 +2457,8 @@ expect(is_array($corrected)&&str_contains($corrected['referenceHtml'],'max-width
     $nativeRow['status']==='verified'&&$corrected['requirementLedger']['unresolved']===array()&&
     array_column($nativeRow['history'],'status')===array('uncertain','uncertain','verified')&&
     $corrected['requirementLedger']['deliveryArtifactSha256']===$corrected['artifact']['contentSha256']&&
-    count($GLOBALS['delivery_generations'])===$deliveryCalls+1&&
-    $corrected['quality']['bossApproved']===true,
+    count($GLOBALS['delivery_generations']??array())===$deliveryCalls&&
+    $corrected['quality']['validatorApproved']===true&&!$corrected['quality']['bossApproved'],
     'GEN-000004 reported sequence did not carry implementation work from corrected design approval through native QA');
 $approvedDesignCalls=array_values(array_filter($correctedEvents['agent_message'],
     static fn($message)=>$message['type']==='approval'&&$message['receiver']==='developer'&&$message['stage']==='implementation'));
@@ -2462,24 +2467,30 @@ expect(count($approvedDesignCalls)===1&&$approvedDesignCalls[0]['payload']['unre
     'Corrected reference acceptance did not carry the version and open requirements');
 
 $GLOBALS['generations']=array();
-$GLOBALS['delivery_decision_fixture']='needs_review';
 $GLOBALS['native_advisory_fixture']=true;
-$reviewRequired=syndamorph_collab_run('Use the complete editable heading.',false,null,false);
-$deliveryContext=json_decode(end($GLOBALS['delivery_generations'])['messages'][0]['content'][0]['text'],true);
+$reviewFixture=syndamorph_collab_run('Use the complete editable heading.',false,null,false);
+$editor=array('passed'=>true,'blockCount'=>4,'contentSha256'=>$reviewFixture['artifact']['contentSha256'],
+    'checkpointEvidenceSha256'=>$reviewFixture['deliveryVerification']['evidenceSha256']);
+$ready=syndamorph_delivery_reconcile_editor($reviewFixture,$editor);
+$reviewRequired=syndamorph_delivery_boss_review($ready,static function($role,$prompt,$context){
+    expect($role==='boss'&&$context['editor']['passed']&&$context['independentObservations'],
+        'The final owner did not receive the current editor or independent evidence.');
+    return wp_json_encode(array_intersect_key($context['binding'],array_flip(array('artifactSha256','evidenceSha256')))+
+        array('decision'=>'needs_review','issues'=>array(),'summary'=>'Manual typography review.'));
+},null,1000);
 expect(is_array($reviewRequired)&&$reviewRequired['quality']['reviewPending']&&
     $reviewRequired['quality']['validatorApproved']&&!$reviewRequired['quality']['bossApproved']&&
     $reviewRequired['status']==='needs_review'&&isset($reviewRequired['artifact']['contentSha256'])&&
-    $deliveryContext['independentObservations']&&$reviewRequired['quality']['revisions']===array(),
+    $reviewRequired['quality']['revisions']===array(),
     'An advisory typography observation authorized repair or displaced the final Boss delivery decision.');
-unset($GLOBALS['corrected_design_fixture'],$GLOBALS['source_fixture_copy'],$GLOBALS['delivery_decision_fixture'],
-    $GLOBALS['native_advisory_fixture']);
+unset($GLOBALS['corrected_design_fixture'],$GLOBALS['source_fixture_copy'],$GLOBALS['native_advisory_fixture']);
 
 
 foreach(array('overflow'=>'failed','missing'=>'pending') as $injection=>$expected){
     $GLOBALS['native_responsive_test']=$injection;
     $GLOBALS['generations']=array();
     $result=syndamorph_collab_run('Build a native section and verify intermediate widths.',false,null,false);
-    expect(is_array($result)&&$result['status']==='uncompleted'&&$result['stageStatus']['responsive']===$expected&&
+    expect(is_array($result)&&$result['status']===($expected==='pending'?'verification_pending':'uncompleted')&&$result['stageStatus']['responsive']===$expected&&
         $result['quality']['continuousResponsive']['artifactSha256']===$result['artifact']['contentSha256']&&
         !syndamorph_native_responsive_acceptance($result,$result['artifact']['contentSha256'])&&
         count($GLOBALS['generations'])===5,
@@ -2597,7 +2608,7 @@ $gen49Samples=array_map(static fn($width)=>array('width'=>$width,'snapshot'=>arr
     'elements'=>$gen49Elements)),array(1440,768,375));
 $gen49Structural=syndamorph_native_local_link_checks($gen49Spec,$gen49Samples);
 expect(($gen49Structural['hero-cta']['status']??null)==='verified'&&
-    ($gen49Structural['hero-cta-focus']['status']??null)==='uncertain',
+    ($gen49Structural['hero-cta-focus']['status']??null)==='infrastructure_blocked',
     'GEN-049 descendant CTA lookup failed or invented keyboard focus proof.');
 $gen49Focus=array('node'=>'hero-cta','href'=>'#book-stay','text'=>'Book your stay',
     'keyboardFocused'=>true,'focusVisible'=>true,'indicatorVisible'=>true);
@@ -2607,11 +2618,11 @@ expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Samples)['hero-cta-f
     'GEN-049 parent-targeted focus proof was not matched to its measured child anchor.');
 $gen49Hidden=$gen49Samples;
 $gen49Hidden[1]['snapshot']['keyboardFocus'][0]['indicatorVisible']=false;
-expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Hidden)['hero-cta-focus']['status']==='uncertain',
+expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Hidden)['hero-cta-focus']['status']==='failed',
     'GEN-049 hidden focus indicator was incorrectly approved.');
 $gen49Other=$gen49Samples;
 $gen49Other[0]['snapshot']['elements'][2]['node']='unrelated-actions';
-expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Other)['hero-cta']['status']==='uncertain',
+expect(syndamorph_native_local_link_checks($gen49Spec,$gen49Other)['hero-cta']['status']==='failed',
     'GEN-049 unrelated Group unexpectedly owned its sibling CTA.');
 
 $gen49GradientSection=array('styles'=>array('backgroundColor'=>'rgba(0, 0, 0, 0)',
@@ -2662,7 +2673,7 @@ $nativeSpec=array('requirements'=>array(
 $nativeLinkChecks=syndamorph_native_local_link_checks($nativeSpec,$nativeViews);
 expect(($nativeLinkChecks['hero-cta']['status']??null)==='verified',
     'GEN-048 independently measured anchor was not accepted as a native link.');
-expect(($nativeLinkChecks['hero-cta-focus']['status']??null)==='uncertain'&&
+expect(($nativeLinkChecks['hero-cta-focus']['status']??null)==='infrastructure_blocked'&&
     ($nativeLinkChecks['hero-cta-focus']['reason']??null)==='renderer_keyboard_focus_evidence_missing',
     'GEN-048 missing focus receipt was incorrectly approved or left unexplained.');
 $nativeFocus=array('node'=>'hero-cta','href'=>'#explore','text'=>'Explore our hotel',
@@ -2676,7 +2687,7 @@ expect(($verifiedLinks['hero-cta-focus']['status']??null)==='verified',
     'GEN-048 complete Playwright focus proof did not verify native CTA focus.');
 $fakeFocus=$focusedViews;
 $fakeFocus[1]['snapshot']['keyboardFocus'][0]['indicatorVisible']=false;
-expect(syndamorph_native_local_link_checks($nativeSpec,$fakeFocus)['hero-cta-focus']['status']==='uncertain',
+expect(syndamorph_native_local_link_checks($nativeSpec,$fakeFocus)['hero-cta-focus']['status']==='failed',
     'GEN-048 invisible focus indicator was incorrectly approved.');
 echo "PASS: GEN-048 native CTA and measured keyboard-focus evidence contracts\\n";
 

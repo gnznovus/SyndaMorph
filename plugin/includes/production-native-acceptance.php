@@ -51,6 +51,86 @@ function syndamorph_native_acceptance_contrast_on(array $element,array $backgrou
 }
 
 /**
+ * Evaluate component obligations in an approved work order against the exact
+ * compiled output. This does not assert validity of an enclosing host page.
+ */
+function syndamorph_native_component_receipt(array $requirement,array $context): ?array {
+    if(($requirement['dimension']??null)!=='implementation')return null;
+    $text=strtolower((string)($requirement['requirement']??'').' '.(string)($requirement['acceptance']??''));
+    $artifact=$context['artifact']??array();
+    $content=$artifact['content']??null;
+    if(!is_string($content)||$content==='')return null;
+    $hostRole=($requirement['target']??null)==='page'&&($requirement['basis']??null)==='standard'&&
+        (bool)preg_match('/\b(?:belong(?:s)? to the host|host owns|host responsibility)\b/',$text)&&
+        (bool)preg_match('/\b(?:document language|title|viewport|page h1|structured data)\b/',$text);
+    $documentMarkup=preg_match('~<!doctype\b|<\s*/?\s*(?:html|head|body|title|meta|base)\b~i',$content)===1;
+    if($hostRole){
+        $injectsHostMarkup=$documentMarkup||preg_match('~<\s*(?:h1\b|script\b[^>]*\bapplication/ld\+json)~i',$content)===1;
+        return array('status'=>$injectsHostMarkup?'failed':'host_owned','owner'=>'host',
+            'reason'=>$injectsHostMarkup?'component_injects_host_document_markup':'host_document_obligations_deferred',
+            'evidence'=>array('scope'=>'standalone_component','componentObligationPassed'=>!$injectsHostMarkup));
+    }
+    if((str_contains($text,'self-contained')||str_contains($text,'independently embeddable'))&&
+        (str_contains($text,'external assets')||str_contains($text,'remote urls'))){
+        $active=preg_match('~<\s*(?:script|iframe|object|embed|form|link)\b|\bon[a-z]+\s*=~i',$content)===1;
+        $external=preg_match('~(?:\b(?:src|srcset|href|poster)\s*=\s*["\']?\s*|url\(\s*["\']?\s*)(?:https?:)?//|@import\b|@font-face\b~i',$content)===1;
+        $styleOk=true;
+        if(str_contains($text,'scoped style')){
+            $reference=$context['referenceHtml']??null;
+            if(!is_string($reference))
+                return array('status'=>'pending','owner'=>'implementation_qa','reason'=>'approved_reference_required_for_style_scope');
+            $styleOk=preg_match_all('~<style\b~i',$reference)===1&&
+                preg_match('~<style\b~i',$content)!==1&&($artifact['checks']['no_active_markup']??false)===true;
+        }
+        $ok=!$documentMarkup&&!$active&&!$external&&$styleOk;
+        return array('status'=>$ok?'verified':'failed','owner'=>'implementation_qa',
+            'reason'=>$ok?'component_markup_and_dependency_constraints_verified':'component_dependency_or_markup_constraint_failed',
+            'evidence'=>array('documentMarkup'=>$documentMarkup,'activeMarkup'=>$active,
+                'externalDependency'=>$external,'referenceStyleConstraintPassed'=>$styleOk));
+    }
+    if(!str_contains($text,'native')||!preg_match('/\b(?:gutenberg|editor|editability)\b/',$text))return null;
+    // Only claim structural criteria described by this verifier. The registered
+    // editor receipt verifies editability and is separately bound to the bytes.
+    if(!preg_match('/\b(?:root|section group|editable blocks|native blocks)\b/',$text))return null;
+    $plan=$context['plan']['blocks']??array();
+    $root=count($plan)===1?$plan[0]:null;
+    if(!is_array($root))return array('status'=>'pending','owner'=>'implementation_qa','reason'=>'bound_native_plan_required');
+    $count=array();
+    $visit=static function(array $node)use(&$visit,&$count):void{
+        $kind=$node['type']??'';
+        $count[$kind]=($count[$kind]??0)+1;
+        if($kind==='heading'&&($node['level']??null)===2)$count['h2']=($count['h2']??0)+1;
+        foreach($node['children']??array() as $child)$visit($child);
+    };
+    $visit($root);
+    $structure=($artifact['checks']['native_blocks_only']??false)===true&&($artifact['checks']['valid_plan']??false)===true;
+    if(str_contains($text,'root section group'))
+        $structure=$structure&&($root['type']??null)==='group'&&($root['tagName']??null)==='section';
+    $numbers=array('one'=>1,'single'=>1,'two'=>2,'three'=>3,'four'=>4,'five'=>5,'six'=>6);
+    $singleList=preg_match('/\b(?:one|single) h2, (?:a )?paragraph (?:and|&) (?:a )?button\b/',$text)===1;
+    foreach(array('h2','paragraph','button') as $kind){
+        if(preg_match('/\b'.$kind.'s?\b/',$text)!==1)continue;
+        $target=$singleList?1:null;
+        if(preg_match('/\b(one|single|two|three|four|five|six|[1-9][0-9]*)\s+(?:editable\s+|native\s+)?'.$kind.'s?\b/',$text,$match))
+            $target=$numbers[$match[1]]??(int)$match[1];
+        $actual=$count[$kind]??0;
+        $structure=$structure&&($target===null?$actual>0:$actual===$target);
+    }
+    $editor=$context['editor']??null;
+    $sha=hash('sha256',$content);
+    $editorBound=is_array($editor)&&($editor['contentSha256']??null)===$sha;
+    $status=!$structure||($editorBound&&($editor['passed']??null)===false)?'failed':
+        (($editorBound&&($editor['passed']??null)===true)?'verified':'pending');
+    return array('status'=>$status,'owner'=>'implementation_qa','dependencies'=>array('compiled_native','wordpress_editor'),
+        'reason'=>match($status){
+            'verified'=>'bound_registered_editor_structure_verified',
+            'failed'=>'required_native_structure_or_serialization_failed',
+            default=>'registered_editor_receipt_required',
+        },
+        'evidence'=>array('nativeStructurePassed'=>$structure,'editorBlockCount'=>$editorBound?($editor['blockCount']??null):null));
+}
+
+/**
  * Only evaluate supported, inspectable standard criteria. Unknown criteria
  * stay unresolved; these receipts never substitute for actual editor testing.
  */

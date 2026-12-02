@@ -512,7 +512,7 @@ function syndamorph_scope_run(array $manifest,string $key,bool $retry,?callable 
         if(is_wp_error($result)) {
             $failure=syndamorph_team_failure_payload($result,$job['id']);
             $emit('job_error',$failure);
-        } else $emit('job_complete',$result);
+        } else $emit(syndamorph_history_result_event($result),$result);
     } catch(Throwable $error) {
         $emit('job_error',syndamorph_team_failure_payload(new WP_Error('sm_scope_internal',
             'Production stopped before the section result could be archived.',array('stage'=>'system')),$job['id']));
@@ -1037,7 +1037,7 @@ function syndamorph_scope_resume_checkpoint(array $manifest,string $key,array $e
             $failure=syndamorph_team_failure_payload($result,$id);
             $emit('job_error',$failure);
         }
-        else $emit('job_complete',$result);
+        else $emit(syndamorph_history_result_event($result),$result);
     }catch(Throwable $error){
         $emit('job_error',syndamorph_team_failure_payload(new WP_Error('sm_scope_internal',
             'Checkpoint recovery stopped before it could be archived.',array('stage'=>'system')),$id));
@@ -1107,6 +1107,14 @@ function syndamorph_scope_candidate(array $manifest,string $key): ?array {
     }
     if(empty($region['attempts']))return null;
     $attempt=end($region['attempts']);
+    if(($attempt['status']??null)==='verification_pending'){
+        $pending=syndamorph_history_latest($attempt['id'],'delivery_pending');
+        if(!$pending||!syndamorph_delivery_pending($pending))return null;
+        return array('id'=>$attempt['id'],'content'=>$pending['artifact']['content'],
+            'checksum'=>$pending['deliveryVerification']['contentSha256'],'eligible'=>false,
+            'deliveryEvidenceSha256'=>$pending['deliveryVerification']['evidenceSha256'],
+            'sourceAcceptance'=>$pending['sourceAcceptance']??null);
+    }
     $final=syndamorph_history_latest($attempt['id'],'job_complete');
     if(empty($final['artifact']['content']))return null;
     $final=syndamorph_history_responsive_result($attempt['id'],$final);
