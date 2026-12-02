@@ -1133,6 +1133,25 @@ expect(($recovered['decision']??null)==='upheld'&&$recoverCalls===2&&
     count($recoverCorrections)===1&&
     str_contains($recoverCorrections[0]['message'],'configured'),
     'GEN-050 did not recover from an overlong dispute response through schema correction.');
+$exhaustSeen=array();$exhaustCalls=0;$exhaustCorrections=0;
+$exhausted=syndamorph_dialogue_resolve(array('action'=>'challenge','reason'=>'Check the literal content.',
+    'artifactSha256'=>$recoverBinding['artifactSha256'],
+    'artifactVersion'=>$recoverBinding['artifactVersion'],
+    'evidenceSha256'=>$recoverBinding['evidenceSha256'],'evidenceIds'=>array('literal-copy'),
+    'requirementIds'=>array()),$recoverBinding,'designer','design_approval',
+    array('decision'=>'changes_requested'),array('literal-copy'=>'A known paragraph'),
+    array('reference'=>'<section><p>A known paragraph</p></section>','viewports'=>array(375)),
+    static function($role,$instruction,$context)use(&$exhaustCalls,$tooLongReason){
+        $exhaustCalls++;
+        return wp_json_encode(array('challengeId'=>$context['challenge']['id'],
+            'decision'=>'upheld','reason'=>$tooLongReason));
+    },static function($event,$data)use(&$exhaustCorrections){
+        if($event==='message_correction')$exhaustCorrections++;
+    },$exhaustSeen);
+expect(is_wp_error($exhausted)&&$exhausted->get_error_code()==='sm_dispute_contract'&&
+    $exhaustCalls===syndamorph_production_setting('schema_retries')+1&&
+    $exhaustCorrections===syndamorph_production_setting('schema_retries'),
+    'GEN-050 malformed dispute responses must stop at the configured retry ceiling.');
 echo "PASS: GEN-050 tunable dispute contract and one-turn correction\\n";
 
 $interruptedReference='<section><h2>Interruption fixture</h2></section>';
