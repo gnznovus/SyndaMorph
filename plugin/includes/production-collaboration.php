@@ -2037,13 +2037,14 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                     'texts'=>syndamorph_memory_texts($node),'primary'=>$primary));
             if(is_wp_error($repairScope)){$terminationReason='visual_crop_blocked';break;}
             $injectedLessons=$useLearning?array_slice($matchedLessons,0,syndamorph_production_setting('learning_lessons')):array();
+            $shortTermMemory=$memory->stm($id,$related,5);
             $repairContext=array('issueFocus'=>$focus,'id'=>$id,
                 'strategy'=>$assignment['strategy'],'repairScope'=>$scopeRecord,
                 'editableNodes'=>$editableNodes,'unresolvedRequirementIds'=>$ledger['unresolved'],
                 'referenceMeasurements'=>syndamorph_memory_measurements($inspectReference,syndamorph_memory_texts($node),8),
                 'nativeMeasurements'=>syndamorph_memory_measurements($inspectNative,syndamorph_memory_texts($node),8),
-                'previousAttempts'=>$memory->feedback($id,$related,2),
-                'shortTermMemory'=>$memory->stm($id,$related,5),
+                'previousAttempts'=>$shortTermMemory['recentAttempts'],
+                'shortTermMemory'=>array_diff_key($shortTermMemory,array('recentAttempts'=>true)),
                 'compiledLayout'=>array_intersect_key($artifact['layoutFacts'],array_flip($assignment['nodes'])),
                 'nativeLayoutNotes'=>array_slice($artifact['layoutNotes']??array(),0,6),
                 'learnedCorrections'=>array_map(static fn($lesson)=>array_intersect_key($lesson,
