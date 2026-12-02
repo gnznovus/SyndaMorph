@@ -132,6 +132,41 @@ function &syndamorph_collab_find(array &$nodes, string $id, string $path = 'bloc
     }
     $missing=null; return $missing;
 }
+/**
+ * Honor an explicit named-section work order with native core Group support.
+ * Never infer document semantics when the specification did not request them.
+ */
+function syndamorph_collab_named_section(array $plan,array $specification) {
+    if(($specification['format']??null)!=='structured'||count($plan['blocks']??array())!==1)return $plan;
+    $root=$plan['blocks'][0];
+    if(($root['type']??null)!=='group')return $plan;
+    $requires=false;
+    foreach($specification['requirements']??array() as $requirement){
+        $text=strtolower((string)($requirement['requirement']??''));
+        if(($requirement['target']??null)===($root['id']??null)&&
+            str_contains($text,'semantic section')&&str_contains($text,'heading')){
+            $requires=true;break;
+        }
+    }
+    if(!$requires)return $plan;
+    $headings=array();
+    $walk=static function(array $node)use(&$walk,&$headings):void {
+        if(($node['type']??null)==='heading'&&($node['level']??2)===2&&is_string($node['text']??null))
+            $headings[]=trim(preg_replace('/\\s+/u',' ',$node['text'])??'');
+        foreach($node['children']??array() as $child)if(is_array($child))$walk($child);
+    };
+    $walk($root);
+    if(count($headings)!==1||$headings[0]===''||mb_strlen($headings[0])>160)
+        return new WP_Error('sm_native_semantic_section','Named semantic section requires exactly one bounded H2.');
+    if(isset($root['ariaLabel'])&&$root['ariaLabel']!==$headings[0])
+        return new WP_Error('sm_native_semantic_section','The semantic section label conflicts with its visible H2.');
+    if(isset($root['tagName'])&&$root['tagName']!=='section')
+        return new WP_Error('sm_native_semantic_section','A named semantic section must use the native section tag.');
+    $plan['blocks'][0]['tagName']='section';
+    $plan['blocks'][0]['ariaLabel']=$headings[0];
+    return $plan;
+}
+
 function syndamorph_collab_ids(array $plan): array {
     $walk = static function (array &$nodes, string $path) use (&$walk): void {
         foreach ($nodes as $i => &$node) {
@@ -1571,6 +1606,10 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         return new WP_Error('sm_block_plan_invalid','Developer did not return a native JSON plan.');
     if($jsonRecovery!==null&&$on_event)$on_event('schema_json_recovery',$jsonRecovery);
     $plan=syndamorph_collab_ids($plan);
+    if($nativeReview===null){
+        $plan=syndamorph_collab_named_section($plan,$specification);
+        if(is_wp_error($plan))return $plan;
+    }
     if($nativeReview===null){
         // Placement belongs to approved browser evidence. A model cannot set it.
         unset($plan['sectionAlignment']);
