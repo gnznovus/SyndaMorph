@@ -2654,3 +2654,23 @@ expect(is_array($gen41Replay)&&count($gen41Replay)===1&&
     $gen41Replay[0]['text']==='accepted work order'&&$gen41Replay[0]['task']==='boss',
     'GEN-041 quota replay must retain completed calls and exclude the nondispatched attempt.');
 echo "PASS: GEN-000041 deterministic gradient and safe quota suspension.\\n";
+
+// Local Designer checks: only browser-proven failures qualify for a self-repair
+// before Boss review; uncertain or verified checks must never be guessed as defects.
+$selfChecks=array(
+    array('id'=>'hero-cta-visible','status'=>'failed','owner'=>'browser','evidence'=>array()),
+    array('id'=>'hero-focus-keyboard','status'=>'uncertain','owner'=>'browser','evidence'=>array()),
+    array('id'=>'hero-copy','status'=>'verified','owner'=>'browser','evidence'=>array()),
+    array('status'=>'failed','owner'=>'browser','evidence'=>array()));
+$selfFailures=syndamorph_designer_self_failures($selfChecks);
+expect(count($selfFailures)===1&&$selfFailures[0]['id']==='hero-cta-visible',
+    'Designer self-validation must only auto-repair explicit measured failures with stable IDs.');
+$selfPatched=syndamorph_design_surgery('<section><a class="cta" href="#explore">Explore</a></section>',
+    array('edits'=>array(array('find'=>'class="cta"','replace'=>'class="cta" id="hero-cta"'))));
+expect(!is_wp_error($selfPatched)&&str_contains($selfPatched['reference'],'id="hero-cta"'),
+    'Designer local surgery must use the same bounded atomic patch contract as Boss-directed correction.');
+$selfRejected=syndamorph_design_surgery('<section><a class="cta">Explore</a></section>',
+    array('edits'=>array(array('find'=>'class="missing"','replace'=>'class="cta"'))));
+expect(is_wp_error($selfRejected),
+    'Stale or unmatched Designer self-repair must be rejected instead of committed.');
+echo "PASS: measured Designer self-validation and atomic local surgery.\\n";
