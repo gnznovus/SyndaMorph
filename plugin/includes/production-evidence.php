@@ -233,6 +233,17 @@ function syndamorph_evidence_compact_context(array $context,int $limit): array {
         $context['diagnosticEvidence']['coverage']['truncated']=!empty($context['diagnosticEvidence']['observations']);
     }
     if(strlen(wp_json_encode($context))<=$limit)return $context;
+    $rebaseDiagnostics=static function(array $rebase): array {
+        if(!empty($rebase['diagnostics'])){
+            $rebase['diagnostics']=array_map('syndamorph_evidence_receipt_summary',$rebase['diagnostics']);
+            $rebase['diagnosticsCompacted']='Full retained observations are available by observationId through the authorized tool.';
+        }
+        return $rebase;
+    };
+    if(isset($context['authoritativeRebase']))$context['authoritativeRebase']=$rebaseDiagnostics($context['authoritativeRebase']);
+    if(isset($context['stageContext']['authoritativeRebase']))
+        $context['stageContext']['authoritativeRebase']=$rebaseDiagnostics($context['stageContext']['authoritativeRebase']);
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
     foreach(array(8,4,1,0) as $rowLimit){
         $compact=static fn(array $view): array=>syndamorph_evidence_compact_view($view,$rowLimit);
         if(isset($context['browserFacts']))$context['browserFacts']=array_map($compact,$context['browserFacts']);
@@ -323,12 +334,16 @@ function syndamorph_evidence_query_identity(array $query): array {
     return $query;
 }
 
+function syndamorph_evidence_query_scope(array $receipt): string {
+    return hash('sha256',wp_json_encode(array($receipt['tool'],$receipt['target'],$receipt['artifactSha256'],
+        $receipt['artifactVersion'],$receipt['rendererBuild'],syndamorph_evidence_query_identity($receipt['query']),
+        array_values($receipt['viewports']))));
+}
+
 /** Keep authoritative receipts beside the raw inspection cache for this job. */
 function syndamorph_evidence_record_tool(array $result,?callable $emit): array {
     $receipt=$result['receipt'];
-    $scope=hash('sha256',wp_json_encode(array($receipt['tool'],$receipt['target'],$receipt['artifactSha256'],
-        $receipt['artifactVersion'],$receipt['rendererBuild'],syndamorph_evidence_query_identity($receipt['query']),
-        array_values($receipt['viewports']))));
+    $scope=syndamorph_evidence_query_scope($receipt);
     $id=syndamorph_evidence_tool_id($result);
     $store=&$GLOBALS['syndamorph_production_tool_cache']['diagnosticReceipts'];
     $prior=$store['latest'][$scope]??null;
@@ -377,11 +392,14 @@ function syndamorph_evidence_tool_receipts(array $artifacts): array {
     return $receipts;
 }
 
+function syndamorph_evidence_receipt_summary(array $result): array {
+    return array_intersect_key($result['receipt']??array(),array_flip(array('tool','target','artifactSha256','artifactVersion',
+        'rendererBuild','viewports','query','observationId','availability','currentForQuery','observation','priorObservationId')));
+}
+
 function syndamorph_evidence_tool_context(array $artifacts): array {
     $results=syndamorph_evidence_tool_receipts($artifacts);
-    $index=array_map(static fn($result)=>array_intersect_key($result['receipt'],array_flip(
-        array('tool','target','artifactSha256','artifactVersion','rendererBuild','viewports','query','observationId','availability','currentForQuery'))),
-        array_values($results));
+    $index=array_map('syndamorph_evidence_receipt_summary',array_values($results));
     $limit=syndamorph_production_setting('tool_matched_elements');
     return array('observations'=>$index,'receipts'=>array_values(array_slice($results,-$limit)),
         'coverage'=>array('observed'=>count($index),'returned'=>min(count($index),$limit),'truncated'=>count($index)>$limit),

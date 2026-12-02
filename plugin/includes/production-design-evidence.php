@@ -45,12 +45,14 @@ function syndamorph_verification_alignment(array $requirement,array $check): ?st
     $value=$check['value']??null;
     $acceptance=$requirement['acceptance']??'';
     $genericFragment=preg_match('/\b(?:href|destination|link)\s+(?:begin(?:s|ning)?|start(?:s|ing)?)\s+with\s+["\x27]?#(?![\w-])/i',$acceptance)===1;
-    if($operator==='exact'&&($value==='#'||$genericFragment))
-        return 'The exact link comparison cannot represent a generic local fragment. Use operator local-fragment without value, or retain the explicit exact destination if the brief requires one.';
+    $named=preg_match('/\b(?:exact(?:ly)?|equal(?:s)?|specifically)\s+(?:href\s+|to\s+)?["\x27]?([#\/][a-z0-9_\/-]+)/i',
+        $acceptance,$destination)===1;
+    if($operator==='exact'&&($value==='#'||($genericFragment&&!$named)))
+        return 'The exact link comparison cannot represent a generic local fragment. Use operator local-fragment without value, or keep a specified exact destination.';
     if($operator==='exact'&&!syndamorph_verification_local_href($value))
         return 'The exact link destination must be an allowed local fragment or path.';
-    if($operator!=='exact'&&preg_match('/\b(?:exact(?:ly)?|equal(?:s)?|specifically)\s+(?:href\s+|to\s+)?["\x27]?[#\/][a-z0-9]/i',$acceptance))
-        return 'A named exact destination cannot be replaced by fragment or prefix matching.';
+    if($named&&($operator!=='exact'||$value!==$destination[1]))
+        return 'Use an exact comparison against the named destination in the acceptance criterion.';
     return null;
 }
 

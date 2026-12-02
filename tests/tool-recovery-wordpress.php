@@ -109,7 +109,9 @@ $stored=gen54_ok(syndamorph_production_tool_request('boss',$request(1440,array('
 gen54_ok(syndamorph_production_tool_request('boss',$source,$artifacts,$persist));
 $GLOBALS['syndamorph_production_tool_cache']=array();
 syndamorph_history_restore_tool_evidence($savedJob['id']);
+$cold=gen54_ok(syndamorph_production_tool_request('designer',$request(1440,array('dom','geometry')),$artifacts));
 gen54_assert(count(syndamorph_evidence_tool_receipts($artifacts))===2&&
+    $cold['receipt']['evidenceSource']==='retained'&&$cold['evidence']===$stored['evidence']&&
     gen54_ok(syndamorph_production_tool_request('designer',$retrieve,$artifacts))['evidence']===$stored['evidence'],
     'A new request cannot retrieve the exact earlier measured and source receipts from History.');
 $GLOBALS['syndamorph_production_tool_cache']=$checkpointCache;
@@ -138,6 +140,7 @@ foreach(array(
     array(array_replace($bad,array('target'=>'native')),'sm_tool_denied',null),
     array(array_replace($bad,array('name'=>'compiler.patch')),'sm_tool_denied',null),
     array(array_replace($request(1440,array('dom')),array('artifactSha256'=>str_repeat('a',64))),'sm_tool_stale_evidence',null),
+    array(array_replace($request(1440,array('dom')),array('artifactVersion'=>2)),'sm_tool_stale_evidence',null),
 ) as [$invalid,$code,$field]){
     $error=syndamorph_production_tool_request('boss',$invalid,$artifacts);
     gen54_assert(is_wp_error($error)&&$error->get_error_code()===$code&&
