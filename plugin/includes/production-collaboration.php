@@ -1200,7 +1200,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 array('reference'=>$reference,'failedChecks'=>$localFailures,
                     'requirements'=>$brief,'referenceSha256'=>$referenceHash,
                     'responsive'=>$responsive,'availableTools'=>syndamorph_production_tool_catalog('designer')),
-                syndamorph_collab_output_cap($provider,$model),array(),'design_self_validation');
+                syndamorph_collab_output_cap($provider,$model),array(),'design_correction');
             if(is_wp_error($selfReply))return $selfReply;
             $selfResponse=json_decode(syndamorph_native_json_text($selfReply),true);
             $selfCandidate=is_array($selfResponse)&&isset($selfResponse['edits'])?
