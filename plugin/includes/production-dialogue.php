@@ -77,14 +77,14 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
         return array('decision'=>'escalated','reason'=>'repeated_unchanged_challenge','challengeId'=>$message['id']);
     }
     $seen[$key]=true;
-    $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact. Missing fields are unknown, not absent. For an attribute dispute use targeted playwright.inspect with query.selector, query.attributes and query.resolveAccessibleName; use fresh mode if evidence is stale. If the evidence remains inconclusive, you may call an urgent meeting with the relevant specialist instead of repeating the same request or escalating. Meetings are advisory; issue the original stage decision afterward.';
+    $instruction='Revalidate the specialist challenge against the exact bound evidence and previous decision. Return only JSON with challengeId, decision (upheld, revised, verification_required, or escalated), and reason. For a revised design decision optionally supply review with decision (approved or changes_requested), issues, and requirementChecks. For verification_required include an authorized read-only toolRequest. For other disputes give concrete instructions for the original recipient in reason. Never fabricate evidence or modify the artifact. For exact authored text use artifact.source; for keyboard outcomes request channels: [keyboard]. For an attribute dispute use targeted playwright.inspect with query.selector, query.attributes and query.resolveAccessibleName; use fresh mode if evidence is stale. If the evidence remains inconclusive, you may call an urgent meeting with the relevant specialist instead of repeating the same request or escalating. Meetings are advisory; issue the original stage decision afterward.';
     $context=array('challenge'=>$message,'evidence'=>$evidence,'priorDecision'=>$prior);
     for($step=0;$step<syndamorph_production_setting('dispute_steps');$step++){
         $context['availableTools']=syndamorph_production_tool_catalog('boss',$artifacts);
         $context['verificationRemaining']=syndamorph_production_setting('dispute_steps')-$step-1;
         $result=null;
         for($retry=0;$retry<=syndamorph_production_setting('schema_retries');$retry++){
-            $answer=$call('boss',$instruction.' If verificationRemaining is zero, decide using existing evidence or call an urgent meeting; do not request another inspection in this dispute. The reason may contain up to '.syndamorph_production_setting('dialogue_reason_bytes').' UTF-8 bytes.',$context,0,array(),'dispute_resolution',0.0,$artifacts);
+            $answer=$call('boss',$instruction.syndamorph_evidence_agent_guidance().' If verificationRemaining is zero, decide using existing evidence or call an urgent meeting; do not request another inspection in this dispute. The reason may contain up to '.syndamorph_production_setting('dialogue_reason_bytes').' UTF-8 bytes.',$context,0,array(),'dispute_resolution',0.0,$artifacts);
             if(is_wp_error($answer))return $answer;
             $parsed=syndamorph_dialogue_parse_resolution($answer,$message['id']);
             if(!is_wp_error($parsed)){$result=$parsed;break;}
@@ -96,7 +96,7 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
         syndamorph_dialogue_message('dispute_resolution','boss',$sender,$stage,
             $context['verificationBinding']??$binding,$result,$emit);
         if($result['decision']!=='verification_required')return $result+
-            array_intersect_key($context,array_flip(array('additionalEvidence','verificationBinding')));
+            array_intersect_key($context,array_flip(array('additionalEvidence','verificationBinding','verificationHistory')));
         if($step+1>=syndamorph_production_setting('dispute_steps'))break;
         syndamorph_dialogue_message('verification_request','boss','orchestrator',$stage,$binding,
             array('challengeId'=>$message['id'],'toolRequest'=>$result['toolRequest']??null),$emit);
@@ -108,17 +108,29 @@ function syndamorph_dialogue_resolve(array $answer,array $binding,string $sender
             $receipt=array('challengeId'=>$message['id'],'status'=>'verification_interrupted','inspection'=>$diagnostic)+
                 array_intersect_key((array)$saved->get_error_data(),array('referenceCheckpoint'=>true));
             syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$binding,$receipt,$emit);
-            return array('decision'=>'escalated','reason'=>'verification_interrupted','stage'=>$stage)+$receipt;
+            return array('decision'=>'interrupted','reason'=>'verification_interrupted','stage'=>$stage)+$receipt;
         }
+        $id=syndamorph_evidence_tool_id($verified);
+        if(isset($context['verificationHistory'][$id]))return array('decision'=>'escalated',
+            'reason'=>'repeated_unchanged_verification','challengeId'=>$message['id'])+
+            array_intersect_key($context,array_flip(array('additionalEvidence','verificationBinding','verificationHistory')));
         $context['additionalEvidence']=$verified;
-        $context['verificationBinding']=syndamorph_dialogue_evidence($binding,array($evidence,$verified['evidence']));
-        $context['verificationBinding']['evidenceIds'][]='dispute-verification';
+        $context['verificationHistory'][$id]=$verified;
+        $context['verificationBinding']=syndamorph_evidence_attach_tool($context['verificationBinding']??$binding,$verified);
         syndamorph_dialogue_message('submission','orchestrator','boss',$stage,$context['verificationBinding'],
-            array('challengeId'=>$message['id'],'receipt'=>$verified['receipt']),$emit);
+            array('challengeId'=>$message['id'],'result'=>$verified,'evidenceId'=>$id),$emit);
     }
     syndamorph_dialogue_message('escalation','orchestrator','boss',$stage,$binding,
         array('challengeId'=>$message['id'],'reason'=>'verification_repeated'),$emit);
-    return array('decision'=>'escalated','reason'=>'verification_repeated','challengeId'=>$message['id']);
+    return array('decision'=>'escalated','reason'=>'verification_repeated','challengeId'=>$message['id'])+
+        array_intersect_key($context,array_flip(array('additionalEvidence','verificationBinding','verificationHistory')));
+}
+
+function syndamorph_dialogue_interruption(array $resolution): ?WP_Error {
+    if(($resolution['reason']??null)!=='verification_interrupted'||empty($resolution['inspection']['code']))return null;
+    return new WP_Error($resolution['inspection']['code'],'Dispute verification could not complete. The exact artifact was retained.',
+        ($resolution['inspection']??array())+array_intersect_key($resolution,
+            array('referenceCheckpoint'=>true,'stage'=>true,'challengeId'=>true)));
 }
 
 function syndamorph_dialogue_evidence(array $binding,array $evidence): array {

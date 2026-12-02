@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/production-evidence.php';
 require_once __DIR__.'/production-settings.php';
 /** Native production scope, capability and repair policy. No provider calls here. */
 if (!defined('ABSPATH')) exit;
@@ -454,11 +455,9 @@ function syndamorph_repair_compact_context(array $context,int $limit): array {
     // never the verified hashes, selected issue focus or requested evidence status.
     if(is_array($context['toolEvidence']['evidence']['viewports']??null)){
         foreach(array(4,2,1,0) as $count){
-            foreach($context['toolEvidence']['evidence']['viewports'] as &$viewport){
-                if(isset($viewport['elements'])&&is_array($viewport['elements']))
-                    $viewport['elements']=array_slice($viewport['elements'],0,$count);
-            }
-            unset($viewport);
+            $context['toolEvidence']['evidence']['viewports']=array_map(
+                static fn($viewport)=>syndamorph_evidence_compact_view($viewport,$count),
+                $context['toolEvidence']['evidence']['viewports']);
             $context['measurementExtraction']='Inspection projection compacted; tool receipt, requested widths and evidence coverage remain intact.';
             if(strlen(wp_json_encode($context))<=$limit)return $context;
         }
@@ -467,8 +466,7 @@ function syndamorph_repair_compact_context(array $context,int $limit): array {
         $views=$context['toolEvidence']['evidence']['viewports'];
         $context['toolEvidence']['evidence']=array(
             'status'=>'projection_compacted','source'=>'playwright.computed',
-            'viewports'=>array_map(static fn($view)=>array_intersect_key($view,array_flip(
-                array('width','overflow','matchedElementCount','visibleMatchCount','coverage','accessibilityIssueCount'))),$views));
+            'viewports'=>array_map(static fn($view)=>syndamorph_evidence_compact_view($view,0,true),$views));
         if(strlen(wp_json_encode($context))<=$limit)return $context;
     }
     if(is_array($context['previousAttempts']??null)){

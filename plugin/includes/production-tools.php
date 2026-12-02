@@ -5,13 +5,14 @@ if(!defined('ABSPATH'))exit;
 require_once __DIR__.'/production-touch.php';
 require_once __DIR__.'/production-design-evidence.php';
 require_once __DIR__.'/production-inspection-surgery.php';
+require_once __DIR__.'/production-evidence.php';
 /** Runtime tool grants are per-role, not per-artifact. */
 function syndamorph_production_tool_grants(string $role): array {
     return array(
-        'boss'=>array('playwright.inspect','playwright.compare','playwright.crop','playwright.touch'),
-        'designer'=>array('playwright.inspect','playwright.compare','playwright.crop'),
-        'developer'=>array('playwright.inspect','playwright.compare','playwright.crop','compiler.validate','compiler.patch'),
-        'validator'=>array('playwright.inspect','playwright.compare','playwright.crop')
+        'boss'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop','playwright.touch'),
+        'designer'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop'),
+        'developer'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop','compiler.validate','compiler.patch'),
+        'validator'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop')
     )[$role]??array();
 }
 function syndamorph_production_tool(string $role,string $name,array $args) {
@@ -59,15 +60,22 @@ function syndamorph_production_tool(string $role,string $name,array $args) {
  */
 function syndamorph_production_tool_catalog(string $role,array $artifacts=array()): array {
     $inspectionFields=syndamorph_inspection_surgery_allowed_fields();
+    $channels=array_diff_key(syndamorph_evidence_channels(),array('source'=>true));
+    $sourceTargets=array_keys(array_filter(array_intersect_key($artifacts,array('reference'=>true,'native'=>true)),'is_string'));
+    if(is_array($artifacts['plan']??null))$sourceTargets[]='plan';
     $catalog=array(
         'playwright.inspect'=>array('purpose'=>'Inspect the indicated rendered artifact at the required viewports.',
             'readOnly'=>true,'targets'=>isset($artifacts['native'])?array('reference','native'):array('reference'),
-            'input'=>'mode: auto (default), fresh (bypass cache), targeted (selector required; reuse compatible evidence or refresh). query: selector (simple tag, class, ID or tag.class/tag#id), width (required viewport), attributes: '.implode(', ',$inspectionFields['attributes']).'; styles: '.implode(', ',$inspectionFields['styles']).'; resolveAccessibleName (DOM label references only). Only request listed fields; unavailable measurements are unknown, not absent. Use a precise selector and fresh mode for disputed measurements.'),
+            'channels'=>array_map(static fn($channel)=>array_intersect_key($channel,array('type'=>true,'version'=>true)),$channels),
+            'input'=>'mode: auto (default), fresh (bypass cache), targeted (selector required). query: channels (list of listed channels), selector (simple tag, class, ID or tag.class/tag#id), width (required viewport), attributes: '.implode(', ',$inspectionFields['attributes']).'; styles: '.implode(', ',$inspectionFields['styles']).'; resolveAccessibleName (DOM label references only). For actual Tab navigation or focus use channels: [keyboard]. Optional artifactSha256 and rendererBuild bind your request. Partial evidence is not a proof of absence.'),
         'playwright.compare'=>array('purpose'=>'Compare reference and native screenshots and metrics.','readOnly'=>true,'targets'=>array('reference','native')),
         'playwright.crop'=>array('purpose'=>'Extract targeted screenshot evidence.','readOnly'=>true,'targets'=>array('reference','native')),
         'compiler.validate'=>array('purpose'=>'Validate native Gutenberg plan.','readOnly'=>true,'targets'=>array('plan')),
         'compiler.patch'=>array('purpose'=>'Apply a validated native-block patch.','readOnly'=>false,'targets'=>array('plan')),
     );
+    if($sourceTargets)$catalog['artifact.source']=array('purpose'=>'Look up literal bytes in a server-owned artifact.',
+        'readOnly'=>true,'targets'=>$sourceTargets,'channel'=>'source',
+        'input'=>'Optional artifactSha256. query: needle (exact literal), offset (byte offset), length (byte limit). An excerpt proves source text only. To verify behavior also inspect the applicable browser channel.');
     if(is_string($artifacts['sourceArchive']['runtimeSha256']??null)){
         $catalog['playwright.touch']=array('purpose'=>'Use a verified source snapshot identity to investigate local UI with external requests blocked.',
             'readOnly'=>true,'targets'=>array('source'),'widths'=>array(1440,768,375),
@@ -76,45 +84,13 @@ function syndamorph_production_tool_catalog(string $role,array $artifacts=array(
     }
     // Only advertise executable on-demand adapters. Other shared tools are
     // still invoked directly by the orchestrator during their owning phases.
-    return array_intersect_key($catalog,array_flip(array('playwright.inspect','compiler.validate','playwright.touch')),
+    return array_intersect_key($catalog,array_flip(array('playwright.inspect','artifact.source','compiler.validate','playwright.touch')),
         array_flip(syndamorph_production_tool_grants($role)));
 }
-function syndamorph_production_tool_evidence(array $samples,string $reason='',array $query=array()): array {
-    $result=array('reason'=>$reason,'source'=>'playwright.computed','viewports'=>array());
-    foreach($samples as $sample) {
-        if(!is_array($sample))continue;
-        if(isset($query['width'])&&$query['width']!==$sample['width'])continue;
-        $elements=array();
-        $raw=(array)($sample['snapshot']['elements']??array());
-        if(isset($query['selector']))$raw=array_values(array_filter($raw,
-            static fn($element)=>syndamorph_inspection_surgery_matches($element,$query['selector'])));
-        $displayed=array_filter($raw,static fn($element)=>($element['visible']??null)===true);
-        $ordered=$displayed+array_diff_key($raw,$displayed);
-        foreach(array_slice($ordered,0,syndamorph_production_setting('tool_matched_elements')) as $element){
-            $styles=(array)($element['styles']??array());
-            $elements[]=array('tag'=>$element['tag']??'','id'=>$element['id']??'',
-                'text'=>mb_substr((string)($element['text']??''),0,110),
-                'node'=>$element['node']??null,'parent'=>$element['parent']??null,
-                'layout'=>array_intersect_key($styles,array_flip(array('display','gap','padding','alignItems','justifyContent','textWrapStyle'))),
-                'fontWeight'=>$styles['fontWeight']??null,
-                'fontFamily'=>$styles['fontFamily']??null,
-                'fontSize'=>$styles['fontSize']??null,
-                'maxWidth'=>$styles['maxWidth']??null,
-                'textTransform'=>$styles['textTransform']??null,
-                'letterSpacing'=>$styles['letterSpacing']??null,
-                'color'=>$styles['color']??null,
-                'rect'=>$element['rect']??array())+array_intersect_key($element,array_flip(
-                    array('classes','visible','role','name','href','fragmentTarget','keyboardReachable','accessibility')))+
-                syndamorph_inspection_surgery_fields($element,$query)+
-                array_intersect_key($styles,array_flip(array('backgroundColor','backgroundImage')));
-        }
-        $result['viewports'][]=array('width'=>$sample['width']??null,
-            'overflow'=>$sample['snapshot']['overflow']??null,
-            'matchedElementCount'=>count($raw),'visibleMatchCount'=>count($displayed),
-            'coverage'=>array('snapshotComplete'=>isset($sample['snapshot']['elementCount'])&&$sample['snapshot']['elementCount']<=count($sample['snapshot']['elements']??array()),'matchedResultsTruncated'=>count($raw)>syndamorph_production_setting('tool_matched_elements')),
-            'elements'=>$elements,'accessibilityIssueCount'=>count((array)($sample['a11y']??array())));
-    }
-    return $result;
+function syndamorph_production_tool_evidence(array $samples,string $reason='',array $query=array(),array $identity=array(),array $interaction=array()): array {
+    return array('reason'=>$reason,'source'=>'playwright.computed',
+        'viewports'=>syndamorph_evidence_project($samples,$identity+syndamorph_evidence_identity(),
+            array('profile'=>'tool','query'=>$query,'interaction'=>$interaction)));
 }
 /**
  * Per-job cache-first invocation. Shared across roles by artifact+tool identity,
@@ -137,23 +113,37 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
         !in_array($target,$catalog[$name]['targets'],true))
         return new WP_Error('sm_tool_denied','Requested tool or target is unavailable to this agent.');
     if($name==='playwright.touch')return syndamorph_production_touch($request,$artifacts['sourceArchive'],$on_event);
-    $plan=$name==='compiler.validate'?($artifacts['plan']??null):null;
-    $html=$name==='playwright.inspect'?($artifacts[$target]??null):null;
+    $sourceRequest=$name==='artifact.source';
+    if($sourceRequest&&array_diff(array_keys($request),array('name','target','reason','query','artifactSha256')))
+        return new WP_Error('sm_tool_input','Unsupported source inspection argument.');
+    if($name==='playwright.inspect'&&array_diff(array_keys($request),
+        array('name','target','reason','query','mode','artifactSha256','rendererBuild')))
+        return new WP_Error('sm_tool_input','Unsupported browser inspection argument.');
+    $plan=$name==='compiler.validate'||($sourceRequest&&$target==='plan')?($artifacts['plan']??null):null;
+    $html=$name==='playwright.inspect'||($sourceRequest&&$target!=='plan')?($artifacts[$target]??null):null;
     $viewports=$artifacts['viewports']??null;
     $query=array();$mode='auto';$requestedWidths=$viewports;
     if($name==='playwright.inspect'){
         $diagnostic=syndamorph_inspection_surgery_query($request,(array)$viewports);
         if(is_wp_error($diagnostic))return $diagnostic;
         $query=$diagnostic['query'];$mode=$diagnostic['mode'];$requestedWidths=$diagnostic['widths'];
+    }elseif($sourceRequest){
+        $query=$request['query']??array();
+        if(!is_array($query))return new WP_Error('sm_tool_input','Source inspection requires a bounded query object.');
     }
     if($name==='playwright.inspect'&&(!is_string($html)||
         !is_array($viewports)||!$viewports))
         return new WP_Error('sm_tool_input','Server-owned inspection HTML and viewports are required.');
     if($name==='compiler.validate'&&($target!=='plan'||!is_array($plan)))
         return new WP_Error('sm_tool_input','Server-owned native plan is required.');
-    $fingerprint=hash('sha256',$name==="playwright.inspect"?$html:wp_json_encode($plan));
+    $bytes=$html??wp_json_encode($plan);
+    $fingerprint=hash('sha256',$bytes);
+    $rendererBuild=$name==='playwright.inspect'?($GLOBALS['syndamorph_production_renderer_build']??null):null;
+    if((array_key_exists('artifactSha256',$request)&&$request['artifactSha256']!==$fingerprint)||
+        (array_key_exists('rendererBuild',$request)&&(!is_string($rendererBuild)||$request['rendererBuild']!==$rendererBuild)))
+        return new WP_Error('sm_tool_stale_evidence','The requested artifact or renderer is no longer active.');
     $key=$name==='playwright.inspect'?syndamorph_inspection_surgery_key($html,$viewports):
-        hash('sha256',$name."\0".$fingerprint."\0".wp_json_encode(array()));
+        hash('sha256',$name."\0".$fingerprint."\0".wp_json_encode($query));
     if(!isset($GLOBALS['syndamorph_production_tool_cache']))
         $GLOBALS['syndamorph_production_tool_cache']=array();
     $cache=&$GLOBALS['syndamorph_production_tool_cache'];
@@ -171,11 +161,13 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
         if($count>=syndamorph_production_setting('job_tool_calls'))return new WP_Error('sm_tool_budget','Job diagnostic tool-call ceiling reached.');
         $GLOBALS['syndamorph_production_tool_count']=$count+1;
         if($on_event)$on_event('tool_activity_start',array('role'=>$role,'tool'=>$name));
-        $result=$name==='playwright.inspect'?
-            syndamorph_production_tool($role,$name,array('html'=>$html,'viewports'=>$requestedWidths)):
-            syndamorph_production_tool($role,$name,array('plan'=>$plan));
+        $result=match($name){
+            'playwright.inspect'=>syndamorph_production_tool($role,$name,array('html'=>$html,'viewports'=>$requestedWidths)),
+            'artifact.source'=>syndamorph_evidence_source($bytes,$query),
+            default=>syndamorph_production_tool($role,$name,array('plan'=>$plan)),
+        };
         if($on_event)$on_event('tool_activity_end',array('role'=>$role,'tool'=>$name,'success'=>!is_wp_error($result)));
-        if($name==='playwright.inspect'&&is_wp_error($result))return $result;
+        if($name!=='compiler.validate'&&is_wp_error($result))return $result;
         $cache[$key]=$name==='compiler.validate'?
             (is_wp_error($result)?array('valid'=>false,'code'=>$result->get_error_code(),
                 'message'=>mb_substr($result->get_error_message(),0,300)):
@@ -186,12 +178,20 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
         'artifactSha256'=>$fingerprint,'cache'=>$hit?'hit':'miss',
         'reason'=>mb_strcut($reason,0,260,'UTF-8'),
         'viewports'=>$name==='playwright.inspect'?$requestedWidths:array(),'query'=>$query,
-        'mode'=>$mode,'rendererBuild'=>$name==='playwright.inspect'?($GLOBALS['syndamorph_production_renderer_build']??null):null,
-        'evidenceSource'=>$hit?'cached':'measured');
-    if($on_event)$on_event('tool_invocation',$receipt);
-    return array('receipt'=>$receipt,'evidence'=>$name==='playwright.inspect'?
-        syndamorph_production_tool_evidence($cache[$key],$reason,$query):
+        'mode'=>$mode,'rendererBuild'=>$rendererBuild,
+        'evidenceSource'=>$sourceRequest?'stored_source':($hit?'cached':'measured'));
+    $result=array('receipt'=>$receipt,'evidence'=>$name==='playwright.inspect'?
+        syndamorph_production_tool_evidence($cache[$key],$reason,$query,
+            syndamorph_evidence_identity($fingerprint,$rendererBuild),$artifacts['interactionEvidence'][$target]??array()):
         $cache[$key]);
+    if(is_callable($artifacts['recordEvidence']??null)&&($name==='playwright.inspect'||$sourceRequest))
+        $artifacts['recordEvidence']($result);
+    if($on_event){
+        $on_event('tool_invocation',$receipt);
+        if($name==='playwright.inspect'||$sourceRequest)$on_event('tool_evidence',
+            $result+array('evidenceId'=>syndamorph_evidence_tool_id($result)));
+    }
+    return $result;
 }
 
 /** Seed the global diagnostic cache from an inspection already required by QA. */
@@ -227,16 +227,22 @@ function syndamorph_production_tool_followup(string $reply,string $role,string $
         $artifacts+array('reference'=>$reference,'viewports'=>$viewports,'plan'=>$context['plan']??null),$on_event);
     if(is_wp_error($toolResult))return $toolResult;
     $context['_toolDepth']=$depth+1;
+    if(is_callable($artifacts['evidenceBinding']??null)&&isset($context['challengeBinding'])){
+        $context['challengeBinding']=$artifacts['evidenceBinding']();
+        $context['evidenceIds']=$context['challengeBinding']['evidenceIds'];
+        if(isset($context['authoritativeRebase'])){
+            $context['authoritativeRebase']['evidenceSha256']=$context['challengeBinding']['evidenceSha256'];
+            $context['authoritativeRebase']['evidenceIds']=$context['challengeBinding']['evidenceIds'];
+        }
+    }
     if(($request['name']??'')==='playwright.inspect' && in_array($stage,array('repair','revision_validation'),true)) {
         $native=($request['target']??'')==='native';
         // Replace the matching excerpts with the receipt for the same artifact.
         unset($context[$native?($stage==='repair'?'nativeMeasurements':'measurements'):'referenceMeasurements']);
-        foreach($toolResult['evidence']['viewports'] as &$viewport) {
-            $viewport['elements']=array_slice($viewport['elements'],0,12);
-        }
-        unset($viewport);
+        $toolResult['evidence']['viewports']=array_map(
+            static fn($viewport)=>syndamorph_evidence_compact_view($viewport,12),$toolResult['evidence']['viewports']);
     }
     $context['toolEvidence']=$toolResult;
-    $context['toolFollowup']='Use the attached measured evidence to complete the original task. Do not request the same tool repeatedly.';
+    $context['toolFollowup']='Use the attached evidence according to its channel and coverage to complete the original task. Do not request the same tool repeatedly.';
     return $call($role,$instruction,$context,$cap,$images,$stage,$reserve,$artifacts);
 }

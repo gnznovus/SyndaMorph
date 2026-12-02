@@ -321,8 +321,14 @@ function wp_remote_post($url,$args) {
                 'verify'=>wp_json_encode(array('challengeId'=>$context['challenge']['id'],'decision'=>'revised',
                     'reason'=>'Verified full copy at 375 pixels.','review'=>array('decision'=>'approved','issues'=>array()))),
                 default=>$GLOBALS['native_fixture']},
-            7=>$case==='verify'?$GLOBALS['native_fixture']:'{"decision":"approved","issues":[]}',
-            8=>'{"decision":"approved","issues":[]}',
+            7=>$case==='repeat'?wp_json_encode(array('action'=>'send','recipient'=>'developer','summary'=>'The source has the literal.',
+                'referenceSha256'=>$context['stageContext']['authoritativeRebase']['referenceSha256'])):
+                ($case==='verify'?$GLOBALS['native_fixture']:'{"decision":"approved","issues":[]}'),
+            8=>$case==='repeat'?wp_json_encode(array('action'=>'send','recipient'=>'boss','summary'=>'The synchronized reference matches.',
+                'referenceSha256'=>$context['stageContext']['authoritativeRebase']['referenceSha256'])):'{"decision":"approved","issues":[]}',
+            9=>wp_json_encode(array('action'=>'resolve','recipient'=>null,'summary'=>'Preserve the recorded contradiction.',
+                'referenceSha256'=>$context['stageContext']['authoritativeRebase']['referenceSha256'])),
+            10=>'{"decision":"design_review_required","issues":[],"requirementChecks":[]}',
             default=>throw new RuntimeException('Unexpected dispute replay model call '.$i),
         };
     }elseif(!empty($GLOBALS['downstream_challenge_test'])){
@@ -1073,7 +1079,7 @@ foreach(array('revised','verify','repeat','stale','missing','bad-id','bad-payloa
     expect(is_array($disputed)&&$disputed['status']===($case==='repeat'?'needs_review':'verification_pending')&&
         str_contains($disputed['referenceHtml'],'The full introduction ends with this sentence.')&&
         count(array_filter($dialogue,static fn($m)=>$m['type']==='dispute_resolution'))===($case==='verify'?2:1)&&
-        count($GLOBALS['generations'])===match($case){'repeat'=>6,'verify'=>8,default=>7},
+        count($GLOBALS['generations'])===match($case){'repeat'=>10,'verify'=>8,default=>7},
         'GEN-000060 reported sequence did not preserve the reviewed reference or bound dispute routing');
     $bossContext=json_decode($GLOBALS['generations'][4]['messages'][0]['content'][0]['text'],true);
     expect(str_contains($bossContext['evidence']['literalCopy'][0]['copy'],'ends with this sentence.')&&
@@ -1175,7 +1181,7 @@ $interrupted=syndamorph_dialogue_resolve($interruptedChallenge,$interruptedBindi
     },
     static function($event,$data)use(&$interruptedEvents){if($event==='agent_message')$interruptedEvents[]=$data;},
     $interruptedSeen);
-expect(($interrupted['decision']??null)==='escalated'&&$interrupted['reason']==='verification_interrupted'&&$disputeCalls===1&&
+expect(($interrupted['decision']??null)==='interrupted'&&$interrupted['reason']==='verification_interrupted'&&$disputeCalls===1&&
     end($interruptedEvents)['payload']['status']==='verification_interrupted'&&
     end($interruptedEvents)['binding']['artifactSha256']===hash('sha256',$interruptedReference),
     'An interrupted authorized inspection lost its checkpoint or reran the model.');

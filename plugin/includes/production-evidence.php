@@ -1,0 +1,272 @@
+<?php
+/** Bounded, attributable projections of server-owned production evidence. */
+if(!defined('ABSPATH'))exit;
+require_once __DIR__.'/production-settings.php';
+require_once __DIR__.'/production-inspection-surgery.php';
+
+function syndamorph_evidence_channels(): array {
+    return array(
+        'dom'=>array('version'=>1,'type'=>'observed_dom','path'=>'elements'),
+        'computed'=>array('version'=>1,'type'=>'computed_style','path'=>'elements.styles'),
+        'geometry'=>array('version'=>1,'type'=>'measured_geometry','path'=>'elements.rect'),
+        'accessibility'=>array('version'=>1,'type'=>'accessibility_audit','path'=>'accessibility'),
+        'keyboard'=>array('version'=>1,'type'=>'browser_tab_traversal','path'=>'keyboardFocus'),
+        'interaction'=>array('version'=>1,'type'=>'registered_runtime_test','path'=>'interaction'),
+        'source'=>array('version'=>1,'type'=>'artifact_source','path'=>'excerpt'),
+    );
+}
+
+function syndamorph_evidence_identity(?string $artifactSha256=null,?string $rendererBuild=null): array {
+    return array('artifactSha256'=>$artifactSha256,'rendererBuild'=>$rendererBuild);
+}
+
+function syndamorph_evidence_channel(array $descriptor,string $id,int $width,?int $observed,int $returned,bool $complete): array {
+    return $descriptor+array('id'=>$id,'viewport'=>$width,
+        'status'=>$observed===null?'unavailable':($complete&&$observed===$returned?'observed':'partial'),
+        'coverage'=>array('observed'=>$observed,'returned'=>$returned,'complete'=>$observed!==null&&$complete&&$observed===$returned,
+            'truncated'=>$observed!==null&&$observed>$returned));
+}
+
+function syndamorph_evidence_dom_rows(array $elements,array $options,int $width): array {
+    $review=($options['profile']??'review')==='review';
+    $selectors=$options['selectors']??array();
+    $query=$options['query']??array();
+    $projected=array();$visibleText=array();$matches=array();
+    foreach($elements as $index=>$el){
+        if(isset($query['selector'])&&!syndamorph_inspection_surgery_matches($el,$query['selector']))continue;
+        $matches[$index]=$el;
+        $style=$el['styles']??array();
+        $selected=array_filter($selectors,static fn($selector)=>syndamorph_inspection_surgery_matches($el,$selector));
+        $control=in_array($el['tag']??null,array('A','BUTTON','INPUT','SELECT','SUMMARY'),true)||!empty($el['role']);
+        $paint=($style['backgroundImage']??'none')!=='none'||isset($style['borderTopWidth'])||
+            !in_array($style['backgroundColor']??'',array('','rgba(0, 0, 0, 0)','transparent'),true);
+        $text=mb_substr((string)($el['normalizedText']??$el['text']??''),0,syndamorph_production_setting('evidence_text_chars'));
+        if($review&&$index!==0&&!$selected&&!$control&&!$paint&&$text==='')continue;
+        $visible=($el['visible']??null)===true;
+        $record=array('id'=>'view-'.$width.'-element-'.$index,'domId'=>$el['id']??null,'text'=>$text,
+            'styles'=>array_intersect_key($style,array_flip(syndamorph_inspection_surgery_allowed_fields()['styles'])))+
+            array_intersect_key($el,array_flip(array('tag','node','parent','classes','rect','visible','role','name',
+                'href','fragmentTarget','keyboardReachable','clipped','accessibility')));
+        if(is_array($record['accessibility']??null)){
+            $a=$record['accessibility'];
+            $record['accessibility']=array_intersect_key($a,array_flip(
+                array('labelledByTruncated','referencedLabelText')));
+            if(is_array($a['attributes']??null))$record['accessibility']['attributes']=array_intersect_key(
+                $a['attributes'],array_fill_keys(syndamorph_inspection_surgery_allowed_fields()['attributes'],true));
+            if(is_array($a['labelledBy']??null))$record['accessibility']['labelledBy']=array_map(
+                static fn($label)=>array_intersect_key($label,array('id'=>true,'found'=>true,'text'=>true)),
+                array_slice($a['labelledBy'],0,syndamorph_production_setting('tool_matched_elements')));
+        }
+        if($review){
+            if($visible&&$text!=='')$visibleText[]=array_intersect_key($record,array_flip(array('id','text','rect','visible')));
+        }else{
+            $record['evidenceId']=$record['id'];
+            $record['id']=$record['domId']??'';
+            $record['layout']=array_intersect_key($style,array_flip(array('display','gap','padding','alignItems','justifyContent','textWrapStyle')));
+            $record+=array_intersect_key($style,array_flip(array('fontWeight','fontFamily','fontSize','maxWidth','textTransform',
+                'letterSpacing','color','backgroundColor','backgroundImage')));
+            $record+=syndamorph_inspection_surgery_fields($el,$query);
+        }
+        $projected[]=array('priority'=>$selected?0:($visible?($review?($control?1:($index===0||$paint?2:3)):0):4),
+            'row'=>$record);
+    }
+    usort($projected,static fn($a,$b)=>$a['priority']<=>$b['priority']);
+    $limit=syndamorph_production_setting($review?'evidence_elements_per_view':'tool_matched_elements');
+    return array('elements'=>array_column(array_slice($projected,0,$limit),'row'),
+        'visibleTextTail'=>array_slice($visibleText,-syndamorph_production_setting('evidence_visible_tail')),
+        'projectedElementCount'=>count($projected),'matches'=>$matches);
+}
+
+/** Resolve legacy focus rows using a unique measured DOM identity when available. */
+function syndamorph_evidence_keyboard(array $observations,array $elements,array $matches,bool $targeted): array {
+    $rows=array();$unmatched=false;
+    foreach($observations as $proof){
+        if(!is_array($proof)||($proof['keyboardFocused']??null)!==true)continue;
+        if($targeted){
+            $identities=array_filter($elements,static function($el)use($proof){
+                $node=$proof['node']??'';
+                $href=$proof['href']??null;
+                $tag=$proof['tag']??null;
+                if(($tag!==null&&$tag!==($el['tag']??null))||$href!==($el['href']??null))return false;
+                if($node!=='')return $node===($el['node']??null);
+                $text=mb_substr(trim((string)($el['checkText']??$el['normalizedText']??$el['text']??'')),0,160);
+                return $text!==''&&$text===($proof['text']??null);
+            });
+            if(count($identities)!==1){$unmatched=true;continue;}
+            if(!isset($matches[array_key_first($identities)]))continue;
+        }
+        $rows[]=array_intersect_key($proof,array_flip(array('tag','index','node','href','text','keyboardFocused','focusVisible','indicatorVisible')));
+    }
+    return array($rows,!$unmatched);
+}
+
+function syndamorph_evidence_interaction(array $receipts,int $width): array {
+    $observations=array();
+    foreach($receipts as $test=>$receipt){
+        if(!is_array($receipt))continue;
+        foreach($receipt['viewports']??array() as $view){
+            if(($view['width']??null)!==$width)continue;
+            $observations[]=array('test'=>$test)+array_intersect_key($view,array_flip(array('passed','structure',
+                'initial','clicks','keyboard','indicator','isolation','focusVisible','required')));
+        }
+    }
+    return $observations;
+}
+
+/** Use the same measured channels in normal reviews, diagnostics, and handoffs. */
+function syndamorph_evidence_project(array $samples,array $identity,array $options=array()): array {
+    $registry=syndamorph_evidence_channels();
+    unset($registry['source']);
+    $review=($options['profile']??'review')==='review';
+    $query=$options['query']??array();
+    if(isset($query['channels']))$registry=array_intersect_key($registry,array_fill_keys($query['channels'],true));
+    $result=array();
+    foreach($samples as $sample){
+        $width=$sample['width']??null;
+        if(!is_int($width)||(isset($query['width'])&&$query['width']!==$width))continue;
+        $id='view-'.$width;
+        $snapshot=$sample['snapshot']??array();
+        $elements=$snapshot['elements']??array();
+        $knownCount=$snapshot['elementCount']??null;
+        $snapshotComplete=is_int($knownCount)&&$knownCount===count($elements);
+        $inputTruncated=is_int($knownCount)&&$knownCount>count($elements);
+        $dom=syndamorph_evidence_dom_rows($elements,$options,$width);
+        $matchCount=count($dom['matches']);
+        $visible=count(array_filter($dom['matches'],static fn($el)=>($el['visible']??null)===true));
+        $view=array('id'=>$id,'width'=>$width,'provenance'=>$identity,'overflow'=>$snapshot['overflow']??null,
+            'channels'=>array(),'coverage'=>array('snapshotComplete'=>$snapshotComplete,
+                'matchedResultsTruncated'=>$dom['projectedElementCount']>count($dom['elements'])));
+        if(array_intersect(array('dom','computed','geometry'),array_keys($registry))){
+            $view+=array_intersect_key($dom,array('elements'=>true,'visibleTextTail'=>true,'projectedElementCount'=>true));
+            if(!$review)$view+=array('matchedElementCount'=>$matchCount,'visibleMatchCount'=>$visible);
+            else $view['copySha256']=is_string($snapshot['copy']??null)?hash('sha256',$snapshot['copy']):null;
+        }
+        foreach($registry as $name=>$descriptor){
+            $complete=$snapshotComplete;$observed=null;$returned=0;
+            switch($name){
+                case 'dom':
+                case 'computed':
+                case 'geometry':
+                    $observed=array_key_exists('elements',$snapshot)?$matchCount:null;
+                    $returned=count($dom['elements']);
+                    if($name!=='dom'&&$observed!==null){
+                        $field=$name==='computed'?'styles':'rect';
+                        $returned=count(array_filter($dom['elements'],static fn($el)=>!empty($el[$field])));
+                        $complete=$complete&&$returned===count($dom['elements']);
+                    }
+                    break;
+                case 'accessibility':
+                    if(!is_array($sample['a11y']??null))break;
+                    $issues=array_map(static function($issue){
+                        return array_intersect_key($issue,array('id'=>true,'impact'=>true))+array('nodes'=>array_map(
+                            static fn($node)=>array_intersect_key($node,array('target'=>true,'summary'=>true)),
+                            $issue['nodes']??array()));
+                    },array_slice($sample['a11y'],0,syndamorph_production_setting('evidence_a11y_issues')));
+                    $observed=count($sample['a11y']);$returned=count($issues);
+                    $complete=($sample['a11yTruncated']??null)===false;
+                    $view['accessibility']=$issues;$view['accessibilityIssueCount']=$observed;
+                    break;
+                case 'keyboard':
+                    if(!is_array($snapshot['keyboardFocus']??null))break;
+                    [$rows,$identified]=syndamorph_evidence_keyboard($snapshot['keyboardFocus'],$elements,$dom['matches'],isset($query['selector']));
+                    $observed=count($rows);
+                    $view['keyboardFocus']=array_slice($rows,0,syndamorph_production_setting('tool_matched_elements'));
+                    $returned=count($view['keyboardFocus']);
+                    $complete=!isset($query['selector'])||($snapshotComplete&&$identified);
+                    break;
+                case 'interaction':
+                    $tests=syndamorph_evidence_interaction($options['interaction']??array(),$width);
+                    if(!$tests)break;
+                    $view['interaction']=$tests;$observed=$returned=count($tests);$complete=true;
+                    break;
+            }
+            $view['channels'][$name]=syndamorph_evidence_channel($descriptor,$id.'-'.$name,$width,$observed,$returned,$complete);
+            if(in_array($name,array('dom','computed','geometry'),true)||($name==='keyboard'&&isset($query['selector'])))
+                $view['channels'][$name]['coverage']['inputTruncated']=$inputTruncated;
+        }
+        $result[]=$view;
+    }
+    return $result;
+}
+
+/** Additional context compaction is visible in the same channel contract. */
+function syndamorph_evidence_compact_view(array $view,int $elements,bool $metadataOnly=false): array {
+    if(isset($view['elements']))$view['elements']=array_slice($view['elements'],0,$elements);
+    if(isset($view['coverage'])&&$metadataOnly)$view['coverage']['matchedResultsTruncated']=true;
+    foreach($view['channels']??array() as $name=>$channel){
+        $available=count($view['elements']??array());
+        if($name==='computed'||$name==='geometry'){
+            $field=$name==='computed'?'styles':'rect';
+            $available=count(array_filter($view['elements']??array(),static fn($el)=>!empty($el[$field])));
+        }elseif($name!=='dom'&&!$metadataOnly)continue;
+        $coverage=$channel['coverage'];
+        $returned=$metadataOnly?0:$available;
+        if($returned>=$coverage['returned'])continue;
+        $view['channels'][$name]['status']='partial';
+        $view['channels'][$name]['coverage']=array_replace($coverage,
+            array('returned'=>$returned,'complete'=>false,'truncated'=>true));
+        if(isset($view['coverage']))$view['coverage']['matchedResultsTruncated']=true;
+    }
+    if($metadataOnly)return array_intersect_key($view,array_flip(
+        array('id','width','provenance','overflow','matchedElementCount','visibleMatchCount','coverage',
+            'accessibilityIssueCount','channels')));
+    return $view;
+}
+
+function syndamorph_evidence_ids(array $views): array {
+    $ids=array();
+    foreach($views as $view){
+        $ids[]=$view['id'];
+        foreach(array_merge($view['elements']??array(),$view['visibleTextTail']??array()) as $el)
+            $ids[]=$el['evidenceId']??$el['id'];
+        foreach($view['channels']??array() as $channel)
+            if($channel['status']!=='unavailable'&&($channel['coverage']['returned']>0||$channel['coverage']['complete']))$ids[]=$channel['id'];
+    }
+    return array_values(array_unique($ids));
+}
+
+/** Exact source search and excerpts against bytes already owned by this job. */
+function syndamorph_evidence_source(string $source,array $query): array|WP_Error {
+    $max=syndamorph_production_setting('tool_record_reason_bytes');
+    $bytes=strlen($source);
+    $length=$query['length']??$max;
+    $offset=$query['offset']??null;
+    $needle=$query['needle']??null;
+    if(array_diff(array_keys($query),array('offset','length','needle'))||
+        !is_int($length)||$length<1||$length>$max||
+        ($offset!==null&&(!is_int($offset)||$offset<0||$offset>$bytes))||
+        ($needle!==null&&(!is_string($needle)||$needle===''||strlen($needle)>$max||preg_match('//u',$needle)!==1)))
+        return new WP_Error('sm_tool_input','Use a bounded UTF-8 literal, byte offset or excerpt length.');
+    $position=$needle===null?false:strpos($source,$needle);
+    $start=$offset??($position===false?0:max(0,$position-intdiv(max(0,$length-strlen($needle)),2)));
+    while($start<$bytes&&(ord($source[$start])&0xc0)===0x80)$start++;
+    $excerpt=mb_strcut($source,$start,$length,'UTF-8');
+    $end=$start+strlen($excerpt);
+    $receipt=syndamorph_evidence_channels()['source'];
+    return $receipt+array('status'=>'observed','provenance'=>syndamorph_evidence_identity(hash('sha256',$source)),
+        'viewport'=>null,'sourceBytes'=>$bytes,'startByte'=>$start,'endByteExclusive'=>$end,
+        'coverage'=>array('complete'=>$start===0&&$end===$bytes,'truncated'=>$start!==0||$end!==$bytes),
+        'lookup'=>$needle===null?null:array('status'=>$position===false?'not_found':'found',
+            'complete'=>true,'firstByte'=>$position===false?null:$position,'occurrences'=>substr_count($source,$needle)),
+        'excerpt'=>$excerpt);
+}
+
+function syndamorph_evidence_tool_id(array $result): string {
+    $data=$result['evidence'];
+    unset($data['reason']);
+    return 'tool-evidence-'.hash('sha256',wp_json_encode($data));
+}
+
+/** Extend the current binding only with observations from the active artifact. */
+function syndamorph_evidence_attach_tool(array $binding,array $result): array {
+    $id=syndamorph_evidence_tool_id($result);
+    if(in_array($id,$binding['evidenceIds'],true))return $binding;
+    $binding['evidenceIds']=array_values(array_unique(array_merge($binding['evidenceIds'],array($id),
+        syndamorph_evidence_ids($result['evidence']['viewports']??array()))));
+    $binding['evidenceSha256']=hash('sha256',wp_json_encode(array($binding['evidenceSha256'],$id)));
+    return $binding;
+}
+
+function syndamorph_evidence_agent_guidance(): string {
+    return ' Separate proven defects, missing evidence, truncated projections, unsupported inspection, contradictory evidence, and checks deferred to implementation. No record in missing or partial evidence proves an implementation is absent. Use an applicable diagnostic before requesting changes when verification is possible. Source excerpts prove literal bytes; measured behavior comes from runtime channels. Cite the applicable artifact, width and evidence IDs. Never invent a repair to satisfy an unsupported rejection.';
+}

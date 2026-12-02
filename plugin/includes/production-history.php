@@ -427,7 +427,7 @@ function syndamorph_job_control_requested(int $id): string {
 function syndamorph_job_resume_signature(): string {
     $files=array('production-collaboration.php','ai-team-real.php','production-settings.php','production-dispatcher.php','production-preplanning.php','production-meeting.php','production-text-surgery.php',
         'production-block-plan.php','production-surgery.php','production-repair.php',
-        'production-tools.php','production-visual-qa.php','production-job-memory.php','production-learning.php',
+        'production-tools.php','production-evidence.php','production-inspection-surgery.php','production-visual-qa.php','production-job-memory.php','production-learning.php',
         'production-source.php','production-validation-recovery.php','shared-backend-bridge.php','production-standards.php','production-specification.php','production-reference.php',
         'production-touch.php','production-responsive.php','production-design-evidence.php','production-dialogue.php','production-scroll-strip.php','production-fonts.php');
     $digest='';

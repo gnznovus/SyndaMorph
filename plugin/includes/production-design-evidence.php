@@ -2,20 +2,21 @@
 /** Compact browser facts and application-owned work-order checks. */
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/production-settings.php';
+require_once __DIR__.'/production-evidence.php';
 
 function syndamorph_design_check_contract($check) {
     $fields=array('fontFamily','fontSize','fontWeight','lineHeight','backgroundColor','backgroundImage','color','textAlign',
         'paddingTop','paddingBottom');
     $kind=$check['kind']??null;
     if(is_array($check)&&array_keys($check)===array('kind')&&in_array($kind,array('host-heading','host-contrast'),true))return $check;
-    if(!is_array($check)||!in_array($kind,array('text','element','link','style','center','element-absent'),true))return null;
+    if(!is_array($check)||!in_array($kind,array('text','element','link','style','center','element-absent','keyboard-focus'),true))return null;
     $result=array('kind'=>$kind);
     if($kind!=='text'||array_key_exists('selector',$check)){
         $selector=$check['selector']??null;
         if(!is_string($selector)||preg_match('/^(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62}|[a-z][a-z0-9-]{0,31})$/D',$selector)!==1)return null;
         $result['selector']=$selector;
     }
-    if(!in_array($kind,array('element','center','element-absent'),true)){
+    if(!in_array($kind,array('element','center','element-absent','keyboard-focus'),true)){
         $value=$check['value']??null;
         if(!is_string($value)||trim($value)===''||mb_strlen($value)>($kind==='text'?1000:240))return null;
         $result['value']=trim($value);
@@ -68,47 +69,11 @@ function syndamorph_design_computed_value(string $field,string $value): string {
     return $value;
 }
 
-function syndamorph_design_browser_facts(array $samples,array $specification): array {
+function syndamorph_design_browser_facts(array $samples,array $specification,array $identity=array(),array $interaction=array()): array {
     $selectors=array_values(array_filter(array_map(static fn($item)=>$item['check']['selector']??null,
         $specification['requirements'])));
-    $result=array();
-    foreach($samples as $sample){
-        $width=$sample['width'];
-        $snapshot=$sample['snapshot'];
-        $projected=array();
-        $visibleText=array();
-        foreach($snapshot['elements']??array() as $index=>$element){
-            $style=$element['styles']??array();
-            $selected=array_filter($selectors,static fn($selector)=>syndamorph_design_matches($element,$selector));
-            $control=in_array($element['tag']??null,array('A','BUTTON','INPUT','SELECT'),true)||!empty($element['role']);
-            $paint=($style['backgroundImage']??'none')!=='none'||
-                isset($style['borderTopWidth'])||
-                !in_array($style['backgroundColor']??'',array('','rgba(0, 0, 0, 0)','transparent'),true);
-            if($index!==0&&!$selected&&!$control&&!$paint&&empty($element['normalizedText']))continue;
-            $record=array('id'=>'view-'.$width.'-element-'.$index)+array_intersect_key($element,array_flip(
-                array('tag','classes','rect','visible','role','name','href','fragmentTarget','keyboardReachable','clipped','accessibility')));
-            $record['domId']=$element['id']??null;
-            $record['text']=mb_substr((string)($element['normalizedText']??''),0,syndamorph_production_setting('evidence_text_chars'));
-            $record['styles']=array_intersect_key($style,array_flip(
-                array('fontFamily','fontSize','fontWeight','lineHeight','color','backgroundColor','backgroundImage','textAlign','padding',
-                    'borderTopWidth','borderTopStyle','borderTopColor')));
-            $visible=($element['visible']??null)===true;
-            if($visible&&$record['text']!=='')$visibleText[]=array_intersect_key($record,
-                array_flip(array('id','text','rect','visible')));
-            $projected[]=array('priority'=>$selected?0:($visible?($control?1:($index===0||$paint?2:3)):4),'row'=>$record);
-        }
-        usort($projected,static fn($a,$b)=>$a['priority']<=>$b['priority']);
-        $a11y=array();
-        foreach(array_slice($sample['a11y']??array(),0,syndamorph_production_setting('evidence_a11y_issues')) as $issue){
-            $a11y[]=array_intersect_key($issue,array_flip(array('id','impact','nodes')));
-        }
-        $result[]=array('id'=>'view-'.$width,'width'=>$width,'overflow'=>$snapshot['overflow']??null,
-            'copySha256'=>is_string($snapshot['copy']??null)?hash('sha256',$snapshot['copy']):null,
-            'elements'=>array_column(array_slice($projected,0,syndamorph_production_setting('evidence_elements_per_view')),'row'),
-            'visibleTextTail'=>array_slice($visibleText,-syndamorph_production_setting('evidence_visible_tail')),'projectedElementCount'=>count($projected),
-            'accessibility'=>$a11y);
-    }
-    return $result;
+    return syndamorph_evidence_project($samples,$identity+syndamorph_evidence_identity(),
+        array('selectors'=>$selectors,'interaction'=>$interaction));
 }
 
 /** Inspect the configured Page target. The eventual draft still needs its own QA. */
@@ -233,6 +198,23 @@ function syndamorph_design_host_acceptance(array $result,string $checksum): bool
     return true;
 }
 
+function syndamorph_design_focus_check(array $snapshot,string $selector): string {
+    if(!is_array($snapshot['keyboardFocus']??null))return 'uncertain';
+    $elements=$snapshot['elements']??array();
+    $matches=array_filter($elements,static fn($el)=>syndamorph_inspection_surgery_matches($el,$selector));
+    $complete=($snapshot['elementCount']??null)===count($elements);
+    if(!$matches)return $complete?'failed':'uncertain';
+    foreach($matches as $el)
+        if(($el['visible']??null)===false||($el['keyboardReachable']??null)===false)return 'failed';
+    [$observed,$identified]=syndamorph_evidence_keyboard($snapshot['keyboardFocus'],$elements,$matches,true);
+    foreach($observed as $proof){
+        if(($proof['focusVisible']??null)===false||($proof['indicatorVisible']??null)===false)return 'failed';
+        if(($proof['focusVisible']??null)!==true||($proof['indicatorVisible']??null)!==true)return 'uncertain';
+    }
+    if(!$complete||!$identified)return 'uncertain';
+    return count($observed)===count($matches)?'verified':'failed';
+}
+
 function syndamorph_design_run_check(array $check,array $samples): array {
     $widths=$check['widths']??array_column($samples,'width');
     $views=array_column($samples,null,'width');
@@ -241,7 +223,9 @@ function syndamorph_design_run_check(array $check,array $samples): array {
     foreach($widths as $width){
         $snapshot=$views[$width]['snapshot']??null;
         $outcome='uncertain';
-        if($check['kind']==='text'&&!isset($check['selector'])&&is_string($snapshot['copy']??null)){
+        if($check['kind']==='keyboard-focus'&&is_array($snapshot)){
+            $outcome=syndamorph_design_focus_check($snapshot,$check['selector']);
+        }elseif($check['kind']==='text'&&!isset($check['selector'])&&is_string($snapshot['copy']??null)){
             $outcome=str_contains($snapshot['copy'],$check['value'])?'verified':'failed';
         }elseif(isset($check['selector'])){
             $elements=$snapshot['elements']??array();
@@ -307,11 +291,7 @@ function syndamorph_design_requirements(array $specification,array $samples,arra
         if(!is_array($row)||!is_string($row['id']??null))continue;
         $reported[$row['id']]=array_key_exists($row['id'],$reported)?null:$row;
     }
-    $available=array_fill_keys($extraEvidence,true);
-    foreach($facts as $view){
-        $available[$view['id']]=true;
-        foreach(array_merge($view['elements'],$view['visibleTextTail']??array()) as $element)$available[$element['id']]=true;
-    }
+    $available=array_fill_keys(array_merge($extraEvidence,syndamorph_evidence_ids($facts)),true);
     $checks=array();
     $blocking=array();
     $implementationProof=array();

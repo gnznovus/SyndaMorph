@@ -79,6 +79,55 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
     if(!$resolved)return new WP_Error('sm_agent_review_pending','Urgent meeting requires review.',array('stage'=>$stage,'resolution'=>array('stage'=>$stage,'reason'=>$receipt['summary'],'meeting'=>$receipt)));
     return $receipt;
 }
+/** Use the existing three-specialist meeting, then obtain a fresh owner decision. */
+function syndamorph_production_design_rebase(array $input,array &$binding,array &$diagnostics,array &$seen,
+    callable $call,?callable $emit): array|WP_Error {
+    $specificationReceipt=$input['specificationReceipt'];
+    $referenceHash=$binding['artifactSha256'];
+    $key=hash('sha256',$referenceHash.$specificationReceipt['specificationSha256'].$binding['evidenceSha256']);
+    if(isset($seen[$key]))return new WP_Error('sm_design_rebase_repeated','The same design evidence has already been synchronized.');
+    $seen[$key]=true;
+    $reviewContext=$input['reviewContext'];
+    $authority=array('referenceSha256'=>$referenceHash,'specificationSha256'=>$specificationReceipt['specificationSha256'],
+        'specificationReceipt'=>$specificationReceipt,'specification'=>$input['specification'],
+        'evidenceSha256'=>$binding['evidenceSha256'],'evidenceIds'=>$binding['evidenceIds'],
+        'priorDecision'=>$input['approval'],'priorPlan'=>$input['plan'],'dispute'=>array_diff_key($input['resolution']??array(),array('verificationHistory'=>true,'additionalEvidence'=>true)),
+        'applicationChecks'=>$reviewContext['applicationChecks']??array(),
+        'requirementChecks'=>$input['requirements'],'responsive'=>$reviewContext['continuousResponsive'],
+        'browserFacts'=>$reviewContext['browserFacts'],'diagnostics'=>array_values($diagnostics));
+    $request=array('action'=>'urgent_meeting','participants'=>array('designer','developer'),
+        'reason'=>'The current design decision needs synchronization against the exact authorized specification and evidence.',
+        'question'=>'Identify supported defects, evidence gaps, stale receipts and contradictions. Reconsider any unsupported edit request.');
+    if($emit)$emit('rebase_open',array_intersect_key($authority,
+        array('referenceSha256'=>true,'specificationSha256'=>true,'evidenceSha256'=>true))+array('stage'=>'design_approval'));
+    $artifacts=$input['artifacts']+array('recordEvidence'=>static function(array $result)use($referenceHash,&$diagnostics,&$binding): void{
+        if(($result['receipt']['artifactSha256']??null)!==$referenceHash)return;
+        $diagnostics[syndamorph_evidence_tool_id($result)]=$result;
+        $binding=syndamorph_evidence_attach_tool($binding,$result);
+    },'evidenceBinding'=>static function()use(&$binding): array {return $binding;});
+    $rebase=syndamorph_production_meeting_run($request,'boss','design_approval',
+        array('authoritativeRebase'=>$authority),$call,$emit,0.0,$artifacts);
+    if(is_wp_error($rebase))return $rebase;
+    $authority['evidenceSha256']=$binding['evidenceSha256'];
+    $authority['evidenceIds']=$binding['evidenceIds'];
+    $authority['diagnostics']=array_values($diagnostics);
+    $seen[hash('sha256',$referenceHash.$specificationReceipt['specificationSha256'].$binding['evidenceSha256'])]=true;
+    $fresh=$call('boss','Reassess the prior design decision after synchronization. Use the unchanged work order and exact current reference. Return the complete final design review JSON with decision (approved, changes_requested, or design_review_required), issues, acceptedCapabilityDeviations, requirementChecks and summary. Preserve every requirement and its owner. Do not infer a stale version merely from prior disagreement.'.syndamorph_evidence_agent_guidance(),
+        array_replace($reviewContext,array('authoritativeRebase'=>array_diff_key($authority,array('browserFacts'=>true)),
+            'rebaseResolution'=>$rebase,'challengeBinding'=>$binding,'requirementLedger'=>$input['ledger'])),
+        $input['outputCap'],$input['images'],'final_approval',0.0,$artifacts);
+    if(is_wp_error($fresh))return $fresh;
+    $decision=json_decode(syndamorph_native_json_text($fresh),true);
+    if(!is_array($decision)||!in_array($decision['decision']??null,
+        array('approved','changes_requested','design_review_required'),true)||
+        !is_array($decision['issues']??null)||!is_array($decision['requirementChecks']??null))
+        return new WP_Error('sm_rebase_decision_contract','Rebase requires a new complete decision by the original design owner.');
+    if($emit)$emit('rebase_reassessment',array('referenceSha256'=>$referenceHash,
+        'evidenceSha256'=>$binding['evidenceSha256'],'previousDecision'=>$input['approval']['decision'],
+        'newDecision'=>$decision['decision'],'meetingStatus'=>$rebase['status']));
+    return $decision;
+}
+
 function syndamorph_production_meeting_followup(string $reply,string $role,string $stage,string $instruction,array $context,int $cap,array $images,float $reserve,array $artifacts,callable $call,?callable $emit){
     $a=json_decode(syndamorph_native_json_text($reply),true);
     if(!is_array($a)||($a['action']??null)!=='urgent_meeting')return null;

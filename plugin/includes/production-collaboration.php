@@ -660,6 +660,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $stage=$stage ?: $role;
         $planning=in_array($stage,array('plan_design','plan_feasibility','plan_agreement'),true);
         $meetingStage=str_starts_with($stage,'meeting_');
+        $toolArtifacts+=array('reference'=>is_string($context['reference']??null)?$context['reference']:
+            ($GLOBALS['syndamorph_current_reference']??null),'viewports'=>$viewports);
         $control=syndamorph_job_control_gate();
         if(is_wp_error($control))return $control;
         $cached=syndamorph_job_resume_take($role,$stage);
@@ -674,7 +676,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 'model'=>$model,'replayed'=>true);
             $meeting=syndamorph_production_meeting_followup($cached['text'],$role,$stage,$instruction,$context,$cap,$images,$nextAllowance,$toolArtifacts,$call,$on_event);
             if($meeting!==null)return $meeting;
-            if($planning||str_starts_with($stage,'meeting_'))return $cached['text'];
+            if($planning)return $cached['text'];
             $followup=syndamorph_production_tool_followup($cached['text'],$role,$stage,
                 $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
             return $followup===null?$cached['text']:$followup;
@@ -686,15 +688,16 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(!syndamorph_agent_scope($role,$stage))return new WP_Error('sm_agent_scope','Task outside agent scope.');
         // Retain the legacy cap parameter for tool-followup call compatibility.
         $providerLimit=syndamorph_production_token_preference($role,$stage,syndamorph_collab_output_cap($provider,$model));
-        $context['availableTools']=($planning||$meetingStage)?array():syndamorph_production_tool_catalog($role,$toolArtifacts);
+        $context['availableTools']=$planning?array():syndamorph_production_tool_catalog($role,$toolArtifacts);
         $encoded=wp_json_encode($context);
         $contextLimit=in_array($stage,array('repair','revision_validation'),true)?syndamorph_production_setting('repair_context_bytes'):syndamorph_production_setting('context_bytes');
         if(in_array($stage,array('repair','revision_validation'),true))$context=syndamorph_repair_compact_context($context,$contextLimit);
         $encoded=wp_json_encode($context);
         if (!is_string($encoded) || strlen($encoded)>$contextLimit) return new WP_Error('sm_team_context','Agent context exceeds safe limit.',array('stage'=>'context','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
         $system=syndamorph_production_task_context($role,$stage).syndamorph_production_extra_instructions($role)."\n".$instruction;
+        if(!$planning&&is_string($toolArtifacts['reference']??null))$system.=syndamorph_evidence_agent_guidance();
         if(!$meetingStage)$system.=syndamorph_production_meeting_contract();
-        if(!$planning&&!$meetingStage)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
+        if(!$planning)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
             '{"action":"tool_request","toolRequest":{"name":"registered tool name","target":"authorized artifact","reason":"specific measurable question"}}. '.
             'The orchestrator will return measured or cached evidence; then complete the original assignment. To bypass the inspection cache specify mode:\"fresh\" at the top level of toolRequest (not just in reason). To narrow a DOM question specify mode:\"targeted\",query:{\"selector\":\"#hero-cta\",\"width\":375,\"attributes\":[\"aria-labelledby\"]}. Never request a tool merely to defer work and never request write permissions.';
         $restored=$validationPending&&$validatorRecovery['mode']==='reconcile';
@@ -766,7 +769,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         }
         $meeting=syndamorph_production_meeting_followup($result['text'],$role,$stage,$instruction,$context,$cap,$images,$nextAllowance,$toolArtifacts,$call,$on_event);
         if($meeting!==null)return $meeting;
-        if($planning||$meetingStage)return $result['text'];
+        if($planning)return $result['text'];
         $followup=syndamorph_production_tool_followup($result['text'],$role,$stage,
             $instruction,$context,$cap,$images,$nextAllowance,$viewports,$on_event,$call,$toolArtifacts);
         return $followup===null?$result['text']:$followup;
@@ -843,7 +846,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $touchNote=isset($source['referenceArchive']['runtimeSha256'])?' For a concrete interaction uncertainty, use the available Touch tool. First request the pinned width with actions:[]. Use only discovered target IDs in subsequent actions. A blocked request or inferred destination does not verify real behavior.':'';
     $archivedAssignment=$resume['assignment']??null;
     $planningCorrection=$stagedReview?($resume['planningCorrection']??null):null;
-    $boss=$archivedAssignment===null?($resume['planningText']??$call('boss','Classify the job into a concise production specification. Return ONLY JSON {"version":1,"title":"short job title","sections":[{"id":"hero","label":"Hero","parent":null}],"requirements":[{"id":"hero-heading","target":"hero","dimension":"content","basis":"brief","requirement":"required result","acceptance":"observable pass condition"}]}. Put parents before children. A target is a section ID or page. Use short lowercase IDs, up to 12 sections and 24 requirements. Dimensions are content, visual, responsive, functional, implementation, accessibility. Basis is brief, source, or standard. Capture each explicit requirement, use the supplied viewport widths, and record unknown dependencies as verification needs. For directly stated browser assertions use optional check {kind:text|element|link|style|center,selector:one simple tag/.class/#id,value:expected literal,field:computed property for style,widths:optional exact widths}. A center check measures horizontal placement in the viewport. Style can check paddingTop or paddingBottom and can include an exact literal string to select one matching element if a tag repeats. A text check needs a value, element, element-absent and center need a selector, and link needs both. Never invent a selector or asserted value. For an unsourced brief, permit generic marketing copy and local #fragment links without invented real-world facts. A missing local fragment target alone is not a defect or review blocker. External URLs remain restricted.'.$sourceNote.$touchNote.
+    $boss=$archivedAssignment===null?($resume['planningText']??$call('boss','Classify the job into a concise production specification. Return ONLY JSON {"version":1,"title":"short job title","sections":[{"id":"hero","label":"Hero","parent":null}],"requirements":[{"id":"hero-heading","target":"hero","dimension":"content","basis":"brief","requirement":"required result","acceptance":"observable pass condition"}]}. Put parents before children. A target is a section ID or page. Use short lowercase IDs, up to 12 sections and 24 requirements. Dimensions are content, visual, responsive, functional, implementation, accessibility. Basis is brief, source, or standard. Capture each explicit requirement, use the supplied viewport widths, and record unknown dependencies as verification needs. For directly stated browser assertions use optional check {kind:text|element|link|style|center|keyboard-focus,selector:one simple tag/.class/#id,value:expected literal,field:computed property for style,widths:optional exact widths}. A center check measures horizontal placement in the viewport. Style can check paddingTop or paddingBottom and can include an exact literal string to select one matching element if a tag repeats. A text check needs a value, element, element-absent, keyboard-focus and center need a selector, and link needs both. Never invent a selector or asserted value. For an unsourced brief, permit generic marketing copy and local #fragment links without invented real-world facts. A missing local fragment target alone is not a defect or review blocker. External URLs remain restricted.'.$sourceNote.$touchNote.
         ' Consolidate overlapping requirements, including responsive widths when the same acceptance applies. Do not create separate entries merely to repeat global standards. Preserve all explicit requirements and distinct executable checks. Keep each requirement, acceptance and interaction behavior field within 240 characters.'.
         ($planningCorrection===null?'':' The previous work order failed the recorded interaction contract. Correct the reported interaction identity and return the full work order. Treat the previous IDs as diagnostics.'),
         array('brief'=>$brief,'viewportWidths'=>$viewports,'interactionClassification'=>array(
@@ -958,6 +961,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $resolution=syndamorph_dialogue_resolve($decoded,$binding,$role,$stage,$prior,$evidence,
                 $artifacts,$call,$on_event,$challenges);
             if(is_wp_error($resolution))return $resolution;
+            if($interruption=syndamorph_dialogue_interruption($resolution))return $interruption;
             if($resolution['decision']==='escalated')
                 return new WP_Error('sm_agent_review_pending','Boss review is required for this specialist challenge.',
                     array('stage'=>$stage,'binding'=>$binding,'resolution'=>$resolution+array('stage'=>$stage)));
@@ -1017,7 +1021,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $responsiveReceipts=array();$designTrial=null;$responsive=null;$savedDesigns=array();
     // Local Designer checks run before Boss review; never bypass a saved approval replay.
     $designerSelfRepairCount=0;$designerSelfRepairSeen=array();
-    $pendingToolEvidence=null;$toolRequestKeys=array();$reviewEvidenceSeen=array();$toolRequestCount=0;
+    $pendingToolEvidence=null;$toolRequestKeys=array();$reviewEvidenceSeen=array();$toolRequestCount=0;$disputeEvidence=array();
     if(isset($resume['archivedSha256']))$savedDesigns[$resume['archivedSha256']]=true;
     for($designRound=$resume['round']??1;;$designRound++){
         $control=syndamorph_job_control_gate();
@@ -1122,9 +1126,6 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 (!$stagedReview||($priorDesignDiff['operation']??null)==='paragraph_pretty')?
                 'bounded_reference_correction':'transport_failure'),
             'archivedSha256'=>$resume['archivedSha256'],'surgery'=>$resume['surgery']??null);
-        $browserFacts=syndamorph_design_browser_facts($inspectReference,$specification);
-        $reviewContext['browserFacts']=$browserFacts;
-        $reviewContext['browserFactLimits']='Elements are a bounded projection. visibleTextTail contains independently measured visible text and its rectangles near the end of the section. A missing element from the projection is not proof of absence. Use full literal source verification for copy.';
         $browserChecks=array();
         foreach($specification['requirements'] as $requirement){
             if(isset($requirement['check']))
@@ -1175,6 +1176,13 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             $reviewContext['hostAccessibility']=$hostDesign;
             if($on_event)$on_event('host_accessibility',array('stage'=>'design')+$hostDesign);
         }
+        $registeredInteractions=array_intersect_key($reviewContext,array('referenceScrollKeyboard'=>true,'referenceDisclosureChecks'=>true));
+        $designTools=array('reference'=>$reference,'viewports'=>$viewports,
+            'interactionEvidence'=>array('reference'=>$registeredInteractions));
+        $browserFacts=syndamorph_design_browser_facts($inspectReference,$specification,
+            syndamorph_evidence_identity($referenceHash,$renderer['build']),$registeredInteractions);
+        $reviewContext['browserFacts']=$browserFacts;
+        $reviewContext['browserFactLimits']='Read channel coverage before inferring absence. A Tab observation and a source declaration are different evidence types.';
         if($touchScenarios)$extraEvidence[]='touch-scenarios';
         if(($pendingToolEvidence['receipt']['artifactSha256']??null)===$referenceHash)$extraEvidence[]='targeted-verification';
         $reviewContext['evidenceIds']=$extraEvidence;
@@ -1278,10 +1286,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $priorDesignImageHashes=$currentImageHashes;
         $designVersions[$referenceHash]??=$designVersions?max($designVersions)+1:1;
         $designBinding=syndamorph_dialogue_binding($referenceHash,$designVersions[$referenceHash],
-            array_merge(array('literal-copy','responsive-receipt'),$extraEvidence,array_column($browserFacts,'id')),$requirementIds);
-        foreach($browserFacts as $view)
-            array_push($designBinding['evidenceIds'],...array_column(array_merge($view['elements'],$view['visibleTextTail']??array()),'id'));
-        $designBinding['evidenceIds']=array_values(array_unique($designBinding['evidenceIds']));
+            array_merge(array('literal-copy','responsive-receipt'),$extraEvidence,syndamorph_evidence_ids($browserFacts)),$requirementIds);
         // Identical literal text across widths uses one entry to preserve full copy in the review context.
         $literalGroups=array();
         foreach($inspectReference as $sample){
@@ -1294,7 +1299,40 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $designBinding=syndamorph_dialogue_evidence($designBinding,array($literalCopy,$responsive,$browserFacts,
             $currentImageHashes,$pendingToolEvidence['evidence']??null,$hostDesign,$sourceDesign,
             $reviewContext['sourceCopyCheck']??null,$reviewContext['sourceVisualCheck']??null));
+        $diagnostics=$disputeEvidence[$referenceHash]??array();
+        if(($pendingToolEvidence['receipt']['artifactSha256']??null)===$referenceHash)
+            $diagnostics[syndamorph_evidence_tool_id($pendingToolEvidence)]=$pendingToolEvidence;
+        foreach($diagnostics as $diagnostic)$designBinding=syndamorph_evidence_attach_tool($designBinding,$diagnostic);
+        $extraEvidence=$designBinding['evidenceIds'];
+        $reviewContext['evidenceIds']=$extraEvidence;
+        if($diagnostics)$reviewContext['reconciledDiagnostics']=array_values($diagnostics);
         $reviewContext['challengeBinding']=$designBinding;
+        $rebaseDesign=static function(?array $resolution=null)use(&$approval,&$requirementResults,&$designBinding,
+            &$ledger,&$reviewContext,&$diagnostics,&$disputeEvidence,&$rebaseSeen,$referenceHash,$productionPlan,$specification,
+            $specificationReceipt,$referenceImages,$comparisonSourceImages,$designTools,$provider,$model,$call,$on_event){
+            $priorBinding=$designBinding;
+            $fresh=syndamorph_production_design_rebase(array('specification'=>$specification,
+                'specificationReceipt'=>$specificationReceipt,'reviewContext'=>$reviewContext,'approval'=>$approval,
+                'resolution'=>$resolution,'plan'=>$productionPlan,'requirements'=>$requirementResults['checks']??array(),
+                'ledger'=>$ledger,'artifacts'=>$designTools,'images'=>array_merge($referenceImages,$comparisonSourceImages),
+                'outputCap'=>syndamorph_collab_output_cap($provider,$model)),
+                $designBinding,$diagnostics,$rebaseSeen,$call,$on_event);
+            if($priorBinding!==$designBinding){
+                $disputeEvidence[$referenceHash]=$diagnostics;
+                $ledger=syndamorph_dialogue_ledger($specification,$requirementResults??array(),$designBinding,$ledger);
+                if($on_event)$on_event('requirement_ledger',$ledger);
+            }
+            return $fresh;
+        };
+        $holdDesign=static function(string $reason,array $resolution)use($rebaseDesign,$savedDesignApproval,
+            &$pendingDesignDecision,&$designBinding,&$ledger,$reviewPending){
+            $fresh=$savedDesignApproval===null?$rebaseDesign($resolution):
+                new WP_Error('sm_design_rebase_repeated','The archived decision remains pending.');
+            if(!is_wp_error($fresh)){$pendingDesignDecision=$fresh;return null;}
+            if(!in_array($fresh->get_error_code(),array('sm_agent_review_pending','sm_design_rebase_repeated'),true))return $fresh;
+            return $reviewPending($reason,$designBinding,$ledger,$resolution+
+                array('rebase'=>$fresh->get_error_data()['resolution']??$fresh->get_error_code()));
+        };
         $reviewContext['literalCopyReceipt']=array_map(static fn($view)=>array('widths'=>$view['widths'],
             'byteLength'=>is_string($view['copy'])?strlen($view['copy']):null,
             'sha256'=>is_string($view['copy'])?hash('sha256',$view['copy']):null),$literalCopy);
@@ -1304,8 +1342,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
             ($savedDesignApproval['specificationReceipt']??null)!==$specificationReceipt))
             return new WP_Error('sm_resume_design_receipt','The saved design approval does not match the reference and work order.');
         $review=$savedDesignApproval!==null?wp_json_encode($savedDesignApproval['agentPayload']):
-            ($pendingDesignDecision!==null?wp_json_encode($pendingDesignDecision):$call('boss','Review the Designer reference against the brief, native compiler contract and browser evidence. In diff mode, focus on changed evidence and unresolved defects. Use nativeConstraints to resolve observed effects that cannot be converted. If they are present, give the Designer a supported alternative within the brief, or request human design review if the brief requires the effect. applicationChecks are measured verdicts for explicit requirements. A failed verdict is evidence of a concrete defect at its stated widths. Use it directly and make a correction request when possible. Ask for additional verification only for still-uncertain evidence. Browser-computed styles and geometry are authoritative for matching DOM targets. For a structured specification include requirementChecks:[{id,status:verified|failed|uncertain|not_applicable,evidence:[measured evidence IDs],reason}]. Explain standard criteria that do not apply. Requirements mapped to executable tests in interactions.proof await independent implementation QA, along with other implementation-only criteria. Carry unverified criteria into the next specialist handoff with their owners and evidence. Base your design decision on the reference evidence available now. If evidence is insufficient, return JSON {"decision":"verification_required","toolRequest":{"name":"playwright.inspect","target":"reference","reason":"specific browser diagnostic question"},"summary":"brief"} instead of requesting HTML changes. For a final decision return JSON {"decision":"approved|changes_requested|design_review_required","issues":[{"target":"section","problem":"measurable defect","requiredChange":"specific correction"}],"acceptedCapabilityDeviations":[],"requirementChecks":[{"id":"exact requirement ID","status":"verified|failed|uncertain|not_applicable","evidence":["exact evidence ID"],"reason":"brief fact"}],"summary":"brief"}. For a structured work order the requirementChecks array is required even when issues is empty. Fill every design requirement row; deterministic checks and implementation-only checks retain their independent verdicts. Request no more than three concrete issues. Do not demand browser verification from Designer.'.$sourceNote,
-            $reviewContext,syndamorph_collab_output_cap($provider,$model),array_merge($referenceImages,$comparisonSourceImages),'final_approval'));
+            ($pendingDesignDecision!==null?wp_json_encode($pendingDesignDecision):$call('boss','Review the Designer reference against the brief, native compiler contract and browser evidence. In diff mode, focus on changed evidence and unresolved defects. Use nativeConstraints to resolve observed effects that cannot be converted. If they are present, give the Designer a supported alternative within the brief, or request human design review if the brief requires the effect. applicationChecks are measured verdicts for explicit requirements. A failed verdict is evidence of a concrete defect at its stated widths. Use it directly and make a correction request when possible. Ask for additional verification only for still-uncertain evidence. Browser-computed styles and geometry are authoritative for matching DOM targets. For a structured specification include requirementChecks:[{id,status:verified|failed|uncertain|not_applicable,evidence:[measured evidence IDs],reason}]. Explain standard criteria that do not apply. Requirements mapped to executable tests in interactions.proof await independent implementation QA, along with other implementation-only criteria. Carry unverified criteria into the next specialist handoff with their owners and evidence. Base your design decision on the reference evidence available now. If evidence is insufficient, return JSON {"decision":"verification_required","toolRequest":{"name":"playwright.inspect","target":"reference","reason":"specific browser diagnostic question"},"summary":"brief"} instead of requesting HTML changes. For a final decision return JSON {"decision":"approved|changes_requested|design_review_required","issues":[{"target":"section","problem":"measurable defect","requiredChange":"specific correction"}],"acceptedCapabilityDeviations":[],"requirementChecks":[{"id":"exact requirement ID","status":"verified|failed|uncertain|not_applicable","evidence":["exact evidence ID"],"reason":"brief fact"}],"summary":"brief"}. For a structured work order the requirementChecks array is required even when issues is empty. Fill every design requirement row; deterministic checks and implementation-only checks retain their independent verdicts. Request no more than three concrete issues. If outstanding evidence is the sole concern, choose verification_required and a cataloged tool, or design_review_required if unavailable. Set evidenceAssessment to proven_defect, missing, incomplete_projection, unsupported_capability, contradictory, or deferred_implementation as applicable. Do not demand browser verification from Designer.'.$sourceNote,
+            $reviewContext,syndamorph_collab_output_cap($provider,$model),array_merge($referenceImages,$comparisonSourceImages),'final_approval',0.0,$designTools));
         $pendingDesignDecision=null;
         $priorDesignMeasurements=$measurements;
         if(is_wp_error($review))return $review;
@@ -1318,14 +1356,15 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(($approval['decision']??'')==='verification_required'){
             $request=(array)($approval['toolRequest']??array());
             $requestKey=hash('sha256',hash('sha256',$reference).wp_json_encode($request));
-            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=syndamorph_production_setting('design_tool_requests'))
-                return $reviewPending('design_verification_stagnation',$designBinding,
-                    syndamorph_dialogue_ledger($specification,array(),$designBinding,$ledger),$record);
+            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=syndamorph_production_setting('design_tool_requests')){
+                $held=$holdDesign('design_verification_stagnation',$record);
+                if($held!==null)return $held;
+                continue;
+            }
             $toolRequestKeys[$requestKey]=true;$toolRequestCount++;
             syndamorph_dialogue_message('verification_request','boss','orchestrator','design_approval',$designBinding,
                 array('toolRequest'=>$request),$on_event);
-            $toolResult=syndamorph_production_tool_request('boss',$request,
-                array('reference'=>$reference,'viewports'=>$viewports),$on_event);
+            $toolResult=syndamorph_production_tool_request('boss',$request,$designTools,$on_event);
             if(is_wp_error($toolResult)&&$toolResult->get_error_code()==='sm_tool_input'){
                 // An unsupported diagnostic field is a correctable model request,
                 // not a broken reference or a fatal production error.
@@ -1340,10 +1379,12 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 continue;
             }
             if(is_wp_error($toolResult))return $toolResult;
-            $evidenceDigest=hash('sha256',$referenceHash.wp_json_encode($toolResult['evidence']['viewports']??array()));
-            if(isset($reviewEvidenceSeen[$evidenceDigest]))
-                return $reviewPending('design_verification_stagnation',$designBinding,
-                    syndamorph_dialogue_ledger($specification,array(),$designBinding,$ledger),$record);
+            $evidenceDigest=syndamorph_evidence_tool_id($toolResult);
+            if(isset($reviewEvidenceSeen[$evidenceDigest])){
+                $held=$holdDesign('design_verification_stagnation',$record);
+                if($held!==null)return $held;
+                continue;
+            }
             $reviewEvidenceSeen[$evidenceDigest]=true;
             $pendingToolEvidence=$toolResult;
             syndamorph_authority_gate($record,'pending_validation',
@@ -1390,66 +1431,20 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if($on_event)$on_event('design_requirements',array('referenceSha256'=>$referenceHash)+$requirementResults);
         $ledger=syndamorph_dialogue_ledger($specification,$requirementResults,$designBinding,$ledger);
         if($on_event)$on_event('requirement_ledger',$ledger);
-        if($decision==='design_review_required') {
-            // A human-review request is a disputed decision, not proof of an
-            // irrecoverable blocker. Rebase all three agents onto the exact
-            // authoritative work order and measured reference once per receipt.
-            $rebaseKey=hash('sha256',$referenceHash.$specificationReceipt['specificationSha256'].
-                $designBinding['evidenceSha256']);
-            if(!isset($rebaseSeen[$rebaseKey])&&$savedDesignApproval===null){
-                $rebaseSeen[$rebaseKey]=true;
-                $rebaseContext=array('authoritativeRebase'=>array(
-                    'referenceSha256'=>$referenceHash,
-                    'specificationSha256'=>$specificationReceipt['specificationSha256'],
-                    'specificationReceipt'=>$specificationReceipt,
-                    'specification'=>$specification,
-                    'evidenceSha256'=>$designBinding['evidenceSha256'],
-                    'priorDecision'=>$approval,
-                    'priorPlan'=>$productionPlan,
-                    'applicationChecks'=>$reviewContext['applicationChecks']??array(),
-                    'requirementChecks'=>$requirementResults['checks']??array(),
-                    'responsive'=>$responsive));
-                $meetingRequest=array('action'=>'urgent_meeting',
-                    'participants'=>array('designer','developer'),
-                    'reason'=>'Boss requested design termination while the shared reference may require synchronization or reconsideration.',
-                    'question'=>'Compare the pinned authorized work order and independent browser findings against the rejected decision. Identify actual stale receipts, factual contradictions and corrections. Do not infer a stale version from disagreement alone.');
-                if($on_event)$on_event('rebase_open',array('referenceSha256'=>$referenceHash,
-                    'specificationSha256'=>$specificationReceipt['specificationSha256'],
-                    'evidenceSha256'=>$designBinding['evidenceSha256'],'stage'=>'design_approval'));
-                $rebase=syndamorph_production_meeting_run($meetingRequest,'boss','design_approval',
-                    $rebaseContext,$call,$on_event,0.0,array());
-                if(is_wp_error($rebase)){
-                    if($rebase->get_error_code()!=='sm_agent_review_pending')return $rebase;
-                    syndamorph_authority_gate($record,'pending_validation',
-                        'Bounded rebase meeting could not reconcile the design review.',$on_event);
-                    $pendingResolution=$rebase->get_error_data()['resolution']??$record;
-                    return $reviewPending('design_rebase_unresolved',$designBinding,$ledger,$pendingResolution);
-                }
-                // Meeting discussion never approves production. The original
-                // decision owner must explicitly reassess under the same gates.
-                $fresh=$call('boss','Reassess your prior design_review_required decision against the synchronized production specification, current browser checks and the full three-agent rebase discussion. A current matching receipt is not evidence that an earlier reference was stale. Distinguish a proven defect from an unsupported inference or a later implementation-only check. Return only a complete final design review JSON: {"decision":"approved|changes_requested|design_review_required","issues":[],"acceptedCapabilityDeviations":[],"requirementChecks":[{"id":"existing requirement ID","status":"verified|failed|uncertain|not_applicable","evidence":["bound evidence ID"],"reason":"brief"}],"summary":"brief"}. Preserve every requirement row, evidence owner and verification status. You cannot modify the work order or claim unmeasured verification. Do not repeat the prior rejection without identifying new supporting evidence.',
-                    array_merge($reviewContext,array('authoritativeRebase'=>$rebaseContext['authoritativeRebase'],
-                        'rebaseResolution'=>$rebase,'challengeBinding'=>$designBinding,
-                        'requirementLedger'=>$ledger)),
-                    syndamorph_collab_output_cap($provider,$model),
-                    array_merge($referenceImages,$comparisonSourceImages),'final_approval');
-                if(is_wp_error($fresh))return $fresh;
-                $freshDecision=json_decode(syndamorph_native_json_text($fresh),true);
-                if(!is_array($freshDecision)||!in_array($freshDecision['decision']??null,
-                    array('approved','changes_requested','design_review_required'),true)||
-                    !is_array($freshDecision['issues']??null)||
-                    !is_array($freshDecision['requirementChecks']??null))
-                    return new WP_Error('sm_rebase_decision_contract',
-                        'Rebase requires a new complete decision by the original design owner.');
-                $pendingDesignDecision=$freshDecision;
-                if($on_event)$on_event('rebase_reassessment',array(
-                    'referenceSha256'=>$referenceHash,'previousDecision'=>$decision,
-                    'newDecision'=>$freshDecision['decision'],'meetingStatus'=>$rebase['status']));
-                continue;
+        $focusRequirements=array_column(array_filter($specification['requirements'],
+            static fn($requirement)=>($requirement['check']['kind']??null)==='keyboard-focus'),'id');
+        $focusBlocked=$decision==='approved'&&array_intersect($focusRequirements,$requirementResults['blocking']);
+        $assessment=$approval['evidenceAssessment']??null;
+        $evidenceGap=in_array($assessment,array('missing','incomplete_projection','unsupported_capability',
+            'contradictory','deferred_implementation'),true);
+        if($decision==='design_review_required'||($decision==='changes_requested'&&$evidenceGap)||$focusBlocked) {
+            $held=$holdDesign('design_rebase_unresolved',$lastResolution??$record);
+            if($held!==null){
+                if(!is_wp_error($held))syndamorph_authority_gate($record,'pending_validation',
+                    'Design review remains disputed after the bounded rebase attempt.',$on_event);
+                return $held;
             }
-            syndamorph_authority_gate($record,'pending_validation',
-                'Design review remains disputed after the bounded rebase attempt.',$on_event);
-            return $reviewPending('design_rebase_unresolved',$designBinding,$ledger,$record);
+            continue;
         }
         $designFindings=array('nativeConstraints'=>$nativeConstraints,'continuousResponsive'=>$responsive,
             'sourcePassed'=>$sourcePassed,'sourceCopy'=>$reviewContext['sourceCopyCheck']??null);
@@ -1491,29 +1486,35 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         sort($issueFamilies);
         $issueKey=wp_json_encode($issueFamilies);
         $stateKey=hash('sha256',$issueKey.wp_json_encode(array($measurements,$responsive)));
-        if(($designSeenStates[$stateKey]??0)>=2)
-            return $reviewPending('design_review_stagnation',$designBinding,$ledger,$lastResolution??$record);
+        if(($designSeenStates[$stateKey]??0)>=2){
+            $held=$holdDesign('design_review_stagnation',$lastResolution??$record);
+            if($held!==null)return $held;
+            continue;
+        }
         $designSeenStates[$stateKey]=($designSeenStates[$stateKey]??0)+1;
         $beforeReference=$reference;
         $patchReply=$call('designer','Apply only actual design defects using JSON {"edits":[{"find":"exact unique fragment","replace":"replacement"}]}. Maximum five edits. If a browser diagnostic is required, return JSON {"action":"verification_required","toolRequest":{"name":"playwright.inspect","target":"reference","reason":"specific question"}}. Never fabricate an edit or return empty edits. Do not return the whole reference.'.syndamorph_dialogue_challenge_contract(),
             array('reference'=>$reference,'feedback'=>$handoff['issues'],'requirements'=>$brief,
                 'availableTools'=>syndamorph_production_tool_catalog('designer'),
                 'verificationEvidence'=>$pendingToolEvidence,'challengeBinding'=>$designBinding,
+                'browserFacts'=>$browserFacts,'reconciledDiagnostics'=>array_values($diagnostics),
                 'disputeResolution'=>$lastResolution,'unresolvedRequirements'=>$ledger['unresolved'])+($sourceDesign===null?array():array(
                     'sourceVerification'=>$sourceDesign,'sourceLocalization'=>$reviewContext['sourceLocalization'],
-                    'previousSurgery'=>$priorDesignDiff)),syndamorph_collab_output_cap($provider,$model),array(),'design_correction');
+                    'previousSurgery'=>$priorDesignDiff)),syndamorph_collab_output_cap($provider,$model),array(),'design_correction',0.0,$designTools);
         if(is_wp_error($patchReply))return $patchReply;
         $parsedPatch=json_decode(syndamorph_native_json_text($patchReply),true);
         if(is_array($parsedPatch)&&($parsedPatch['action']??'')==='verification_required'){
             $request=(array)($parsedPatch['toolRequest']??array());
             $requestKey=hash('sha256',hash('sha256',$reference).wp_json_encode($request));
-            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=syndamorph_production_setting('design_tool_requests'))
-                return $reviewPending('design_verification_stagnation',$designBinding,$ledger,$record);
+            if(isset($toolRequestKeys[$requestKey])||$toolRequestCount>=syndamorph_production_setting('design_tool_requests')){
+                $held=$holdDesign('design_verification_stagnation',$record);
+                if($held!==null)return $held;
+                continue;
+            }
             $toolRequestKeys[$requestKey]=true;$toolRequestCount++;
             syndamorph_dialogue_message('verification_request','designer','orchestrator','design_approval',$designBinding,
                 array('toolRequest'=>$request),$on_event);
-            $toolResult=syndamorph_production_tool_request('designer',$request,
-                array('reference'=>$reference,'viewports'=>$viewports),$on_event);
+            $toolResult=syndamorph_production_tool_request('designer',$request,$designTools,$on_event);
             if(is_wp_error($toolResult))return $toolResult;
             $pendingToolEvidence=$toolResult;
             continue;
@@ -1521,11 +1522,24 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         if(is_array($parsedPatch) && in_array($parsedPatch['action']??null,array('challenge','no_change'),true)){
             $resolution=syndamorph_dialogue_resolve($parsedPatch,$designBinding,'designer','design_approval',$approval,
                 array('literalCopy'=>$literalCopy,'browser'=>$browserFacts,'findings'=>$designFindings,'requirementLedger'=>$ledger),
-                array('reference'=>$reference,'viewports'=>$viewports),$call,$on_event,$challenges);
+                $designTools,$call,$on_event,$challenges);
             if(is_wp_error($resolution))return $resolution;
+            if($interruption=syndamorph_dialogue_interruption($resolution))return $interruption;
             $lastResolution=$resolution;
-            if($resolution['decision']==='escalated')
-                return $reviewPending('design_dispute_review',$designBinding,$ledger,$resolution);
+            if(!empty($resolution['verificationHistory'])){
+                $disputeEvidence[$referenceHash]=($disputeEvidence[$referenceHash]??array())+$resolution['verificationHistory'];
+                $diagnostics+=$resolution['verificationHistory'];
+                $designBinding=$resolution['verificationBinding'];
+                $reviewContext['challengeBinding']=$designBinding;
+                $reviewContext['reconciledDiagnostics']=array_values($diagnostics);
+                $ledger=syndamorph_dialogue_ledger($specification,$requirementResults,$designBinding,$ledger);
+                if($on_event)$on_event('requirement_ledger',$ledger);
+            }
+            if($resolution['decision']==='escalated'){
+                $held=$holdDesign('design_dispute_review',$resolution);
+                if($held!==null)return $held;
+                continue;
+            }
             $pendingDesignDecision=$resolution['decision']==='upheld'?$approval:($resolution['review']??null);
             if(!is_array($pendingDesignDecision)||!in_array($pendingDesignDecision['decision']??null,array('approved','changes_requested'),true))
                 return new WP_Error('sm_dispute_contract','A revised design dispute requires a valid replacement decision.',array('stage'=>'design_approval'));
@@ -1595,6 +1609,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         ($scrollDesignNote!==''?' For a native horizontal-scroll interaction, use the exact interaction ID as the Group ID, scrollStrip:true and style.visibility mobile or compact, matching the approved reference. Keep two to six native Group cards with the approved order and copy.':'') ,
         array('brief'=>$brief,'design'=>array_replace($designMemo,array('requirementLedger'=>$agentLedger)),
             'reference'=>$reference,'capabilityNotes'=>$capabilityNotes,
+            'browserEvidence'=>syndamorph_evidence_project($inspectReference,syndamorph_evidence_identity($referenceHash,$renderer['build']),
+                array('query'=>array('channels'=>array('keyboard','interaction')),'interaction'=>$registeredInteractions)),
             'imageOrder'=>array_intersect_key($viewports,array_flip($visionViewports)),
             'learnedRules'=>$useLearning?syndamorph_learning_retrieve('developer'):array(),
             'sourceImageOrder'=>$source===null?array():array(1440,375),
@@ -1604,7 +1620,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 'Unsupported styles must not be emitted; preserve the approved design through native-compatible groups.'))+$sourceContext+($productionPlan?array('productionPlan'=>$productionPlan):array()),
         syndamorph_collab_output_cap($provider,$model),$emptyDeveloperOutputRecovery?$referenceImages:array_merge($referenceImages,$comparisonSourceImages),
         'developer',$designBinding,$approval,array('literalCopy'=>$literalCopy,'requirements'=>$ledger,'findings'=>$designFindings),
-        array('reference'=>$reference,'viewports'=>$viewports));
+        $designTools);
     if(is_wp_error($developer)){
         if($developer->get_error_code()!=='sm_agent_review_pending')return $developer;
         return $reviewPending('implementation_dispute_review',$designBinding,$ledger,$developer->get_error_data()['resolution']);
@@ -1923,6 +1939,12 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         ($nativeReview===null?'':' When reporting tile paint or order, compare the browser rectangles and fill colors, sorted by y then x, and cite the exact width and position. Component IDs are stable edit targets and do not encode visual positions. Use computedTextStyles as authority for matching text at the measured width. A CSS declaration overridden in the browser is not a measured difference. Use explicit compiledLayout attributes for layout exceptions. Treat retainedBrowserObservations as archived evidence and reassess any prior issues independently against the current rendering and work order. Distinguish preservation of an observed source element from addition of new content or fill.'),
         array('brief'=>$brief,'design'=>array_replace($designMemo,array('requirementLedger'=>$agentLedger)),
             'reference'=>$modelEvidence($inspectReference),'native'=>$modelEvidence($inspectNative),
+            'browserEvidence'=>array('reference'=>syndamorph_evidence_project($inspectReference,
+                syndamorph_evidence_identity($referenceHash,$renderer['build']),array('query'=>array('channels'=>array('keyboard','interaction')),
+                    'interaction'=>$registeredInteractions)),
+                'native'=>syndamorph_evidence_project($inspectNative,
+                    syndamorph_evidence_identity(hash('sha256',$artifact['preview']),$renderer['build']),
+                    array('query'=>array('channels'=>array('keyboard','interaction'))))),
             'deterministicIssues'=>$issues,'copyComparison'=>$copyCheck,'pixelComparison'=>$comparison,
             'implementationHandoff'=>$implementationHandoff,'compiledLayout'=>$artifact['layoutFacts'],
             'components'=>syndamorph_surgery_context($plan['blocks'][0],121),'compilerChecks'=>$artifact['checks'],

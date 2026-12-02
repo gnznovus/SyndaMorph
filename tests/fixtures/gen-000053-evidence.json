@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "archiveSha256": "dc7a09aedaf9c6073a707549b2e680299ed3a253894094b7c68576f4f127168f",
+  "jobId": "GEN-000053",
+  "brief": "Create a responsive, premium hotel hero section with a welcoming headline, short introduction, and clear call-to-action. Use a self-contained layout without external assets.",
+  "planning": "{\"version\":1,\"title\":\"Responsive premium hotel hero section\",\"sections\":[{\"id\":\"hero\",\"label\":\"Hero\",\"parent\":null},{\"id\":\"hero-content\",\"label\":\"Hero content\",\"parent\":\"hero\"}],\"requirements\":[{\"id\":\"hero-section\",\"target\":\"hero\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Deliver one independently embeddable semantic section element with a single scoped style element and no document wrapper.\",\"acceptance\":\"Fragment contains one section root, no html, head, body or title elements, and no page-level metadata.\"},{\"id\":\"hero-label\",\"target\":\"hero\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"Name the section from its visible H2 headline.\",\"acceptance\":\"Section accessible name equals the exact visible H2 text; no aria-labelledby is used on a native block.\"},{\"id\":\"hero-heading\",\"target\":\"hero-content\",\"dimension\":\"content\",\"basis\":\"brief\",\"requirement\":\"Include one welcoming hotel headline as the only H2 in the section.\",\"acceptance\":\"Exactly one visible H2 with non-empty welcoming hotel copy and no invented facts such as ratings, prices or awards.\"},{\"id\":\"hero-intro\",\"target\":\"hero-content\",\"dimension\":\"content\",\"basis\":\"brief\",\"requirement\":\"Include one short introduction paragraph below the headline.\",\"acceptance\":\"One paragraph of one to three sentences, self-contained, with no invented real-world facts.\"},{\"id\":\"hero-cta\",\"target\":\"hero-content\",\"dimension\":\"functional\",\"basis\":\"brief\",\"requirement\":\"Include one clear call-to-action link that leads to a local fragment.\",\"acceptance\":\"One link with descriptive visible text and a #fragment href; no external URL, form or script.\"},{\"id\":\"hero-visual\",\"target\":\"hero\",\"dimension\":\"visual\",\"basis\":\"brief\",\"requirement\":\"Create a premium, self-contained look using only colors, gradients, type and spacing.\",\"acceptance\":\"No external images, fonts, stylesheets or remote URLs; background and typography are defined in the scoped style element.\"},{\"id\":\"responsive-layout\",\"target\":\"hero\",\"dimension\":\"responsive\",\"basis\":\"brief\",\"requirement\":\"Keep the layout usable at 1440, 768 and 375 CSS px.\",\"acceptance\":\"At each width there is no unintended horizontal overflow and no clipped headline, intro or CTA.\"},{\"id\":\"responsive-type\",\"target\":\"hero-content\",\"dimension\":\"responsive\",\"basis\":\"standard\",\"requirement\":\"Scale headline and spacing fluidly between mobile and desktop.\",\"acceptance\":\"Headline and padding use clamp() or equivalent bounded values; headline wraps naturally at 375 px without overlapping other content.\"},{\"id\":\"cta-target\",\"target\":\"hero-content\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"Make the CTA a comfortable touch target with clear focus.\",\"acceptance\":\"CTA is at least 24x24 CSS px and shows a visible keyboard focus indicator at all three widths; browser behavior is unverified until rendered.\"},{\"id\":\"contrast\",\"target\":\"hero\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"Meet WCAG 2.2 AA contrast for text and CTA.\",\"acceptance\":\"Body text meets 4.5:1 and large headline text and CTA boundary meet 3:1 against their backgrounds; ratios are verified on the rendered artifact.\"},{\"id\":\"heading-structure\",\"target\":\"hero\",\"dimension\":\"accessibility\",\"basis\":\"standard\",\"requirement\":\"Keep the heading hierarchy valid within the fragment.\",\"acceptance\":\"The fragment uses H2 only for the section headline and does not add H1; page heading hierarchy remains host-owned.\"},{\"id\":\"host-page-seo\",\"target\":\"page\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Host owns document language, title, metadata, viewport, page H1 and page-level structured data.\",\"acceptance\":\"Fragment review does not require or add these elements; host integration is a verification need, not a fragment defect.\"},{\"id\":\"no-active-content\",\"target\":\"hero\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Avoid executable and external content.\",\"acceptance\":\"No scripts, forms, iframes, external assets, remote URLs or unregistered blocks in the artifact.\"},{\"id\":\"editability-verify\",\"target\":\"page\",\"dimension\":\"implementation\",\"basis\":\"standard\",\"requirement\":\"Keep the design native-block compatible where feasible.\",\"acceptance\":\"Gutenberg editability is recorded as unverified until actual conversion and editor checks are run.\"}]}",
+  "reference": "<section class=\"hero-x\" aria-label=\"A Calmer Kind of Stay\">\n  <style>\n    .hero-x {\n      --hx-surface: #18283a;\n      --hx-ink: #ffffff;\n      --hx-body: #d9e0ea;\n      --hx-accent: #d4af37;\n      --hx-accent-ink: #14213d;\n      --hx-focus: #f5d36b;\n      --hx-pad-block: clamp(3rem, 8vw, 7rem);\n      --hx-pad-inline: clamp(1.25rem, 5vw, 4rem);\n      box-sizing: border-box;\n      background: var(--hx-surface);\n      color: var(--hx-body);\n      font-family: Manrope, system-ui, -apple-system, \"Segoe UI\", sans-serif;\n      padding: var(--hx-pad-block) var(--hx-pad-inline);\n      width: 100%;\n      max-width: 100%;\n      overflow-wrap: break-word;\n    }\n\n    .hero-x *,\n    .hero-x *::before,\n    .hero-x *::after {\n      box-sizing: border-box;\n    }\n\n    .hero-x__content {\n      margin: 0 auto;\n      max-width: 36rem;\n      text-align: center;\n    }\n\n    .hero-x__title {\n      margin: 0;\n      color: var(--hx-ink);\n      font-size: clamp(2rem, 1.2rem + 3.5vw, 4.25rem);\n      font-weight: 600;\n      line-height: 1.1;\n      letter-spacing: -0.01em;\n      overflow-wrap: break-word;\n    }\n\n    .hero-x__intro {\n      margin: 1.25rem 0 0;\n      color: var(--hx-body);\n      font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);\n      line-height: 1.6;\n    }\n\n    .hero-x__actions {\n      margin-top: 2rem;\n    }\n\n    .hero-x__cta {\n      display: inline-block;\n      max-width: 100%;\n      min-height: 24px;\n      padding: 0.9rem 1.75rem;\n      border-radius: 999px;\n      background: var(--hx-accent);\n      color: var(--hx-accent-ink);\n      font-size: 1rem;\n      font-weight: 600;\n      line-height: 1.25;\n      text-align: center;\n      text-decoration: none;\n      text-transform: none;\n      overflow-wrap: break-word;\n    }\n\n    .hero-x__cta:hover {\n      text-decoration: underline;\n    }\n\n    .hero-x__cta:focus-visible {\n      outline: 3px solid var(--hx-focus);\n      outline-offset: 3px;\n    }\n  </style>\n\n  <div class=\"hero-x__content\">\n    <h2 class=\"hero-x__title\">A Calmer Kind of Stay</h2>\n    <p class=\"hero-x__intro\">Settle into a stay designed around calm, natural light and warm materials. Choose a room that suits your day, then let the evening unfold at your own pace.</p>\n    <div class=\"hero-x__actions\">\n      <a class=\"hero-x__cta\" href=\"#rooms\">Explore the rooms</a>\n    </div>\n  </div>\n</section>",
+  "referenceSha256": "b2ee5ef43bbf337d5ac08e2ebbee30b7ab999cb6bb32638729252bf4902d2d6f",
+  "specificationReceipt": {
+    "version": 1,
+    "format": "structured",
+    "specificationSha256": "da056f2059db7b334ce80418c4826ea5be02d5fa58540acbe9c745b499c4ef9b",
+    "briefSha256": "78592f54375b849a865f02ddd05365957f649dec3db2f17142f3dfd0faa8d4d8",
+    "sourceEvidenceSha256": null,
+    "referenceArchiveId": null,
+    "viewportWidths": [
+      1440,
+      768,
+      375
+    ]
+  },
+  "archivedRendering": {
+    "protocol": 2,
+    "build": "2b8a09aef9692a78ade6591ad83888fb1fc28c3fd727f187372e8036b9cc4431",
+    "capabilities": {
+      "keyboardFocus": 1
+    },
+    "expectedWidths": [
+      1440,
+      768,
+      375
+    ]
+  },
+  "archivedStatus": "needs_review",
+  "archivedTermination": "design_dispute_review",
+  "archivedApproval": {
+    "decision": "changes_requested",
+    "issues": [
+      {
+        "target": "hero-cta",
+        "problem": "The measured CTA is 196\u00d748.8 CSS px at 1440, 768 and 375, so it meets the 24\u00d724 size target. No keyboard focus indicator is evidenced at any width: the browser facts do not include outline, box-shadow or focus-visible styling, so the required visible focus state is unverified.",
+        "requiredChange": "Add an explicit :focus-visible outline on the CTA in the scoped style, for example a 2px solid outline with a 2px offset. Make it at least 3:1 against both the #18283a section background and the #d4af37 button fill, and keep it visible at 1440, 768 and 375 CSS px."
+      }
+    ],
+    "acceptedCapabilityDeviations": [],
+    "requirementChecks": [
+      {
+        "id": "hero-section",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-0",
+          "view-768-element-0",
+          "view-375-element-0"
+        ],
+        "reason": "Each width has one SECTION root with class hero-x. The measured projection shows no document wrapper."
+      },
+      {
+        "id": "hero-label",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-0",
+          "view-1440-element-2"
+        ],
+        "reason": "The section aria-label equals the H2 text 'A Calmer Kind of Stay' and aria-labelledby is null."
+      },
+      {
+        "id": "hero-heading",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-2",
+          "literal-copy"
+        ],
+        "reason": "One H2 contains welcoming hotel copy. No ratings, prices or awards appear in the measured text."
+      },
+      {
+        "id": "hero-intro",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-3"
+        ],
+        "reason": "One paragraph of two sentences sits below the headline and contains no invented facts."
+      },
+      {
+        "id": "hero-cta",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-5",
+          "view-768-element-5",
+          "view-375-element-5"
+        ],
+        "reason": "One link reads 'Explore the rooms' with href #rooms, a local fragment. The target is not measured; a missing fragment target is not a defect under SAFE-01."
+      },
+      {
+        "id": "hero-visual",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-0",
+          "view-768-element-0",
+          "view-375-element-0"
+        ],
+        "reason": "The background is a solid #18283a with backgroundImage none. Font families are named locally and no URLs appear in the evidence."
+      },
+      {
+        "id": "responsive-layout",
+        "status": "verified",
+        "evidence": [
+          "view-1440",
+          "view-768",
+          "view-375",
+          "responsive"
+        ],
+        "reason": "overflow is false at 1440, 768 and 375, and the continuous check passed at all eight widths with no findings."
+      },
+      {
+        "id": "responsive-type",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-2",
+          "view-768-element-2",
+          "view-375-element-2"
+        ],
+        "reason": "The headline scales from 68px to 46.08px to 32.3px. At 375 it stays on one line within the 335px content box, and the intro wraps without overlap."
+      },
+      {
+        "id": "cta-target",
+        "status": "uncertain",
+        "evidence": [
+          "view-1440-element-5",
+          "view-768-element-5",
+          "view-375-element-5"
+        ],
+        "reason": "The CTA meets the 24\u00d724 size at all widths, but the visible keyboard focus indicator is not evidenced. See the requested change."
+      },
+      {
+        "id": "contrast",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-0",
+          "view-1440-element-3",
+          "view-1440-element-5"
+        ],
+        "reason": "Computed ratios are about 11.3:1 for intro text #d9e0ea on #18283a and about 7.6:1 for CTA text #14213d on #d4af37. The white headline on #18283a also exceeds 3:1."
+      },
+      {
+        "id": "heading-structure",
+        "status": "verified",
+        "evidence": [
+          "view-1440-element-2",
+          "view-768-element-2",
+          "view-375-element-2"
+        ],
+        "reason": "The fragment has one H2 and no H1. The projection shows no other heading."
+      },
+      {
+        "id": "host-page-seo",
+        "status": "not_applicable",
+        "evidence": [
+          "document-title",
+          "html-has-lang"
+        ],
+        "reason": "The fragment is host-owned. The missing html lang and title findings are page-level host responsibilities, not fragment defects."
+      },
+      {
+        "id": "no-active-content",
+        "status": "uncertain",
+        "evidence": [
+          "literal-copy"
+        ],
+        "reason": "The projection shows no scripts, forms, iframes or external assets. The full source is not in this payload, so the absence is bounded by the projection."
+      },
+      {
+        "id": "editability-verify",
+        "status": "uncertain",
+        "evidence": [
+          "responsive-receipt"
+        ],
+        "reason": "Gutenberg editability is unverified until actual conversion and editor checks. This is carried to implementation QA with the owner as the developer."
+      }
+    ],
+    "summary": "Layout, copy, contrast and overflow pass at 1440, 768 and 375 CSS px. One change is needed: add an explicit, measurable keyboard focus indicator to the CTA. Host document checks and editability remain outside this fragment review."
+  },
+  "archivedChallenge": {
+    "reason": "The feedback states that no keyboard focus indicator is evidenced and requests a new :focus-visible outline on .hero-x__cta. The submitted reference already contains .hero-x__cta:focus-visible { outline: 3px solid var(--hx-focus); outline-offset: 3px; } with --hx-focus set to #f5d36b. That rule is present in the artifact, so the requested addition would duplicate it. The listed inspection fields do not include outline or outline-color, so the computed focus ring cannot be measured with the available tools. No design edit is submitted.",
+    "evidenceIds": [
+      "view-1440-element-5",
+      "view-768-element-5",
+      "view-375-element-5"
+    ],
+    "requirementIds": [
+      "hero-cta"
+    ]
+  },
+  "archivedDispute": {
+    "challengeId": "e68d45ef88a60f2779667983e149211367ebc61f12f188ba322315a66c3ebf15",
+    "decision": "escalated",
+    "reason": "The dispute cannot be resolved from the bound evidence. The designer says the submitted reference already contains .hero-x__cta:focus-visible { outline: 3px solid var(--hx-focus); outline-offset: 3px; } with --hx-focus #f5d36b. The bound evidence has sourceCopy null and sourcePassed null, so that rule is not in the reviewed evidence. The designer's text is a claim, not a measurement.\n\nThe focus indicator also cannot be measured with the available read-only tool. playwright.inspect does not list outline, outlineColor, outlineOffset or boxShadow among its style fields, and a focus-state query would not be a valid inspection of :focus-visible. A further inspect request would return unknown, so verificationRemaining is not spent.\n\nInstructions for the designer: (1) Confirm the artifact at artifactSha256 b2ee5ef4... contains the focus-visible rule, and supply the exact scoped style excerpt bound to that hash. (2) If the rule is present, no duplicate edit is needed. Keep the CTA focus state as a design-spec item, not a verified rendered fact. (3) If the rule is absent, apply the prior requiredChange: a 2px solid outline with a 2px offset, at least 3:1 against #18283a and #d4af37, visible at 1440, 768 and 375 CSS px.\n\nFor boss: cta-target and the focus half of accessibility stay uncertain until a rendered focus-ring measurement exists. Escalate to tooling to add outline or box-shadow fields if a rendered check is required. The prior changes_requested decision stands until the source binding is confirmed. Host document checks (lang, title), editability and no-active-content remain outside this fragment review."
+  }
+}

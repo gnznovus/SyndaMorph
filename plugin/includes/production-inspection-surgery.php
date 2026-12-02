@@ -9,7 +9,7 @@ function syndamorph_inspection_surgery_query($request,array $widths) {
     $mode=$request['mode']??'auto';
     $query=$request['query']??array();
     if(!in_array($mode,array('auto','fresh','targeted'),true)||!is_array($query)||
-        array_diff(array_keys($query),array('selector','width','attributes','resolveAccessibleName','styles')))
+        array_diff(array_keys($query),array('selector','width','attributes','resolveAccessibleName','styles','channels')))
         return new WP_Error('sm_tool_input','Invalid inspection mode or query.');
     if(isset($query['selector'])&&(!is_string($query['selector'])||
         !preg_match('/^(?:[a-z][a-z0-9-]{0,31})?(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62})?$/D',$query['selector'])||$query['selector']===''))
@@ -22,6 +22,14 @@ function syndamorph_inspection_surgery_query($request,array $widths) {
             count($query[$field])>count($values)||array_filter($query[$field],static fn($v)=>!is_string($v)||!in_array($v,$values,true)))
             return new WP_Error('sm_tool_input','Unsupported inspection '.$field.'.');
         $query[$field]=array_values(array_unique($query[$field]));
+    }
+    if(array_key_exists('channels',$query)){
+        $channels=array_diff(array_keys(syndamorph_evidence_channels()),array('source'));
+        if(!is_array($query['channels'])||!array_is_list($query['channels'])||!$query['channels']||
+            count($query['channels'])>count($channels)||
+            array_filter($query['channels'],static fn($channel)=>!is_string($channel)||!in_array($channel,$channels,true)))
+            return new WP_Error('sm_tool_input','Unsupported inspection evidence channel.');
+        $query['channels']=array_values(array_unique($query['channels']));
     }
     if(array_key_exists('resolveAccessibleName',$query)&&!is_bool($query['resolveAccessibleName']))
         return new WP_Error('sm_tool_input','resolveAccessibleName must be boolean.');
@@ -61,6 +69,7 @@ function syndamorph_inspection_surgery_compatible(array $samples,array $query): 
     foreach($samples as $sample){
         if(isset($query['width'])&&$sample['width']!==$query['width'])continue;
         $snapshot=$sample['snapshot']??array();$elements=$snapshot['elements']??array();
+        if(in_array('keyboard',$query['channels']??array(),true)&&!is_array($snapshot['keyboardFocus']??null))return false;
         if(isset($query['selector'])&&($snapshot['elementCount']??count($elements)+1)>count($elements))return false;
         foreach($elements as $el){
             if(isset($query['selector'])&&!syndamorph_inspection_surgery_matches($el,$query['selector']))continue;

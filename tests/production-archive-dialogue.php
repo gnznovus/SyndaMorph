@@ -59,8 +59,21 @@ function boss_audit_dialogue_replays(string $fixtureDirectory,array $settings): 
                 'reason'=>'Reviewed the exact retained reference and literal browser copy.',
                 'review'=>array('decision'=>'approved','issues'=>array(),'requirementChecks'=>array())));
         });
-        $replay=array_merge(array_slice($disputed['calls'],5),array($revalidation),
-            $decision==='upheld'?array($archivedChallenge):array());
+        $replay=array_merge(array_slice($disputed['calls'],5),array($revalidation));
+        if($decision==='upheld'){
+            $replay[]=$archivedChallenge;
+            foreach(array('designer'=>'developer','developer'=>'boss','boss'=>null) as $speaker=>$recipient)
+                $replay[]=array('task'=>'meeting_'.$speaker,'response'=>static function(array $input)use($recipient,$candidate):string {
+                    $pinned=$input['stageContext']['authoritativeRebase'];
+                    boss_audit_assert($pinned['referenceSha256']===$candidate['sha256'],
+                        'The repeated challenge rebase did not pin the exact retained reference.');
+                    return wp_json_encode(array('action'=>$recipient===null?'resolve':'send','recipient'=>$recipient,
+                        'summary'=>'The remaining issue needs the authorized design owner.',
+                        'referenceSha256'=>$candidate['sha256']));
+                });
+            $replay[]=array('task'=>'final_approval','response'=>static fn()=>
+                '{"decision":"design_review_required","issues":[],"requirementChecks":[]}');
+        }
         $result=boss_audit_run(array('brief'=>$disputed['brief'],'source'=>null,'replay'=>$replay,
             'resume'=>array('planningText'=>$disputed['calls'][0]['text'],'referenceHtml'=>$candidate['html'],
                 'archivedSha256'=>$candidate['sha256'],'round'=>$candidate['round'],
@@ -74,7 +87,8 @@ function boss_audit_dialogue_replays(string $fixtureDirectory,array $settings): 
                 'The revised decision failed to return the exact disputed artifact to production.');
         else
             boss_audit_assert(!$result['handoff']&&$result['outcome']==='needs_review'&&
-                $result['referenceSha256']===$candidate['sha256']&&$result['reviewReason']==='repeated_unchanged_challenge',
+                $result['referenceSha256']===$candidate['sha256']&&$result['reviewReason']==='repeated_unchanged_challenge'&&
+                count(array_filter($result['events'],static fn($event)=>$event[0]==='rebase_open'))===1,
                 'The repeated archived challenge failed to retain its checkpoint for review.');
     }
     echo "PASS: GEN-000004 and GEN-000060 archived model outputs, exact references and dispute recovery\n";

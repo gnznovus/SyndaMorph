@@ -1,5 +1,7 @@
 # Collaborative Gutenberg Production — development branch
 
+Normal reviews, diagnostics and dispute recovery share a registered artifact-bound evidence contract. Specialists can request measured keyboard observations or an exact source excerpt under their existing role and tool limits. A design dispute uses the existing three-specialist rebase before escalation. See [the evidence and recovery contract](gen-053-agent-evidence.md).
+
 Native delivery uses one artifact-bound requirement ledger. Editor verification and any fresh renderer evidence become part of the binding the Boss must acknowledge before terminal approval. See the [delivery verification contract](gen-051-delivery-verification.md).
 
 > **Current (2026-11-24):** Adaptive Surgery v2 supersedes the fixed repair/review limits, style-only surgery constraints, viewport defaults and stagnant-target halt rules described in earlier historical sections below. See [Master Plan & Progress Tracker](master-plan.md), especially §4, and the current addendum at the end of this document. Earlier contracts remain for traceability; **do not implement the obsolete limits as active behavior**.
