@@ -1,6 +1,7 @@
 <?php
 /** Compact browser facts and application-owned work-order checks. */
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/production-settings.php';
 
 function syndamorph_design_check_contract($check) {
     $fields=array('fontFamily','fontSize','fontWeight','lineHeight','backgroundColor','backgroundImage','color','textAlign',
