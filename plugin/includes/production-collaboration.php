@@ -1079,48 +1079,6 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 $browserChecks[]=array('id'=>$requirement['id'])+syndamorph_design_run_check($requirement['check'],$inspectReference);
         }
         if($browserChecks)$reviewContext['applicationChecks']=$browserChecks;
-        // Explicit browser failures are objective Designer-owned defects. Give
-        // Designer a bounded atomic correction opportunity before Boss spends
-        // a review call. Every candidate passes the existing trial/regression
-        // checks on the next iteration; failure falls back to Boss unchanged.
-        $localFailures=array_values(array_filter($browserChecks,
-            static fn($check)=>($check['status']??null)==='failed'));
-        if($localFailures&&$savedDesignApproval===null&&$nativeReview===null&&
-            $designerSelfRepairCount<2&&!isset($designerSelfRepairSeen[$referenceHash])){
-            $designerSelfRepairSeen[$referenceHash]=true;
-            if($on_event)$on_event('designer_self_validation',array(
-                'referenceSha256'=>$referenceHash,'status'=>'repair_requested',
-                'failedChecks'=>array_column($localFailures,'id')));
-            $selfReply=$call('designer',
-                'Self-validate your own design before requesting Boss review. The attached explicit requirement checks failed in the real browser. Repair only those measured failures. Return JSON {"edits":[{"find":"exact unique fragment","replace":"replacement"}]} with at most five precise edits. Do not regenerate the reference. If no verified correction is possible return JSON {"blocked":true,"reason":"brief"}. Never invent evidence.',
-                array('reference'=>$reference,'failedChecks'=>$localFailures,
-                    'requirements'=>$brief,'referenceSha256'=>$referenceHash,
-                    'responsive'=>$responsive,'availableTools'=>syndamorph_production_tool_catalog('designer')),
-                syndamorph_collab_output_cap($provider,$model),array(),'design_self_validation');
-            if(is_wp_error($selfReply))return $selfReply;
-            $selfResponse=json_decode(syndamorph_native_json_text($selfReply),true);
-            $selfCandidate=is_array($selfResponse)&&isset($selfResponse['edits'])?
-                syndamorph_design_surgery($reference,$selfResponse):null;
-            if(is_array($selfCandidate)&&$selfCandidate['reference']!==$reference){
-                $designTrial=array('reference'=>$reference,'responsive'=>$responsive,
-                    'sourcePassed'=>$sourcePassed,'sourceReview'=>$sourceDesign,'elementIds'=>$elementIds);
-                $reference=$selfCandidate['reference'];
-                $designerSelfRepairCount++;
-                $priorDesignDiff=array('beforeHash'=>$referenceHash,
-                    'afterHash'=>hash('sha256',$reference),'changes'=>$selfCandidate['changes'],
-                    'owner'=>'designer','reason'=>'self_validation');
-                if($on_event)$on_event('designer_self_validation',array(
-                    'referenceSha256'=>$referenceHash,'status'=>'candidate_applied',
-                    'candidateSha256'=>hash('sha256',$reference),
-                    'repairCount'=>$designerSelfRepairCount));
-                continue;
-            }
-            if($on_event)$on_event('designer_self_validation',array(
-                'referenceSha256'=>$referenceHash,'status'=>'deferred_to_boss',
-                'reason'=>is_wp_error($selfCandidate)?$selfCandidate->get_error_code():
-                    (string)($selfResponse['reason']??'no_valid_patch')));
-        }
-
         $extraEvidence=array('responsive');
         if($source!==null)$extraEvidence[]='pinned-source';
         if($stagedReview&&$sourceDisclosure!==null){
@@ -1219,6 +1177,48 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 ($sourceDelta===null?array():array('sourceMeasurements'=>$sourceDelta['views'])));
             $designTrial=null;
         }
+        // Explicit browser failures are objective Designer-owned defects. Give
+        // Designer a bounded atomic correction opportunity before Boss spends
+        // a review call. Every candidate passes the existing trial/regression
+        // checks on the next iteration; failure falls back to Boss unchanged.
+        $localFailures=array_values(array_filter($browserChecks,
+            static fn($check)=>($check['status']??null)==='failed'));
+        if($localFailures&&$savedDesignApproval===null&&$nativeReview===null&&
+            $designerSelfRepairCount<2&&!isset($designerSelfRepairSeen[$referenceHash])){
+            $designerSelfRepairSeen[$referenceHash]=true;
+            if($on_event)$on_event('designer_self_validation',array(
+                'referenceSha256'=>$referenceHash,'status'=>'repair_requested',
+                'failedChecks'=>array_column($localFailures,'id')));
+            $selfReply=$call('designer',
+                'Self-validate your own design before requesting Boss review. The attached explicit requirement checks failed in the real browser. Repair only those measured failures. Return JSON {"edits":[{"find":"exact unique fragment","replace":"replacement"}]} with at most five precise edits. Do not regenerate the reference. If no verified correction is possible return JSON {"blocked":true,"reason":"brief"}. Never invent evidence.',
+                array('reference'=>$reference,'failedChecks'=>$localFailures,
+                    'requirements'=>$brief,'referenceSha256'=>$referenceHash,
+                    'responsive'=>$responsive,'availableTools'=>syndamorph_production_tool_catalog('designer')),
+                syndamorph_collab_output_cap($provider,$model),array(),'design_self_validation');
+            if(is_wp_error($selfReply))return $selfReply;
+            $selfResponse=json_decode(syndamorph_native_json_text($selfReply),true);
+            $selfCandidate=is_array($selfResponse)&&isset($selfResponse['edits'])?
+                syndamorph_design_surgery($reference,$selfResponse):null;
+            if(is_array($selfCandidate)&&$selfCandidate['reference']!==$reference){
+                $designTrial=array('reference'=>$reference,'responsive'=>$responsive,
+                    'sourcePassed'=>$sourcePassed,'sourceReview'=>$sourceDesign,'elementIds'=>$elementIds);
+                $reference=$selfCandidate['reference'];
+                $designerSelfRepairCount++;
+                $priorDesignDiff=array('beforeHash'=>$referenceHash,
+                    'afterHash'=>hash('sha256',$reference),'changes'=>$selfCandidate['changes'],
+                    'owner'=>'designer','reason'=>'self_validation');
+                if($on_event)$on_event('designer_self_validation',array(
+                    'referenceSha256'=>$referenceHash,'status'=>'candidate_applied',
+                    'candidateSha256'=>hash('sha256',$reference),
+                    'repairCount'=>$designerSelfRepairCount));
+                continue;
+            }
+            if($on_event)$on_event('designer_self_validation',array(
+                'referenceSha256'=>$referenceHash,'status'=>'deferred_to_boss',
+                'reason'=>is_wp_error($selfCandidate)?$selfCandidate->get_error_code():
+                    (string)($selfResponse['reason']??'no_valid_patch')));
+        }
+
         if($on_event&&!isset($savedDesigns[$referenceHash])){
             $on_event('design_candidate',array('round'=>$designRound,'referenceSha256'=>$referenceHash,
                 'referenceHtml'=>$reference,'responsive'=>$responsive,'pinnedSourcePassed'=>$sourcePassed));
