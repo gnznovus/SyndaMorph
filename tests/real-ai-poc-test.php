@@ -2334,7 +2334,10 @@ foreach(array('pass','false-approval') as $case){
         expect(is_array($result)&&isset($result['artifact']['contentSha256'])&&
             $result['designApproval']['requirementResults']['blocking']===array('exact-pinned-headline')&&
             $result['requirementLedger']['unresolved']===array('exact-pinned-headline')&&
-            count($GLOBALS['generations'])===6,'A measured work-order failure disappeared or blocked Developer');
+            count($GLOBALS['generations'])===6,'A measured work-order failure disappeared or blocked Developer: '.wp_json_encode(array(
+                'type'=>gettype($result),'status'=>$result['status']??null,'keys'=>is_array($result)?array_keys($result):array(),
+                'generationCount'=>count($GLOBALS['generations']),'blocking'=>$result['designApproval']['requirementResults']['blocking']??null,
+                'unresolved'=>$result['requirementLedger']['unresolved']??null)));
         expect(!syndamorph_history_delivery_ready($result,$result['artifact']['contentSha256']),
             'An unresolved structured requirement incorrectly became eligible for completion.');
     }
