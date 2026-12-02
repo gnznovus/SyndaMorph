@@ -142,43 +142,53 @@ function syndamorph_tabs_design_copy(string $html,array $interactions): array {
  * keyboard focus receipts; this does not claim the host destination exists.
  */
 function syndamorph_native_local_link_checks(array $specification,array $samples): array {
-    $requirements=array_values(array_filter($specification['requirements']??array(),
-        static fn($row)=>is_array($row)&&
-            (in_array($row['dimension']??null,array('functional','accessibility'),true))&&
-            is_string($row['target']??null)&&is_string($row['id']??null)));
     $result=array();
-    foreach($requirements as $requirement){
-        $text=strtolower(($requirement['requirement']??'').' '.($requirement['acceptance']??''));
-        $provisional=($requirement['dimension']==='functional'&&str_contains($text,'provisional')&&
-            (str_contains($text,'link')||str_contains($text,'button')||str_contains($text,'call-to-action')));
-        $focus=($requirement['dimension']==='accessibility'&&str_contains($text,'focus')&&
-            (str_contains($text,'link')||str_contains($text,'cta')||str_contains($text,'keyboard')));
-        if(!$provisional&&!$focus)continue;
-        $views=array();
+    foreach(($specification['requirements']??array()) as $requirement){
+        if(!is_array($requirement)||!is_string($requirement['id']??null)||
+            !is_string($requirement['target']??null))continue;
+        $id=$requirement['id'];$target=$requirement['target'];
+        $check=$requirement['check']??null;
+        $text=strtolower((string)($requirement['requirement']??'').' '.(string)($requirement['acceptance']??''));
+        $link=($requirement['dimension']??'')==='functional'&&
+            ($check['kind']??'')==='link'&&is_string($check['value']??null);
+        $focus=($requirement['dimension']??'')==='accessibility'&&
+            str_contains($text,'focus')&&
+            (str_contains($text,'link')||str_contains($text,'cta')||str_contains($text,'keyboard'));
+        if(!$link&&!$focus)continue;
+        $views=array();$hasMissingEvidence=false;
         foreach($samples as $sample){
-            $matches=array_values(array_filter($sample['snapshot']['elements']??array(),
-                static fn($el)=>($el['node']??null)===$requirement['target']&&($el['tag']??null)==='A'&&
+            $snapshot=$sample['snapshot']??array();
+            $anchors=array_values(array_filter($snapshot['elements']??array(),
+                static fn($el)=>($el['node']??null)===$target&&($el['tag']??null)==='A'&&
                     ($el['visible']??false)===true));
-            $links=array_values(array_filter($matches,static fn($el)=>
-                is_string($el['href']??null)&&
-                (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$el['href'])===1||
-                 preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$el['href'])===1)&&
-                trim((string)($el['normalizedText']??$el['text']??''))!==''&&
-                ($el['keyboardReachable']??false)===true));
-            $proofs=array_values(array_filter($sample['snapshot']['keyboardFocus']??array(),
-                static fn($proof)=>($proof['node']??null)===$requirement['target']&&
+            $expectedHref=$link?$check['value']:null;
+            $links=array_values(array_filter($anchors,static function($el)use($expectedHref){
+                $href=$el['href']??null;
+                return is_string($href)&&($expectedHref===null||$href===$expectedHref)&&
+                    (preg_match('/^#[a-zA-Z][a-zA-Z0-9_-]*$/D',$href)===1||
+                     preg_match('#^/(?!/)[a-zA-Z0-9/_-]*$#D',$href)===1)&&
+                    trim((string)($el['normalizedText']??$el['text']??''))!==''&&
+                    ($el['keyboardReachable']??false)===true;
+            }));
+            $proofAvailable=is_array($snapshot['keyboardFocus']??null);
+            if($focus&&!$proofAvailable)$hasMissingEvidence=true;
+            $proofs=$proofAvailable?array_values(array_filter($snapshot['keyboardFocus'],
+                static fn($proof)=>($proof['node']??null)===$target&&
                     ($proof['keyboardFocused']??false)===true&&
                     ($proof['focusVisible']??false)===true&&
-                    ($proof['indicatorVisible']??false)===true));
-            $passed=count($matches)===1&&count($links)===1&&count($proofs)===1&&
+                    ($proof['indicatorVisible']??false)===true)):array();
+            $passed=count($anchors)===1&&count($links)===1;
+            if($focus)$passed=$passed&&count($proofs)===1&&
                 $links[0]['href']===$proofs[0]['href']&&
                 trim((string)($links[0]['normalizedText']??$links[0]['text']))===$proofs[0]['text'];
             $views[]=array('width'=>$sample['width']??null,'passed'=>$passed,
-                'href'=>count($links)===1?$links[0]['href']:null,'keyboardProof'=>count($proofs)===1);
+                'href'=>count($links)===1?$links[0]['href']:null,
+                'keyboardProof'=>$focus?count($proofs)===1:null);
         }
         $verified=$views&&array_filter($views,static fn($row)=>!$row['passed'])===array();
-        $result[$requirement['id']]=array('status'=>$verified?'verified':'uncertain','owner'=>'browser',
-            'evidence'=>$views,'destinationStatus'=>$provisional?'provisional_host_integration':'not_applicable');
+        $result[$id]=array('status'=>$verified?'verified':'uncertain','owner'=>'browser',
+            'evidence'=>$views,'destinationStatus'=>$link?'provisional_host_integration':'not_applicable');
+        if($hasMissingEvidence)$result[$id]['reason']='renderer_keyboard_focus_evidence_missing';
     }
     return $result;
 }
