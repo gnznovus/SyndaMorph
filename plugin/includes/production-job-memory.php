@@ -1,6 +1,7 @@
 <?php
 /** Job-local structured memory; never append full transcripts to model context. */
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/production-settings.php';
 final class SyndaMorph_Job_Memory {
     private array $attempts=array();
     private array $seen=array();
@@ -94,14 +95,14 @@ final class SyndaMorph_Job_Memory {
                 'id'=>$issue['id'],'component'=>$issue['component']??'','detail'=>mb_substr($issue['detail']??'',0,180),
             ),array_slice(syndamorph_repair_prioritize($entry['remainingIssues']??array()),0,3));
             return $delta;
-        },array_slice($attempts,-max(1,min(5,$limit))));
+        },array_slice($attempts,-max(1,min(syndamorph_production_setting('stm_recent_attempts'),$limit))));
     }
     /**
      * RAM-only short-term repair context. All data is derived from recorded
      * attempts; never keep another transcript or persistent memory store.
      */
-    public function stm(string $id,array $related=array(),int $limit=4): array {
-        $recent=$this->feedback($id,$related,max(1,min(5,$limit)));
+    public function stm(string $id,array $related=array(),int $limit=5): array {
+        $recent=$this->feedback($id,$related,max(1,min(syndamorph_production_setting('stm_recent_attempts'),$limit)));
         $patterns=array();
         foreach($recent as $entry) {
             if(!empty($entry['accepted']))continue;
