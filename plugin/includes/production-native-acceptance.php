@@ -115,8 +115,9 @@ function syndamorph_native_acceptance_receipt(array $requirement,array $samples,
                     ($snapshot['overflow']??true)===false;
                 break;
             case 'fluid-spacing':
-                $ok=is_string($artifact['content']??null)&&
-                    str_contains($artifact['content'],'clamp(')&&
+                $content=(string)($artifact['content']??'');
+                $ok=preg_match('/font-size:clamp\\(/i',$content)===1&&
+                    preg_match('/padding-(?:top|right|bottom|left):clamp\\(/i',$content)===1&&
                     ($snapshot['overflow']??true)===false;
                 break;
             case 'no-external':
