@@ -27,13 +27,37 @@ function syndamorph_native_acceptance_contrast(string $foreground,string $backgr
 }
 
 /**
+ * Computed backgroundColor is transparent for CSS gradients. Measure both
+ * gradient endpoints and take the lowest contrast, never treat transparent
+ * as a painted black or white background.
+ */
+function syndamorph_native_acceptance_backgrounds(array $element): array {
+    $styles=$element['styles']??array();
+    $image=(string)($styles['backgroundImage']??'none');
+    if($image!=='none'){
+        if(!preg_match('/^linear-gradient\\(\\s*(?:[a-z -]+|[0-9.]+deg)?\\s*,?\\s*rgb\\(\\s*\\d{1,3},\\s*\\d{1,3},\\s*\\d{1,3}\\s*\\)\\s*,\\s*rgb\\(\\s*\\d{1,3},\\s*\\d{1,3},\\s*\\d{1,3}\\s*\\)\\s*\\)$/D',$image))return array();
+        preg_match_all('/rgb\\(\\s*\\d{1,3},\\s*\\d{1,3},\\s*\\d{1,3}\\s*\\)/',$image,$colors);
+        return $colors[0]??array();
+    }
+    $color=(string)($styles['backgroundColor']??'');
+    return str_starts_with($color,'rgb(')?array($color):array();
+}
+
+function syndamorph_native_acceptance_contrast_on(array $element,array $backgrounds): ?float {
+    if(!$backgrounds)return null;
+    $ratios=array_map(static fn($bg)=>syndamorph_native_acceptance_contrast(
+        (string)($element['styles']['color']??''),$bg),$backgrounds);
+    return in_array(null,$ratios,true)?null:min($ratios);
+}
+
+/**
  * Only evaluate supported, inspectable standard criteria. Unknown criteria
  * stay unresolved; these receipts never substitute for actual editor testing.
  */
 function syndamorph_native_acceptance_receipt(array $requirement,array $samples,array $context): ?array {
     $id=(string)($requirement['id']??'');
     $suffixes=array('semantics','heading','intro','contrast','touch-target','premium-style',
-        'font','responsive-widths','mobile-stack','fluid-spacing','no-external','native-compat');
+        'font-decision','font','responsive-widths','mobile-stack','fluid-spacing','no-external','native-compat');
     $kind=null;
     foreach($suffixes as $suffix)if(str_ends_with($id,'-'.$suffix)){$kind=$suffix;break;}
     if($kind===null)return null;
@@ -71,26 +95,37 @@ function syndamorph_native_acceptance_receipt(array $requirement,array $samples,
                     $native[0]['normalizedText']===$original[0]['normalizedText'];
                 break;
             case 'contrast':
-                $background=$root['styles']['backgroundColor']??'';
+                $sectionBackground=syndamorph_native_acceptance_backgrounds($root);
                 $ratios=array();
-                foreach(array_merge($headings,$paragraphs) as $element){
-                    $ratios[]=syndamorph_native_acceptance_contrast(
-                        (string)($element['styles']['color']??''),(string)$background);
+                foreach($headings as $element){
+                    $ratios[]=array('ratio'=>syndamorph_native_acceptance_contrast_on($element,$sectionBackground),
+                        'minimum'=>(float)($element['styles']['fontSize']??0)>=24?3.0:4.5);
+                }
+                foreach($paragraphs as $element){
+                    $ratios[]=array('ratio'=>syndamorph_native_acceptance_contrast_on($element,$sectionBackground),
+                        'minimum'=>4.5);
                 }
                 foreach($links as $element){
-                    $ratios[]=syndamorph_native_acceptance_contrast(
-                        (string)($element['styles']['color']??''),
-                        (string)($element['styles']['backgroundColor']??''));
+                    $ratios[]=array('ratio'=>syndamorph_native_acceptance_contrast_on(
+                        $element,syndamorph_native_acceptance_backgrounds($element)),'minimum'=>4.5);
                 }
                 $ok=count($headings)===1&&count($paragraphs)===1&&count($links)===1&&
-                    count($ratios)===3&&!in_array(null,$ratios,true)&&
-                    min($ratios)>=4.5;
+                    count($ratios)===3&&
+                    !array_filter($ratios,static fn($entry)=>$entry['ratio']===null||
+                        $entry['ratio']<$entry['minimum']);
                 $details['contrastRatios'][$width]=$ratios;
                 break;
             case 'touch-target':
                 $rect=$links[0]['rect']??null;
                 $ok=count($links)===1&&is_array($rect)&&count($rect)===4&&
                     $rect[2]>=24&&$rect[3]>=24;
+                break;
+            case 'font-decision':
+                // No source-approved font preset: require inherited typography
+                // and prohibit embedded/remote font declaration in the artifact.
+                $content=(string)($artifact['content']??'');
+                $ok=$content!==''&&
+                    !preg_match('/(?:"fontFamily"\\s*:|font-family\\s*:|@font-face\\b|https?:\\/\\/)/i',$content);
                 break;
             case 'font':
                 $family=(string)($headings[0]['styles']['fontFamily']??'');
