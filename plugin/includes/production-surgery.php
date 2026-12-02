@@ -268,7 +268,7 @@ function syndamorph_surgery_operation(array $plan,array $proposal,array $authori
     if(!is_array($changes)||!array_is_list($changes) ||
         !is_array($wraps)||!array_is_list($wraps) || count($wraps)>2 ||
         count($changes)+count($wraps)<1 || count($changes)+count($wraps)>syndamorph_production_setting('developer_surgery_edits')) {
-        return new WP_Error('sm_surgery_contract','Expected one to eight scoped style changes or authorized wraps.');
+        return new WP_Error('sm_surgery_contract','Expected one to '.syndamorph_production_setting('developer_surgery_edits').' scoped style changes or authorized wraps in total (at most two wraps).');
     }
     if($wraps && !in_array($authority['mode']??'style',array('adaptive','structure'),true)) {
         return new WP_Error('sm_surgery_scope','Structural changes require a structural repair assignment.');
