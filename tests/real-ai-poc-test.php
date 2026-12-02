@@ -1091,6 +1091,50 @@ foreach(array('revised','verify','repeat','stale','missing','bad-id','bad-payloa
         'A repeated challenge lost the checkpoint or a resolved dispute failed to reach compilation');
 }
 unset($GLOBALS['tool_dispute_test'],$GLOBALS['source_fixture_copy']);
+// GEN-050: arbitrary 1200-byte dispute reasons cannot kill otherwise valid Boss replies.
+$contractLimits=syndamorph_production_settings_registry();
+foreach(array('dialogue_reason_bytes'=>'Collaboration','dispute_evidence_ids'=>'Collaboration',
+    'dispute_requirement_ids'=>'Collaboration','planning_focus_refs'=>'Collaboration',
+    'tool_reason_bytes'=>'Collaboration','designer_self_repairs'=>'Recovery & Adaptive Surgery',
+    'stm_recent_attempts'=>'Recovery & Adaptive Surgery',
+    'learning_rules_retained'=>'Recovery & Adaptive Surgery') as $limit=>$group)
+    expect(($contractLimits[$limit][0]??null)===$group,'Unregistered operational limit: '.$limit);
+$challengeId=str_repeat('a',64);
+$validLongReason=str_repeat('Evidence supports the requested fresh inspection. ',27);
+expect(strlen($validLongReason)>1200&&
+    !is_wp_error(syndamorph_dialogue_parse_resolution(wp_json_encode(array(
+        'challengeId'=>$challengeId,'decision'=>'verification_required',
+        'reason'=>$validLongReason,
+        'toolRequest'=>array('name'=>'playwright.inspect','target'=>'reference',
+            'reason'=>'Inspect exact disputed attribute.'))),$challengeId)),
+    'GEN-050 valid dispute explanation still rejected at the old 1200-byte limit.');
+$tooLongReason=str_repeat('X',syndamorph_production_setting('dialogue_reason_bytes')+1);
+expect(is_wp_error(syndamorph_dialogue_parse_resolution(wp_json_encode(array(
+    'challengeId'=>$challengeId,'decision'=>'upheld','reason'=>$tooLongReason)),$challengeId)),
+    'Dispute explanation exceeded configured safety bound without being rejected.');
+$recoverBinding=syndamorph_dialogue_binding(str_repeat('a',64),1,array('literal-copy'),array());
+$recoverSeen=array();$recoverCalls=0;$recoverCorrections=array();
+$recovered=syndamorph_dialogue_resolve(array('action'=>'challenge','reason'=>'Check the literal content.',
+    'artifactSha256'=>$recoverBinding['artifactSha256'],
+    'artifactVersion'=>$recoverBinding['artifactVersion'],
+    'evidenceSha256'=>$recoverBinding['evidenceSha256'],'evidenceIds'=>array('literal-copy'),
+    'requirementIds'=>array()),$recoverBinding,'designer','design_approval',
+    array('decision'=>'changes_requested'),array('literal-copy'=>'A known paragraph'),
+    array('reference'=>'<section><p>A known paragraph</p></section>','viewports'=>array(375)),
+    static function($role,$instruction,$context)use(&$recoverCalls,$tooLongReason,$validLongReason){
+        $recoverCalls++;
+        return wp_json_encode(array('challengeId'=>$context['challenge']['id'],
+            'decision'=>'upheld','reason'=>$recoverCalls===1?$tooLongReason:$validLongReason));
+    },
+    static function($event,$data)use(&$recoverCorrections){
+        if($event==='message_correction')$recoverCorrections[]=$data;
+    },$recoverSeen);
+expect(($recovered['decision']??null)==='upheld'&&$recoverCalls===2&&
+    count($recoverCorrections)===1&&
+    str_contains($recoverCorrections[0]['message'],'configured'),
+    'GEN-050 did not recover from an overlong dispute response through schema correction.');
+echo "PASS: GEN-050 tunable dispute contract and one-turn correction\\n";
+
 $interruptedReference='<section><h2>Interruption fixture</h2></section>';
 $interruptedBinding=syndamorph_dialogue_evidence(syndamorph_dialogue_binding(hash('sha256',$interruptedReference),1,
     array('literal-copy'),array()),array('Interruption fixture'));
