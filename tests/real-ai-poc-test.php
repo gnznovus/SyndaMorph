@@ -2374,6 +2374,16 @@ $corrected=syndamorph_collab_run('Use the complete editable heading.',false,
     static function($type,$data)use(&$correctedEvents){$correctedEvents[$type][]=$data;},false);
 $designRow=$corrected['designApproval']['requirementLedger']['requirements'][0]??array();
 $nativeRow=$corrected['requirementLedger']['requirements'][0]??array();
+fwrite(STDERR,"GEN4 regression diagnostic ".wp_json_encode(array(
+    'isArray'=>is_array($corrected),'status'=>$corrected['status']??null,
+    'generations'=>count($GLOBALS['generations']),
+    'designStatus'=>$designRow['status']??null,'designOwner'=>$designRow['owner']??null,
+    'nativeStatus'=>$nativeRow['status']??null,
+    'history'=>array_column($nativeRow['history']??array(),'status'),
+    'unresolved'=>$corrected['requirementLedger']['unresolved']??null,
+    'deliveryDelta'=>count($GLOBALS['delivery_generations']??array())-$deliveryCalls,
+    'reference'=>strpos($corrected['referenceHtml']??'','max-width:300px')!==false
+))."\\n");
 expect(is_array($corrected)&&str_contains($corrected['referenceHtml'],'max-width:300px')&&
     isset($corrected['artifact']['contentSha256'])&&count($GLOBALS['generations'])===7&&
     $designRow['owner']==='implementation_qa'&&$designRow['status']==='uncertain'&&
