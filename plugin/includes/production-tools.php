@@ -88,7 +88,7 @@ function syndamorph_production_tool_evidence(array $samples,string $reason='',ar
             static fn($element)=>syndamorph_inspection_surgery_matches($element,$query['selector'])));
         $displayed=array_filter($raw,static fn($element)=>($element['visible']??null)===true);
         $ordered=$displayed+array_diff_key($raw,$displayed);
-        foreach(array_slice($ordered,0,16) as $element){
+        foreach(array_slice($ordered,0,syndamorph_production_setting('tool_matched_elements')) as $element){
             $styles=(array)($element['styles']??array());
             $elements[]=array('tag'=>$element['tag']??'','id'=>$element['id']??'',
                 'text'=>mb_substr((string)($element['text']??''),0,110),
@@ -109,7 +109,7 @@ function syndamorph_production_tool_evidence(array $samples,string $reason='',ar
         $result['viewports'][]=array('width'=>$sample['width']??null,
             'overflow'=>$sample['snapshot']['overflow']??null,
             'matchedElementCount'=>count($raw),'visibleMatchCount'=>count($displayed),
-            'coverage'=>array('snapshotComplete'=>isset($sample['snapshot']['elementCount'])&&$sample['snapshot']['elementCount']<=count($sample['snapshot']['elements']??array()),'matchedResultsTruncated'=>count($raw)>16),
+            'coverage'=>array('snapshotComplete'=>isset($sample['snapshot']['elementCount'])&&$sample['snapshot']['elementCount']<=count($sample['snapshot']['elements']??array()),'matchedResultsTruncated'=>count($raw)>syndamorph_production_setting('tool_matched_elements')),
             'elements'=>$elements,'accessibilityIssueCount'=>count((array)($sample['a11y']??array())));
     }
     return $result;
