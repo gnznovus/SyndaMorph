@@ -109,10 +109,12 @@ function syndamorph_native_acceptance_receipt(array $requirement,array $samples,
                     $ratios[]=array('ratio'=>syndamorph_native_acceptance_contrast_on(
                         $element,syndamorph_native_acceptance_backgrounds($element)),'minimum'=>4.5);
                 }
-                $ok=count($headings)===1&&count($paragraphs)===1&&count($links)===1&&
-                    count($ratios)===3&&
-                    !array_filter($ratios,static fn($entry)=>$entry['ratio']===null||
-                        $entry['ratio']<$entry['minimum']);
+                $missing=count($headings)!==1||count($paragraphs)!==1||count($links)!==1||
+                    count($ratios)!==3||
+                    (bool)array_filter($ratios,static fn($entry)=>$entry['ratio']===null);
+                if($missing)$details['missingContrastEvidence'][]=$width;
+                $ok=!$missing&&!array_filter($ratios,static fn($entry)=>
+                    $entry['ratio']<$entry['minimum']);
                 $details['contrastRatios'][$width]=$ratios;
                 break;
             case 'touch-target':
@@ -174,5 +176,6 @@ function syndamorph_native_acceptance_receipt(array $requirement,array $samples,
     if($kind==='mobile-stack')$expected=1;
     if(!$checks||count($checks)!==$expected)$status='uncertain';
     else $status=array_filter($checks,static fn($check)=>!$check['passed'])?'failed':'verified';
+    if($kind==='contrast'&&!empty($details['missingContrastEvidence']))$status='uncertain';
     return array('status'=>$status,'owner'=>'native-acceptance','evidence'=>$checks)+$details;
 }
