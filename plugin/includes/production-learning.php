@@ -76,13 +76,13 @@ function syndamorph_learning_record(string $category,string $task,string $block,
     }elseif($verified&&!$item['sources'][$source]['verified']){
         $item['sources'][$source]['verified']=true;$item['verifiedCount']++;
     }
-    $item['sources']=array_slice($item['sources'],-40,null,true);
+    $item['sources']=array_slice($item['sources'],-syndamorph_production_setting('learning_sources_per_rule'),null,true);
     if($item['verifiedCount']>0 && $item['status']!=='disabled')$item['status']='verified';
     if($evidence && ($verified || $item['verifiedCount']===0))$item['evidence']=$evidence;
     $item['lastSeen']=gmdate('c');
     unset($rows[$key]);
     $rows[$key]=$item;
-    if(count($rows)>150)$rows=array_slice($rows,-150,null,true);
+    if(count($rows)>syndamorph_production_setting('learning_rules_retained'))$rows=array_slice($rows,-syndamorph_production_setting('learning_rules_retained'),null,true);
     if(!update_option(SYNDAMORPH_LEARNING_OPTION,$rows,false) && (syndamorph_learning_rows()[$key]??null)!==$item)return null;
     return $key;
 }
