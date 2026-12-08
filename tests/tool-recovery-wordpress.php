@@ -214,6 +214,12 @@ add_filter('pre_http_request',static function($pre,$args,$url)use($model,$key,$f
                 $reply=array('decision'=>'approved','issues'=>array(),'requirementChecks'=>array(),
                     'summary'=>'Controlled owner accepts the exact reference after reconciling its observed local fragment.');
             }
+        }elseif($task==='design_correction'&&isset($ctx['failedChecks'])){
+            // This fixture tests meeting/tool recovery, not pre-review reference edits.
+            gen54_assert($ctx['failedChecks']&&$ctx['reference']===$reference&&
+                $ctx['referenceSha256']===$sha&&!isset($ctx['challengeBinding']),
+                'The pre-review check did not retain the exact reference.');
+            $reply=array('blocked'=>true,'reason'=>'Retain the archived reference for the tool recovery replay.');
         }elseif($task==='meeting_designer'){
             $meetingId=$ctx['meeting']['id'];
             $reply=$fixture['meetingDesigner'];

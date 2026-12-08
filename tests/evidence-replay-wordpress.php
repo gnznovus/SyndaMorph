@@ -183,11 +183,20 @@ add_filter('pre_http_request',static function($pre,$args,$url)use($model,$key,$f
                 $text=wp_json_encode($replacement);
             }
         }elseif($task==='design_correction'){
-            if($phase==='defect'){
-                evidence_replay_check(($context['failedChecks'][0]['status']??null)==='failed',
-                    'The independent defect did not reach Designer self-validation.');
-                $text='{"blocked":true,"reason":"No edit is submitted in this negative test."}';
+            if(isset($context['failedChecks'])){
+                // Pre-review self-validation is not a response to a Boss decision.
+                // Decline the new optional edit to replay the original reference unchanged.
+                $expectedReference=$phase==='defect'?$generic:$reference;
+                evidence_replay_check($context['failedChecks']&&$context['reference']===$expectedReference&&
+                    $context['referenceSha256']===hash('sha256',$expectedReference)&&!isset($context['challengeBinding']),
+                    'Designer self-validation did not receive the pinned candidate and measured findings.');
+                if($phase==='defect')
+                    evidence_replay_check((array_column($context['failedChecks'],'status','id')['edit-action-focus']??null)==='failed',
+                        'The independent focus defect did not reach Designer self-validation.');
+                $text='{"blocked":true,"reason":"This replay retains the original reference for independent review."}';
             }else{
+                evidence_replay_check($phase==='archive'&&is_array($context['challengeBinding']??null),
+                    'The archived dispute requires a Boss-directed correction with a bound challenge.');
                 $challenge=array('action'=>'challenge')+$fixture['archivedChallenge']+$context['challengeBinding'];
                 $text=wp_json_encode($challenge);
             }
