@@ -1322,8 +1322,15 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         // Designer a bounded atomic correction opportunity before Boss spends
         // a review call. Every candidate passes the existing trial/regression
         // checks on the next iteration; failure falls back to Boss unchanged.
+        // A bound Validator recovery must replay the recorded Boss review rather
+        // than insert a new discretionary repair into that already-completed prefix.
+        // Other references or a recorded Designer correction still follow normal routing.
+        $nextReplay=$GLOBALS['syndamorph_resume_calls'][(int)($GLOBALS['syndamorph_resume_index']??0)]??null;
+        $replayingBoundReview=$validationPending&&
+            ($validatorRecovery['identity']['referenceSha256']??null)===$referenceHash&&
+            ($nextReplay['role']??null)==='boss'&&($nextReplay['task']??null)==='final_approval';
         $localFailures=syndamorph_designer_self_failures($browserChecks);
-        if($source===null&&$savedDesignApproval===null&&$nativeReview===null){
+        if(!$replayingBoundReview&&$source===null&&$savedDesignApproval===null&&$nativeReview===null){
             $nativeCtaFontBaseline??=syndamorph_standalone_cta_font_probe($viewports);
             $ctaFontFindings=syndamorph_standalone_cta_font_findings($inspectReference,$nativeCtaFontBaseline);
             if($ctaFontFindings){
@@ -1331,7 +1338,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
                 $reviewContext['nativeButtonFontFindings']=$ctaFontFindings;
             }
         }
-        if($localFailures&&$savedDesignApproval===null&&$nativeReview===null&&
+        if(!$replayingBoundReview&&$localFailures&&$savedDesignApproval===null&&$nativeReview===null&&
             $designerSelfRepairCount<syndamorph_production_setting('designer_self_repairs')&&!isset($designerSelfRepairSeen[$referenceHash])){
             $designerSelfRepairSeen[$referenceHash]=true;
             if($on_event)$on_event('designer_self_validation',array(
