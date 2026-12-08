@@ -262,6 +262,7 @@ function syndamorph_anthropic_sse_request( string $key, array $payload, ?callabl
     } finally {
         if ( ! $on_delta ) { ob_end_clean(); }
     }
+    $curl_errno = curl_errno( $handle );
     $http = (int) curl_getinfo( $handle, CURLINFO_HTTP_CODE );
     curl_close( $handle );
     if ( 200 !== $http ) {
@@ -273,13 +274,17 @@ function syndamorph_anthropic_sse_request( string $key, array $payload, ?callabl
             429 => 'Anthropic rate limit or quota was reached.',
             default => 'Anthropic returned a non-success response.',
         };
-        return new WP_Error( 'sm_generation_upstream', $reason . ' (Anthropic HTTP ' . $http . ').', array( 'status' => 502 ) );
+        return new WP_Error( 'sm_generation_upstream', $reason . ' (Anthropic HTTP ' . $http . ').', array( 'status' => 502, 'providerHttpStatus' => $http, 'providerCurlErrno' => $curl_errno ) );
     }
     if ( $overflow ) {
         return new WP_Error( 'sm_generation_oversize', 'Streaming output exceeded the safety size bound.', array( 'status' => 502, 'outputTokens' => $usage['outputTokens']??0, 'usage' => $usage ) );
     }
     if ( false === $ok || $provider_error || ! $saw_start || ! $saw_stop ) {
-        return new WP_Error( 'sm_generation_transport', 'Anthropic streaming ended unexpectedly or timed out.', array( 'status' => 502, 'outputTokens' => $usage['outputTokens']??0, 'usage' => $usage ) );
+        return new WP_Error( 'sm_generation_transport', 'Anthropic streaming ended unexpectedly or timed out.', array(
+            'status' => 502, 'outputTokens' => $usage['outputTokens']??0, 'usage' => $usage,
+            'providerHttpStatus' => $http, 'providerCurlErrno' => $curl_errno,
+            'providerStreamState' => $provider_error ? 'provider_error' : ( $curl_errno ? 'curl_error' : ( ! $saw_start ? 'missing_start' : 'missing_stop' ) )
+        ) );
     }
     return array( 'model' => $model, 'text' => $text, 'stop_reason' => $stop_reason, 'usage' => $usage );
 }

@@ -52,7 +52,14 @@ function syndamorph_visual_metrics(array $reference,array $native,array $plan): 
             $offset=abs(($center($ar)-$center($rr))-($center($br)-$center($nr)));
             $alignment=max($alignment,$offset);
             if($offset>max(12,$width*0.025))$alignmentNodes[]=$id;
-            $rows[]=array('id'=>$id,'ref'=>$a['rect'],'native'=>$b['rect']);
+            // Vertical content alignment compares text ink when measured on
+            // both sides. A reference pseudo-element can enlarge an element's
+            // box while a separate native block paints the same decoration.
+            // Keep block boxes for inter-element spacing and section height.
+            $bothText=count($a['textRect']??array())===4&&count($b['textRect']??array())===4&&
+                $a['textRect'][3]>0&&$b['textRect'][3]>0;
+            $rows[]=array('id'=>$id,'ref'=>$a['rect'],'native'=>$b['rect'],
+                'refContent'=>$bothText?$a['textRect']:$a['rect'],'nativeContent'=>$bothText?$b['textRect']:$b['rect']);
             if(isset($a['lineRects'],$b['lineRects'])) {
                 $lines=abs(count($a['lineRects'])-count($b['lineRects']));
                 $add('wrapping',$id,$width,$lines,0.5,'medium',array($id));
@@ -65,8 +72,8 @@ function syndamorph_visual_metrics(array $reference,array $native,array $plan): 
                 $bottom=max(array_map(static fn($box)=>$box[1]+$box[3],$boxes));
                 return ($top+$bottom)/2-($rootRect[1]+$rootRect[3]/2);
             };
-            $vertical=abs($verticalCenter(array_column($rows,'ref'),$rr)-
-                $verticalCenter(array_column($rows,'native'),$nr));
+            $vertical=abs($verticalCenter(array_column($rows,'refContent'),$rr)-
+                $verticalCenter(array_column($rows,'nativeContent'),$nr));
             if($vertical>$tolerance)$alignmentNodes=array_merge($alignmentNodes,array_column($rows,'id'));
             $add('alignment',$root,$width,max($alignment,$vertical),$tolerance,'high',$alignmentNodes);
         }

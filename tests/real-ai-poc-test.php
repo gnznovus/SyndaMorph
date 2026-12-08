@@ -88,6 +88,8 @@ function wp_remote_post($url,$args) {
         if($native&&$designProbe&&($GLOBALS['native_responsive_test']??null)==='missing')
             $input['viewports']=array_values(array_filter($input['viewports'],static fn($width)=>$width!==900));
         if($designProbe)$GLOBALS['responsive_probe_widths'][]=$input['viewports'];
+        elseif(str_contains($input['html'],'Native button sample')&&str_contains($input['html'],'Native style sample'))
+            $GLOBALS['native_font_probe_widths'][]=$input['viewports'];
         else {
             $GLOBALS['inspection_calls'][]=$native?'native':'reference';
             $GLOBALS['inspection_sent_hashes'][]=hash('sha256',$input['html']);
@@ -674,7 +676,9 @@ $nested=$aligned;
 $nested['blocks'][0]['children'][0]['sectionAlignment']='full';
 expect(is_wp_error(syndamorph_compile_block_plan(wp_json_encode($nested))),'A nested block accepted outer section alignment.');
 expect(count($GLOBALS['generations'])===5,'Native job must execute five initial calls');
-expect($GLOBALS['inspection_calls']===array('reference','native'),'Both browser artifacts must be inspected');
+expect($GLOBALS['inspection_calls']===array('reference','native')&&
+    in_array(array(1440,768,375),$GLOBALS['native_font_probe_widths']??array(),true),
+    'Both browser artifacts and the distinct native font baseline must be inspected.');
 expect(count($GLOBALS['generations'][3]['messages'][0]['content'])===3,'Initial native Developer lacks reference screenshots');
 expect(count($GLOBALS['generations'][4]['messages'][0]['content'])===5,'Vision validator must receive text and four screenshots');
 expect($native['quality']['browserInspected']===true && $native['quality']['visionInspected']===true,'Browser and vision evidence not recorded');
@@ -895,6 +899,21 @@ expect(is_array($explicitDelete)&&!is_wp_error($explicitDelete['error']) &&
     is_array($nullAssignment)&&is_wp_error($nullAssignment['error']) &&
     array_key_exists('margin',$nullAssignment['plan']['blocks'][0]['children'][2]['style']),
     'Developer fallback must distinguish explicit remove operations from null assignment');
+$duplicateAlign=syndamorph_collab_ids($richPlan);
+$duplicateAlign['blocks'][0]['children'][0]['align']='center';
+$duplicateAlign['blocks'][0]['children'][0]['style']['align']='center';
+$alignmentError=syndamorph_compile_block_plan(wp_json_encode($duplicateAlign));
+expect(is_wp_error($alignmentError),'GEN-000078 duplicate alignment must reproduce the compiler error');
+$alignmentDiagnostic=array('code'=>$alignmentError->get_error_code(),'message'=>$alignmentError->get_error_message(),
+    'field'=>$alignmentError->get_error_data()['field']);
+$normalizedAlign=syndamorph_compiler_auto_repair($duplicateAlign,$alignmentDiagnostic);
+$expectedAlign=$duplicateAlign;
+unset($expectedAlign['blocks'][0]['children'][0]['align']);
+expect(($normalizedAlign['compiled']??false)&&$normalizedAlign['plan']===$expectedAlign,
+    'Identical text alignment alias should be removed without changing any authored value');
+$duplicateAlign['blocks'][0]['children'][0]['align']='right';
+expect(syndamorph_compiler_auto_repair($duplicateAlign,$alignmentDiagnostic)===null,
+    'Conflicting text alignments require a Developer choice');
 $badGradientPlan=syndamorph_collab_ids($richPlan);
 $badGradientPlan['blocks'][0]['style']['gradient']='linear-gradient(135deg,#18283a 0%,#203040 100%)';
 $badGradientError=syndamorph_compile_block_plan(wp_json_encode($badGradientPlan));

@@ -58,6 +58,7 @@ on:
       - 'plugin/includes/production-responsive.php'
       - 'plugin/includes/production-design-evidence.php'
       - 'tests/production-design-evidence-test.php'
+      - 'tests/production-playbook-test.php'
       - 'tests/production-responsive-test.php'
       - 'tests/designer-responsive-wordpress.php'
       - 'plugin/includes/production-source.php'
@@ -130,6 +131,7 @@ on:
       - 'plugin/includes/production-responsive.php'
       - 'plugin/includes/production-design-evidence.php'
       - 'tests/production-design-evidence-test.php'
+      - 'tests/production-playbook-test.php'
       - 'tests/production-responsive-test.php'
       - 'tests/designer-responsive-wordpress.php'
       - 'plugin/includes/production-source.php'
@@ -290,6 +292,7 @@ jobs:
           php tests/internal-transport-test.php
           php tests/production-responsive-test.php
           php tests/production-design-evidence-test.php
+          php tests/production-playbook-test.php
           node --check plugin/assets/demo-dialogue.js
           node --check plugin/assets/production-team.js
           node --check plugin/assets/production-workflow.js

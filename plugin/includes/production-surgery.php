@@ -379,7 +379,65 @@ function syndamorph_surgery_normalize(array $plan,array $diagnostic): ?array {
     $nativeStyle=array('color','background','gradient','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textTransform','textWrap','fontSmoothing','literalApostrophes','width',
         'padding','margin','gap','minHeight','contentWidth','contentAlignment','justifyContent','verticalAlignment','align','borderRadius');
     // Unsupported node-level style properties can be moved without changing their values.
-    if(in_array($key,$nativeStyle,true)&&array_key_exists($key,$target)&&!array_key_exists($key,$target['style']??array())){
+    if($key==='style.fontFamily'&&($target['type']??null)==='button'&&
+        str_ends_with($focus['message'],'Unsupported style for block.')&&count($plan['blocks']??array())===1&&
+        ($plan['blocks'][0]['type']??null)==='group'){
+        $font=$target['style']['fontFamily']??null;
+        if(!is_string($font)||$font==='')return null;
+        // Find the closest existing Group that can represent inheritance
+        // without changing any other text node's authored effective family.
+        $walkPath=static function(array $node,array $path,?string $inherited)use(&$walkPath,$focus): ?array{
+            if(($node['id']??null)===$focus['id'])return array('ancestors'=>array(),'found'=>true);
+            $family=$node['type']==='group'?($node['style']['fontFamily']??$inherited):$inherited;
+            foreach($node['children']??array() as $index=>$child){
+                $match=$walkPath($child,array_merge($path,array($index)),$family);
+                if($match===null)continue;
+                if($node['type']==='group')$match['ancestors'][]=array('path'=>$path,'inherited'=>$inherited);
+                return $match;
+            }
+            return null;
+        };
+        $path=$walkPath($plan['blocks'][0],array(),null);
+        $accept=static function(array $node,?string $before,?string $after)use(&$accept,$focus): bool{
+            $type=$node['type']??null;
+            if(!in_array($type,array('group','columns','column','heading','paragraph','buttons','button'),true))return false;
+            $explicit=$node['style']['fontFamily']??null;
+            if(in_array($type,array('heading','paragraph','button'),true)){
+                $newExplicit=($node['id']??null)===$focus['id']?null:$explicit;
+                return ($explicit??$before)===($newExplicit??$after);
+            }
+            if($type==='group'&&$explicit!==null)$before=$after=$explicit;
+            foreach($node['children']??array() as $child)if(!$accept($child,$before,$after))return false;
+            return true;
+        };
+        $normalization=null;
+        foreach($path['ancestors']??array() as $ancestor){
+            $group=&$plan['blocks'][0];
+            foreach($ancestor['path'] as $index)$group=&$group['children'][$index];
+            $declaration=$group['style']['fontFamily']??null;
+            if($declaration!==null&&$declaration!==$font){unset($group);continue;}
+            $oldFamily=$declaration??$ancestor['inherited'];
+            $preserves=true;
+            foreach($group['children']??array() as $child)
+                if(!$accept($child,$oldFamily,$font)){$preserves=false;break;}
+            if(!$preserves){unset($group);continue;}
+            $group['style']['fontFamily']=$font;
+            unset($target['style']['fontFamily']);
+            $normalization=array('operation'=>'inherit_uniform_button_font','component'=>$focus['id'],
+                'from'=>'style.fontFamily','to'=>!$ancestor['path']?'root.style.fontFamily':'ancestor.style.fontFamily',
+                'ancestorId'=>$group['id']??null,'preservedValue'=>$font);
+            unset($group);
+            break;
+        }
+        if($normalization===null)return null;    }elseif($key==='align'&&in_array($target['type']??'',array('heading','paragraph'),true)&&
+        str_ends_with($focus['message'],'Alignment belongs inside style.align.')&&
+        in_array($target['align']??null,array('left','center','right'),true)&&
+        $target['align']===($target['style']['align']??null)){
+        // The native text alignment already exists. Remove only the identical alias.
+        unset($target['align']);
+        $normalization=array('operation'=>'remove_duplicate_text_alignment','component'=>$focus['id'],
+            'from'=>'align','to'=>'style.align','preservedValue'=>$target['style']['align']);
+    }elseif(in_array($key,$nativeStyle,true)&&array_key_exists($key,$target)&&!array_key_exists($key,$target['style']??array())){
         $target['style'][$key]=$target[$key];unset($target[$key]);
         $normalization=array('operation'=>'move_style_key','component'=>$focus['id'],
             'from'=>$key,'to'=>'style.'.$key,'preservedValue'=>$target['style'][$key]);

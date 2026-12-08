@@ -596,6 +596,43 @@
     margin-top: 18px;
 }
 
+#syndamorph-real-run {
+    position: relative;
+    touch-action: manipulation;
+    user-select: none;
+}
+#syndamorph-real-run .sm-team-run-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    visibility: hidden;
+}
+#syndamorph-real-run .sm-team-run-ring rect {
+    width: calc(100% - 4px);
+    height: calc(100% - 4px);
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+}
+#syndamorph-real-run[data-holding] .sm-team-run-ring {
+    visibility: visible;
+}
+#syndamorph-real-run[data-holding] .sm-team-run-ring rect {
+    animation: sm-team-run-progress 1s linear forwards;
+}
+@keyframes sm-team-run-progress { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+    #syndamorph-real-run[data-holding] .sm-team-run-ring rect { animation-timing-function: steps(4, end); }
+}
+#syndamorph-real-run:focus-visible {
+    outline: 2px solid #1d2327;
+    outline-offset: 3px;
+}
+
 /* Disabled export means completed, not still processing. */
 #syndamorph-production-team #syndamorph-team-save[data-state="saved"]:disabled {
     cursor: not-allowed;

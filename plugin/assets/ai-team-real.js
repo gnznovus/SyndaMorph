@@ -769,7 +769,53 @@
     stopControl?.addEventListener('click',()=>requestControl('stop'));
     abortControl?.addEventListener('click',()=>requestControl('abort'));
     syncRoster();
-    run.addEventListener('click', async () => {
+    let heldInput = null;
+    let holdTimer = null;
+    const cancelHold = () => {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+        heldInput = null;
+        delete run.dataset.holding;
+    };
+    const beginHold = input => {
+        if (heldInput !== null || run.disabled || running || replaying || exportControl?.busy()) return;
+        heldInput = input;
+        run.dataset.holding = '';
+        holdTimer = setTimeout(() => {
+            cancelHold();
+            if (!run.disabled && !document.hidden && run.isConnected) void startProduction();
+        }, 1000);
+    };
+    run.addEventListener('pointerdown', event => {
+        if (event.isPrimary && event.button === 0) beginHold(event.pointerId);
+    });
+    const releasePointer = event => {
+        if (heldInput === event.pointerId) cancelHold();
+    };
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
+    run.addEventListener('pointerleave', releasePointer);
+    run.addEventListener('pointermove', event => {
+        // Touch uses implicit pointer capture, so leaving the hit area can still
+        // send pointermove to this button instead of triggering pointerleave.
+        if (heldInput !== event.pointerId) return;
+        const {left, right, top, bottom} = run.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right ||
+            event.clientY < top || event.clientY > bottom) cancelHold();
+    });
+    run.addEventListener('keydown', event => {
+        if (event.key !== ' ' && event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!event.repeat) beginHold(event.key);
+    });
+    window.addEventListener('keyup', event => {
+        if (heldInput === event.key) cancelHold();
+    });
+    run.addEventListener('blur', cancelHold);
+    window.addEventListener('blur', cancelHold);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) cancelHold(); });
+
+    async function startProduction() {
         if (window.SyndaMorphScope?.usesSource()) {
             if (!running && !replaying) await window.SyndaMorphScope.start(brief.value.trim());
             return;
@@ -813,8 +859,7 @@
             }
         }
         const collaborativePlanning=activeFormat==='gutenberg'&&$('sm-team-preplanning')?.checked===true;
-        if(collaborativePlanning&&!window.confirm('Enable budget-checked specialist collaboration before design? Agents may exchange multiple messages within configured execution limits.'))return;
-        if (!window.confirm(activeFormat === 'gutenberg' ? 'Start three agents with five initial paid tasks and optional budget-limited revisions? Nothing will be published.' : 'Start three agents with four paid tasks? Nothing will be published.')) return;
+
         running = true;
         paused = false;
         liveCost = 0;showCost();
@@ -854,5 +899,5 @@
             run.disabled = false;
             if (reset) reset.disabled = false;
         }
-    });
+    }
 })();

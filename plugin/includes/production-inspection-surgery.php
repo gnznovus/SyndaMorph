@@ -14,12 +14,15 @@ function syndamorph_inspection_surgery_query($request,array $widths) {
     if(!in_array($mode,array('auto','fresh','targeted'),true))
         return syndamorph_tool_input_error('mode','Use auto, fresh or targeted at the request root.');
     if(!is_array($query))return syndamorph_tool_input_error('query','Inspection query must be an object.');
-    $unknown=array_values(array_diff(array_keys($query),array('selector','width','attributes','resolveAccessibleName','styles','channels')));
+    $unknown=array_values(array_diff(array_keys($query),array('selector','node','width','attributes','resolveAccessibleName','styles','channels')));
     if($unknown)return syndamorph_tool_input_error('query.'.$unknown[0],
         $unknown[0]==='mode'?'Put mode at the request root only. query.mode is not supported.':'Unsupported inspection query field.');
     if(isset($query['selector'])&&(!is_string($query['selector'])||
         !preg_match('/^(?:[a-z][a-z0-9-]{0,31})?(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62})?$/D',$query['selector'])||$query['selector']===''))
         return syndamorph_tool_input_error('query.selector','Use a simple tag, class, ID, or tag with one class or ID.');
+    if(array_key_exists('node',$query)&&(!is_string($query['node'])||
+        !preg_match('/^[a-zA-Z0-9_.\[\]-]{1,100}$/D',$query['node'])))
+        return syndamorph_tool_input_error('query.node','Use an exact native plan component ID.');
     if(isset($query['width'])&&!in_array($query['width'],$widths,true))
         return syndamorph_tool_input_error('query.width','Diagnostic width must be one of the pinned viewports.');
     $allowed=syndamorph_inspection_surgery_allowed_fields();
@@ -41,7 +44,8 @@ function syndamorph_inspection_surgery_query($request,array $widths) {
     }
     if(array_key_exists('resolveAccessibleName',$query)&&!is_bool($query['resolveAccessibleName']))
         return syndamorph_tool_input_error('query.resolveAccessibleName','resolveAccessibleName must be boolean.');
-    if($mode==='targeted'&&empty($query['selector']))return syndamorph_tool_input_error('query.selector','Targeted inspection requires a selector.');
+    if($mode==='targeted'&&!isset($query['selector'])&&!isset($query['node']))
+        return syndamorph_tool_input_error('query.selector','Targeted inspection requires a selector or native component ID.');
     return array('mode'=>$mode,'query'=>$query,'widths'=>isset($query['width'])?array($query['width']):$widths);
 }
 function syndamorph_inspection_surgery_matches(array $element,string $selector): bool {
@@ -50,6 +54,10 @@ function syndamorph_inspection_surgery_matches(array $element,string $selector):
     if(($m[2]??'')==='#')return ($element['id']??null)===($m[3]??null);
     if(($m[2]??'')==='.')return in_array($m[3]??'',(array)($element['classes']??array()),true);
     return !empty($m[1]);
+}
+function syndamorph_inspection_surgery_matches_query(array $element,array $query): bool {
+    return (!isset($query['node'])||($element['node']??null)===$query['node'])&&
+        (!isset($query['selector'])||syndamorph_inspection_surgery_matches($element,$query['selector']));
 }
 function syndamorph_inspection_surgery_fields(array $element,array $query): array {
     $result=array();
@@ -78,9 +86,9 @@ function syndamorph_inspection_surgery_compatible(array $samples,array $query): 
         if(isset($query['width'])&&$sample['width']!==$query['width'])continue;
         $snapshot=$sample['snapshot']??array();$elements=$snapshot['elements']??array();
         if(in_array('keyboard',$query['channels']??array(),true)&&!is_array($snapshot['keyboardFocus']??null))return false;
-        if(isset($query['selector'])&&($snapshot['elementCount']??count($elements)+1)>count($elements))return false;
+        if((isset($query['selector'])||isset($query['node']))&&($snapshot['elementCount']??count($elements)+1)>count($elements))return false;
         foreach($elements as $el){
-            if(isset($query['selector'])&&!syndamorph_inspection_surgery_matches($el,$query['selector']))continue;
+            if(!syndamorph_inspection_surgery_matches_query($el,$query))continue;
             $fields=syndamorph_inspection_surgery_fields($el,$query);
             foreach(array_merge($fields['attributes']??array(),$fields['requestedStyles']??array()) as $field)
                 if($field['status']==='unavailable')return false;

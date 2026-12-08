@@ -453,6 +453,13 @@ process.stdin.on('end', async () => {
         const page = await context.newPage();
         page.on('crash', () => { crashed = true; });
         page.on('popup', (popup) => popup.close().catch(() => {}));
+        // Count attempted remote font loads, including requests blocked by
+        // the offline route. Never expose the URL or font data in evidence.
+        let remoteFontAttempts=0;
+        if(inspect)page.on('request',request=>{
+            if(request.resourceType()==='font' && /^https?:\/\//i.test(request.url()))
+                remoteFontAttempts=Math.min(255,remoteFontAttempts+1);
+        });
         if(footer){
             const fixture='https://functional.invalid/footer';
             await page.route(fixture,route=>route.fulfill({contentType:'text/html;charset=utf-8',
@@ -1005,6 +1012,7 @@ process.stdin.on('end', async () => {
                             summary:n.failureSummary?.slice(0,600),
                         }))}));
                 });
+                snapshot.fontNetwork={version:1,remoteAttempts:remoteFontAttempts};
                 if (Buffer.byteLength(JSON.stringify({ width, snapshot, a11y })) > MAX_METADATA)
                     throw new RendererError('evidence_limit', 507);
                 const top=sourceFrames?.[width]??null;

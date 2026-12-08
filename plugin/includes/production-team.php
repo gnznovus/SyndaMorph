@@ -141,9 +141,15 @@ function syndamorph_team_render_tab(): void {
                                 <label class="sm-field-label"><input type="checkbox" id="sm-team-preplanning"> Experimental collaborative planning (Native Gutenberg, standalone jobs)</label>
                                 <p class="sm-hint">Three additional budget-checked planning calls before design. Archived jobs retain their original workflow.</p>
                                 <div class="sm-team-actions">
-                                    <button type="button" class="sm-primary" id="syndamorph-real-run">Start Production <span aria-hidden="true">→</span></button>
+                                    <button type="button" class="sm-primary" id="syndamorph-real-run" aria-describedby="sm-team-run-hint">
+                                        Start Production <span aria-hidden="true">→</span>
+                                        <svg class="sm-team-run-ring" aria-hidden="true" focusable="false">
+                                            <rect x="2" y="2" rx="7" pathLength="100" />
+                                        </svg>
+                                    </button>
                                     <button type="button" class="sm-team-secondary" id="syndamorph-team-reset">Reset</button>
                                 </div>
+                                <p class="sm-hint" id="sm-team-run-hint">Hold for 1 second to start paid AI production. With the button focused, hold Space or Enter. Nothing publishes automatically.</p>
                                 <p class="sm-hint" id="syndamorph-team-validation" role="status" aria-live="polite">To convert a URL with AI, select Native Gutenberg and inspect its source.</p>
                                 <div id="syndamorph-team-scope-progress" hidden></div>
                             </div>

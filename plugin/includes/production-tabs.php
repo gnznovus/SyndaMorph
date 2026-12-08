@@ -178,13 +178,22 @@ function syndamorph_native_link_contract(array $requirement): ?array {
         (($local||$provisional)&&$mentionsControl));
     $focus=$dimension==='accessibility'&&(($check['kind']??null)==='keyboard-focus'||
         (str_contains($text,'focus')&&$mentionsControl&&(str_contains($text,'keyboard')||preg_match('/\btab\b/',$text))));
-    if(!$link&&!$focus)return null;
+    // A reference class can name a visual CTA without being a required
+    // Gutenberg CSS class. Bind only a structured visual anchor existence
+    // check to the same uniquely observed native control.
+    $selector=$check['selector']??null;
+    $visible=in_array($dimension,array('visual','content'),true)&&$mentionsControl&&($check['kind']??null)==='element'&&
+        ($check['operator']??null)==='exists'&&is_string($selector)&&
+        preg_match('/^a[.#][a-z][a-z0-9_-]{0,63}$/iD',$selector)===1&&
+        str_contains($text,'visible')&&!preg_match('/\b(?:class|css selector|id attribute)\b/i',$text)&&
+        ($dimension==='content'||str_contains($text,'not clipped'));
+    if(!$link&&!$focus&&!$visible)return null;
     $structured=($check['kind']??null)==='link';
     $fragment=($check['operator']??null)==='local-fragment';
-    return array('focus'=>$focus||$provisional,'fragmentOnly'=>$link&&($structured?$fragment:$local),
+    return array('visible'=>$visible,'focus'=>$focus||$provisional,'fragmentOnly'=>$link&&($structured?$fragment:$local),
         'buttonStyle'=>$link&&(str_contains($text,'button-styled')||str_contains($text,'button style')),
         'linkCheck'=>$structured?$check:null,
-        'selector'=>in_array($check['kind']??null,array('link','keyboard-focus'),true)?($check['selector']??null):null,
+        'selector'=>($visible||in_array($check['kind']??null,array('link','keyboard-focus'),true))?$selector:null,
         'widths'=>$check['widths']??null,
         'usesLinkSemantics'=>$link||preg_match('/\b(?:link|anchor|cta|call.to.action)\b/',$text)===1);
 }
@@ -200,7 +209,8 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
         $views=array();$failed=false;$blocked=false;$uncertain=false;$unresolved=false;$owner=null;
         $selector=$contract['selector'];
         $bind=$correspondence!==null&&is_string($selector)&&$selector!=='';
-        $tags=$contract['usesLinkSemantics']?array('A'):array('A','BUTTON','SUMMARY');
+        if($contract['visible']&&!$bind)continue; // No translation without pinned correspondence.
+        $tags=($contract['visible']||$contract['usesLinkSemantics'])?array('A'):array('A','BUTTON','SUMMARY');
         foreach($samples as $sample){
             $width=$sample['width']??null;
             if($contract['widths']!==null&&!in_array($width,$contract['widths'],true))continue;
@@ -236,6 +246,11 @@ function syndamorph_native_local_link_checks(array $specification,array $samples
             $semantic=$control!==null&&($tag==='A'?syndamorph_native_anchor_qualifies($control):
                 ($control['keyboardReachable']??false)===true&&!empty($label)&&empty($control['unnamedControl'])&&
                 empty($control['clipped'])&&($control['accessibility']['attributes']['aria-hidden']??null)!=='true');
+            if($contract['visible']){
+                $rect=$control['rect']??null;
+                $semantic=$semantic&&($control['visible']??null)===true&&($control['clipped']??null)===false&&
+                    is_array($rect)&&count($rect)===4&&$rect[2]>0&&$rect[3]>0;
+            }
             if($contract['fragmentOnly'])$semantic=$semantic&&is_string($href)&&str_starts_with($href,'#');
             if($contract['buttonStyle'])$semantic=$semantic&&
                 in_array('wp-block-button__link',$control['classes']??array(),true);
@@ -287,10 +302,47 @@ function syndamorph_native_verification_interactions(array $specification): arra
         array_push($classified,...array_column($interaction['proof']??array(),'requirementId'));
     foreach($specification['requirements']??array() as $requirement){
         if($requirement['dimension']==='functional'&&!in_array($requirement['id'],$classified,true))
-            $interactions[]=array('id'=>$requirement['id'],'requirementId'=>$requirement['id'],
+            $interactions[]=array('id'=>$requirement['id'],'requirementId'=>$requirement['id'],'scopeConstraint'=>$requirement,
                 'kind'=>'unclassified','classification'=>'unsupported');
     }
     return $interactions;
+}
+
+/** A narrow compiled-markup proof for a section scoped to one CTA and no widgets. */
+function syndamorph_native_cta_only_receipt(array $requirement,array $artifact): ?array {
+    if(($requirement['dimension']??null)!=='functional'||!empty($requirement['check'])||
+        preg_match('/^The compiled (?:section|component|hero) contains no interactions? beyond the CTA link\.$/iD',
+            trim((string)($requirement['acceptance']??'')))!==1)return null;
+    $content=$artifact['content']??null;
+    if(!is_string($content)||$content===''||!class_exists('WP_HTML_Tag_Processor')||
+        ($artifact['checks']['valid_plan']??null)!==true||($artifact['checks']['native_blocks_only']??null)!==true||
+        ($artifact['checks']['no_active_markup']??null)!==true)return null;
+    $reason='compiled_cta_only_scope';
+    $valid=!($artifact['tabWidgets']??array())&&!($artifact['scrollStrips']??array())&&!($artifact['disclosureGroups']??array());
+    $walk=static function(array $blocks)use(&$walk): bool {
+        foreach($blocks as $block){
+            if(!in_array($block['blockName'],array('core/group','core/columns','core/column','core/heading',
+                'core/paragraph','core/buttons','core/button'),true))return false;
+            if(!$walk($block['innerBlocks']))return false;
+        }
+        return true;
+    };
+    $roots=parse_blocks($content);
+    if(count($roots)!==1||!$walk($roots))$valid=false;
+    $markup=new WP_HTML_Tag_Processor($content);$links=0;
+    while($markup->next_tag()){
+        $tag=$markup->get_tag();
+        if(!in_array($tag,array('SECTION','ARTICLE','MAIN','HEADER','FOOTER','ASIDE','DIV','H1','H2','H3','H4','H5','H6','P','SPAN','STRONG','EM','BR','A'),true)||
+            $markup->get_attribute('tabindex')!==null||$markup->get_attribute('contenteditable')!==null||
+            $markup->get_attribute('role')!==null)$valid=false;
+        foreach($markup->get_attribute_names_with_prefix('on')??array() as $unused)$valid=false;
+        if($tag==='A'){
+            $links++;
+            if(!syndamorph_verification_local_href($markup->get_attribute('href')))$valid=false;
+        }
+    }
+    return array('status'=>$valid&&$links===1?'verified':'failed','owner'=>'implementation_qa',
+        'reason'=>$reason,'evidence'=>array('anchorCount'=>$links,'artifactSha256'=>hash('sha256',$content)));
 }
 
 function syndamorph_tabs_verify(array $artifact,array $widths,array $interactions=array(),array $designTabs=array(),
@@ -302,6 +354,12 @@ function syndamorph_tabs_verify(array $artifact,array $widths,array $interaction
         return array('status'=>'not_applicable','viewports'=>array());
     $receipt=array('artifactSha256'=>hash('sha256',$artifact['content']),'viewports'=>array(),
         'requestedWidths'=>$widths,'status'=>'pending','blockers'=>array(),'nativeChecks'=>$nativeChecks);
+    foreach($interactions as $interaction){
+        if(($interaction['kind']??null)!=='unclassified'||isset($nativeChecks[$interaction['id']]))continue;
+        $scope=syndamorph_native_cta_only_receipt($interaction['scopeConstraint']??array(),$artifact);
+        if($scope!==null)$nativeChecks[$interaction['id']]=$scope;
+    }
+    $receipt['nativeChecks']=$nativeChecks;
     $planned=array();$plannedStrips=array();$plannedDisclosures=array();$nativeFailed=false;
     foreach($interactions as $interaction){
         if($interaction['kind']==='tabs' && in_array($interaction['classification'],array('reusable','new_special'),true))

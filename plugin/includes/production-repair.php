@@ -43,6 +43,16 @@ function syndamorph_repair_blocker_type(string $reason,array $issues,array $atte
     return $reason==='design_review_required'?'design_constraint':'implementation';
 }
 
+/** Hybrid supplies both edit classes; it is not a deviation from either. */
+function syndamorph_repair_requires_deviation(array $requested,string $operationMode): bool {
+    $covered=match($operationMode){
+        'hybrid'=>array('hybrid','style','structure'),
+        'style','structure'=>array($operationMode),
+        default=>array(),
+    };
+    return (bool)array_diff($requested,$covered);
+}
+
 /** Keep the Boss findings intact, including instructions that accompany a measured finding. */
 function syndamorph_repair_handoff(array $findings,array $assignment,array $plan): array {
     $instructions=array();$requested=array();
@@ -53,7 +63,8 @@ function syndamorph_repair_handoff(array $findings,array $assignment,array $plan
         if(!in_array(syndamorph_issue_key($issue),$assignment['group'],true) &&
             !in_array($issue['component'],$assignment['nodes'],true))continue;
         $instructions[]=$finding;
-        if(array_key_exists('repairStrategy',$finding)) {
+        // Explicit null is the same as omitted: report evidence without a strategy.
+        if(isset($finding['repairStrategy'])) {
             $mode=$finding['repairStrategy'];
             if(!in_array($mode,array('style','structure','hybrid'),true))
                 return array('instructions'=>$instructions,'unsupported'=>true,'requested'=>array());
@@ -229,8 +240,34 @@ function syndamorph_issue_merge(array $issues): array {
     }
     return array_values($out);
 }
+/** Recover one orphaned property opener on a negative review, never approval. */
+function syndamorph_decode_scoped_revision_review(string $raw): ?array {
+    $text=syndamorph_native_json_text($raw);
+    $record=json_decode($text,true,32);
+    if(is_array($record))return $record;
+    if(json_last_error()!==JSON_ERROR_SYNTAX||strlen($text)>16000||
+        substr_count($text,',"}')!==1)return null;
+    // The observed complete issue finished a string value, then emitted
+    // a comma and opening quote before immediately closing the object.
+    $clean=preg_replace('/(?<="),"}(?=\s*(?:,\s*\{|\]))/', '}', $text, 1, $count);
+    if($count!==1||!is_string($clean))return null;
+    $record=json_decode($clean,true,32);
+    if(($record['decision']??null)!=='changes_requested'||!is_string($record['summary']??null)||
+        !is_array($record['issues']??null)||!array_is_list($record['issues'])||!$record['issues'])return null;
+    foreach($record['issues'] as $issue){
+        if(!is_array($issue)||!is_string($issue['id']??null)||!is_string($issue['component']??null)||
+            !is_string($issue['detail']??null)||trim($issue['detail'])==='')return null;
+    }
+    return $record;
+}
+
+function syndamorph_reviewer_issue_detail_bytes(): int { return 2000; }
 function syndamorph_issue_model(array $issue,array $plan): ?array {
-    if(!is_string($issue['detail']??null)||strlen($issue['detail'])>1000)return null;
+    if(!is_string($issue['detail']??null)||trim($issue['detail'])==='')return null;
+    $detail=trim($issue['detail']);
+    $detailLimit=syndamorph_reviewer_issue_detail_bytes();
+    $detailTruncated=strlen($detail)>$detailLimit;
+    if($detailTruncated)$detail=mb_strcut($detail,0,$detailLimit,'UTF-8');
     if(isset($issue['status']) && $issue['status']!=='open')return null;
     if(isset($issue['kind']) && $issue['kind']!=='implementation')return null;
     $id=$issue['component']??'';
@@ -246,7 +283,8 @@ function syndamorph_issue_model(array $issue,array $plan): ?array {
     }
     $normalized=array('id'=>$key,'component'=>$id,
         'severity'=>in_array($issue['severity']??'',array('high','medium','low'),true)?$issue['severity']:'medium',
-        'detail'=>$issue['detail'],'source'=>'model');
+        'detail'=>$detail,'source'=>'model');
+    if($detailTruncated)$normalized['detailTruncated']=true;
     if(array_key_exists('repairStrategy',$issue))$normalized['repairStrategy']=$issue['repairStrategy'];
     if($category==='content' || str_starts_with($key,'copy-'))$normalized['category']='content';
     if(in_array($category,array('alignment','height','spacing','typography','wrapping'),true)) {
@@ -277,6 +315,26 @@ function syndamorph_repair_measured(array $node,array $reference,array $native):
     $count=count($reference);
     if($count<3||count($maps[0])!==$count||count($maps[1])!==$count)return null;
     $replacement=$node;
+    // Fluid theme typography can rescale a fixed native CTA declaration.
+    // Hold only the observed fixed size; do not infer a size for fluid references.
+    $fixed=array_column($maps[0],'fontSize');
+    $rendered=array_column($maps[1],'fontSize');
+    $fixedButtonSize=$node['type']==='button'&&count($fixed)===$count&&count($rendered)===$count&&
+        count(array_unique($fixed))===1&&count(array_unique($rendered))>1&&
+        in_array($fixed[0],$rendered,true)&&preg_match('/^\d{1,3}(?:\.\d{1,3})?px$/D',$fixed[0])&&
+        preg_match('/^\d{1,3}(?:\.\d{1,4})?(?:px|rem)$/D',$node['style']['fontSize']??'');
+    if($fixedButtonSize){
+        $size=$fixed[0];
+        $replacement['style']['fontSize']="clamp($size,$size,$size)";
+        // Use a unitless ratio only when the reference line height is stable.
+        $line=array_column($maps[0],'lineHeight');$currentLine=array_column($maps[1],'lineHeight');
+        if(count($line)===$count&&count($currentLine)===$count&&count(array_unique($line))===1&&
+            $line!==$currentLine&&preg_match('/^\d{1,3}(?:\.\d{1,3})?px$/D',$line[0])&&(float)$size>0){
+            $ratio=round((float)$line[0]/(float)$size,4);
+            if($ratio>=1&&$ratio<=2.5&&abs($ratio*(float)$size-(float)$line[0])<0.01)
+                $replacement['style']['lineHeight']=$ratio;
+        }
+    }
     $sourceFonts=array_map('syndamorph_production_font_identity',array_column($maps[0],'fontFamily'));
     $nativeFonts=array_map('syndamorph_production_font_identity',array_column($maps[1],'fontFamily'));
     $matchedBoxes=$widths[0]===$widths[1]&&!in_array(null,array_column($widths[0],0),true)&&
@@ -285,6 +343,7 @@ function syndamorph_repair_measured(array $node,array $reference,array $native):
         $sourceFonts===array_fill(0,$count,'system-serif')&&count($nativeFonts)===$count&&$nativeFonts!==$sourceFonts;
     if($needsSerif&&$matchedBoxes)$replacement['style']['fontFamily']='system-serif';
     foreach(array('fontWeight','fontSize','letterSpacing','color') as $key) {
+        if($key==='fontSize'&&$fixedButtonSize)continue;
         $values=array_column($maps[0],$key);$current=array_column($maps[1],$key);
         if($key==='letterSpacing'){
             if($needsSerif&&!$matchedBoxes)continue;
@@ -301,6 +360,123 @@ function syndamorph_repair_measured(array $node,array $reference,array $native):
         $replacement['style'][$key]=$v;
     }
     return SyndaMorph_Job_Memory::fingerprint($replacement)===SyndaMorph_Job_Memory::fingerprint($node)?null:array('id'=>$node['id'],'replacement'=>$replacement);
+}
+
+/** Combine independently measured leaf typography fixes within an existing style-only scope. */
+function syndamorph_repair_measured_typography_group(array $plan,array $assignment,array $focus,array $reference,array $native): ?array {
+    if(($assignment['strategy']??null)!=='style'||count($focus)<2)return null;
+    $changes=array();$seen=array();
+    foreach($focus as $issue){
+        $id=$issue['component']??null;
+        if(($issue['category']??null)!=='typography'||($issue['source']??null)!=='browser'||empty($issue['measurement'])||
+            !is_string($id)||!in_array($id,$assignment['nodes']??array(),true))return null;
+        if(isset($seen[$id]))continue;
+        $seen[$id]=true;
+        $node=syndamorph_collab_find($plan['blocks'],$id);
+        if($node===null)return null;
+        $replacement=syndamorph_repair_measured($node,$reference,$native);
+        if($replacement===null)return null;
+        $patch=syndamorph_surgery_from_replacement($node,$replacement);
+        if(empty($patch['changes']))return null;
+        foreach($patch['changes'] as $change){
+            if(!in_array($change['path']??null,array('style.fontWeight','style.fontSize','style.letterSpacing'),true))return null;
+            $changes[]=$change+array('target'=>$id);
+        }
+    }
+    if(count($seen)<2||count($changes)>syndamorph_production_setting('developer_surgery_edits'))return null;
+    return array('diagnosis'=>'Match independently measured typography for affected leaves at all inspected widths.',
+        'changes'=>$changes);
+}
+
+/** Scope can belong to a parent even when all findings target one Button. */
+function syndamorph_repair_measured_button_typography(array $plan,array $assignment,array $focus,array $reference,array $native): ?array {
+    if(($assignment['strategy']??null)!=='style'||!$focus)return null;
+    $id=$focus[0]['component']??null;
+    if(!is_string($id)||!in_array($id,$assignment['nodes']??array(),true))return null;
+    $measured=false;
+    foreach($focus as $issue){
+        if(($issue['component']??null)!==$id||!in_array($issue['category']??null,array('typography','height'),true))return null;
+        $measured=$measured||(($issue['category']??null)==='typography'&&
+            ($issue['source']??null)==='browser'&&!empty($issue['measurement']));
+    }
+    $leaf=syndamorph_collab_find($plan['blocks'],$id);
+    if(!$measured||($leaf['type']??null)!=='button')return null;
+    $replacement=syndamorph_repair_measured($leaf,$reference,$native);
+    if($replacement===null)return null;
+    $patch=syndamorph_surgery_from_replacement($leaf,$replacement);
+    $changes=array();
+    foreach($patch['changes']??array() as $change){
+        if(!in_array($change['path']??null,array('style.fontWeight','style.fontSize','style.lineHeight','style.letterSpacing'),true))return null;
+        $changes[]=$change+array('target'=>$id);
+    }
+    if(!$changes||count($changes)>syndamorph_production_setting('developer_surgery_edits'))return null;
+    return array('diagnosis'=>'Match the scoped Button typography measured at all inspected widths.','changes'=>$changes);
+}
+
+/** Try the existing conservative font inheritance normalizer on a measured button. */
+function syndamorph_repair_measured_button_family(array $plan,array $node,array $reference,array $native): ?array {
+    if(($node['type']??null)!=='button'||empty($node['id'])||isset($node['style']['fontFamily'])||
+        count($native)<3||array_column($reference,'width')!==array_column($native,'width'))return null;
+    foreach($native as $i=>$sample){
+        $matches=array_values(array_filter(syndamorph_collab_pairs($reference[$i]['snapshot']['elements']??array(),
+            $sample['snapshot']['elements']??array(),$plan),static fn($pair)=>$pair['owner']===$node['id']&&
+                in_array(strtolower($pair['reference']['tag']??''),array('a','button'),true)&&
+                strtolower($pair['native']['tag']??'')==='a'));
+        if(count($matches)!==1||
+            syndamorph_production_font_identity($matches[0]['reference']['styles']['fontFamily']??null)!=='system-serif'||
+            !trim((string)($matches[0]['native']['styles']['fontFamily']??''))||
+            syndamorph_production_font_identity($matches[0]['native']['styles']['fontFamily'])==='system-serif')return null;
+    }
+    $probe=$plan;
+    $leaf=&syndamorph_collab_find($probe['blocks'],$node['id']);
+    if($leaf===null)return null;
+    $leaf['style']['fontFamily']='system-serif';
+    unset($leaf);
+    $error=syndamorph_compile_block_plan(wp_json_encode($probe));
+    if(!is_wp_error($error))return null;
+    $fixed=syndamorph_surgery_normalize($probe,array('code'=>$error->get_error_code(),
+        'field'=>$error->get_error_data()['field']??null,'message'=>$error->get_error_message()));
+    $receipt=$fixed['normalization']??array();
+    if(($receipt['operation']??null)!=='inherit_uniform_button_font'||($receipt['component']??null)!==$node['id']||
+        empty($receipt['ancestorId'])||$receipt['ancestorId']===($plan['blocks'][0]['id']??null))return null;
+    return array('diagnosis'=>'The same reference control measures the built-in serif family at every width. The nearest eligible Group can inherit it without changing other authored text families; verify the rendered candidate.',
+        'changes'=>array(array('target'=>$receipt['ancestorId'],'path'=>'style.fontFamily','value'=>'system-serif')));
+}
+
+/** Compare a single standalone design CTA with the locally rendered native Button baseline. */
+function syndamorph_standalone_cta_font_findings(array $reference, array $native): array {
+    if(count($reference)<3||array_column($reference,'width')!==array_column($native,'width'))return array();
+    $views=array();$label=null;
+    foreach($reference as $i=>$sample){
+        $links=static fn(array $view):array=>array_values(array_filter($view['snapshot']['elements']??array(),
+            static fn($el)=>($el['tag']??null)==='A'&&($el['visible']??false)===true));
+        $r=$links($sample);$n=$links($native[$i]);
+        if(count($r)!==1||count($n)!==1)return array();
+        $text=$r[0]['normalizedText']??null;
+        $rFont=$r[0]['styles']['fontFamily']??null;$nFont=$n[0]['styles']['fontFamily']??null;
+        if(!is_string($text)||$text===''||($label!==null&&$text!==$label)||
+            !is_string($rFont)||trim($rFont)===''||!is_string($nFont)||trim($nFont)==='')return array();
+        $label=$text;
+        $views[]=array('width'=>$sample['width'],'reference'=>$rFont,'nativeDefault'=>$nFont,
+            'same'=>syndamorph_production_font_identity($rFont)===syndamorph_production_font_identity($nFont));
+    }
+    if(!array_filter($views,static fn($view)=>!$view['same']))return array();
+    return array(array('id'=>'standalone-cta-native-font','target'=>$label,'views'=>$views,
+        'reason'=>'The native Button baseline does not inherit the assumed reference CTA font. If the target host supports the exact installed preset, compile and measure it on the Button before deciding whether a conflict exists. If unsupported and styling is optional, use the measured native family. If unsupported and required, keep the requirement and report the conflict. Verify changed line boxes and height.'));
+}
+
+function syndamorph_standalone_cta_font_probe(array $viewports): array {
+    $probe=array('version'=>1,'blocks'=>array(array('id'=>'font-probe','type'=>'group','children'=>array(
+        array('id'=>'font-probe-heading','type'=>'heading','level'=>2,'text'=>'Native style sample'),
+        array('id'=>'font-probe-actions','type'=>'buttons','children'=>array(
+            array('id'=>'font-probe-link','type'=>'button','text'=>'Native button sample','href'=>'#sample')
+        ))
+    ))));
+    $artifact=syndamorph_compile_block_plan(wp_json_encode($probe));
+    if(is_wp_error($artifact)||empty($artifact['preview']))return array();
+    $samples=syndamorph_production_tool('designer','playwright.inspect',
+        array('html'=>$artifact['preview'],'viewports'=>$viewports));
+    return is_array($samples)?$samples:array();
 }
 
 /** Preflight checks for reference-only features the current native schema cannot reproduce.
@@ -347,15 +523,28 @@ function syndamorph_reference_unrealizable(array $samples,array $approvedScrollI
                 $features[$key]['target']=$target;
                 $features[$key]['views'][$width]=$wrap;
             }
-            if(in_array($tag,array('A','BUTTON'),true) && !empty($element['rect'][2]) && isset($element['widthValue'])) {
-                $controlWidths[$index]['target']=$target;
-                $controlWidths[$index]['views'][$width]=array('value'=>$element['widthValue'],'borderBox'=>$element['rect'][2]);
+            if(in_array($tag,array('A','BUTTON'),true) && ($element['visible']??true)!==false &&
+                !empty($element['rect'][2]) && isset($element['widthValue'])) {
+                $identity=$tag.'|'.$target.'|'.($element['href']??'').'|'.$index;
+                $controlWidths[$identity]['target']=$target;
+                $parentWidth=($sample['snapshot']['elements'][$element['parent']??-1]['rect'][2]??null);
+                $display=$element['styles']['display']??null;
+                $fillsParent=is_numeric($parentWidth)&&$parentWidth>0&&abs($parentWidth-$element['rect'][2])<=2;
+                $inlineIntrinsic=is_numeric($parentWidth)&&$parentWidth>0&&
+                    $element['rect'][2]<$parentWidth-2&&in_array($display,array('inline','inline-block','inline-flex'),true);
+                $effective=$element['widthValue']==='100%'||($display==='block'&&$fillsParent)?'full':
+                    ($element['widthValue']==='auto'&&$inlineIntrinsic?'intrinsic':null);
+                $controlWidths[$identity]['views'][$width]=array('value'=>$element['widthValue'],'borderBox'=>$element['rect'][2],
+                    'display'=>$display,'parentWidth'=>$parentWidth,'effectiveWidth'=>$effective);
             }
         }
     }
     foreach($controlWidths as $index=>$control) {
         $percent=array_column($control['views'],'value');
-        if(in_array('100%',$percent,true) && in_array('auto',$percent,true)) {
+        $effective=array_column($control['views'],'effectiveWidth');
+        // Block-level auto width can fill its parent without an explicit 100%.
+        if((in_array('100%',$percent,true)&&in_array('auto',$percent,true))||
+            (in_array('full',$effective,true)&&in_array('intrinsic',$effective,true))) {
             $features['responsive-cta-width|'.$index]=array(
                 'capability'=>'responsive-cta-width','target'=>$control['target'],'views'=>$control['views']);
         }
@@ -454,6 +643,37 @@ function syndamorph_repair_container(array $node,array $reference,array $native)
     return array('id'=>$node['id'],'replacement'=>$replacement);
 }
 
+/** Keep the qualified browser verdict and handoff; remove duplicate inspection detail only. */
+function syndamorph_revision_compact_context(array $context,int $limit): array {
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
+    $before=$context['previousGeometry']??array();
+    $after=$context['candidateGeometry']??array();
+    if($before&&$after){
+        foreach($after as $key=>$row)
+            if(isset($before[$key])&&$before[$key]===$row)$after[$key]=array('sameAsPrevious'=>true);
+        $context['candidateGeometry']=$after;
+    }
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
+    if(empty($context['computedTextPairs']))return $context;
+    // The paired measurements already carry reference and candidate typography.
+    // In the supplementary raw samples keep locations, wraps and parent allocation.
+    foreach(array('referenceMeasurements','measurements') as $key){
+        if(!is_array($context[$key]??null))continue;
+        foreach($context[$key] as &$view){
+            if(!is_array($view['elements']??null))continue;
+            foreach($view['elements'] as &$row){
+                if(!is_array($row['styles']??null))continue;
+                $row['styles']=array_intersect_key($row['styles'],array_flip(
+                    array('padding','maxWidth','margin','gap','borderTopWidth','borderTopStyle','borderTopColor')));
+            }
+            unset($row);
+        }
+        unset($view);
+    }
+    $context['revisionMeasurementCoverage']='Raw sample typography is omitted; use computedTextPairs for paired styles or request an exact diagnostic. Layout samples still contain the original viewports, rectangles and line counts.';
+    return $context;
+}
+
 /** Compact repeated optional evidence only; never silently discard the assigned scope or findings. */
 function syndamorph_repair_compact_context(array $context,int $limit): array {
     if(strlen(wp_json_encode($context))<=$limit)return $context;
@@ -486,11 +706,35 @@ function syndamorph_repair_compact_context(array $context,int $limit): array {
         if(strlen(wp_json_encode($context))<=$limit)return $context;
     }
     if(is_array($context['previousAttempts']??null)){
-        $context['previousAttempts']=array_map(static fn($attempt)=>is_array($attempt)?
-            array_intersect_key($attempt,array_flip(array('id','status','reason','diagnosis','validation',
-                'contractDiagnostic','nextDirection','outcome'))):$attempt,$context['previousAttempts']);
-        if(strlen(wp_json_encode($context))<=$limit)return $context;
+        // The last rejected repair's cross-viewport deltas explain what must
+        // not be repeated. Drop duplicate descriptions, not those measurements.
+        $attempts=$context['previousAttempts'];
+        $compact=static function(array $attempt): array {
+            $out=array_intersect_key($attempt,array_flip(array('round','id','status','scoreBefore','scoreAfter',
+                'validation','outcome','strategy','operationMode','operationSignature','contractDiagnostic')));
+            foreach(array('reason','diagnosis') as $key)
+                if(is_string($attempt[$key]??null))$out[$key]=mb_substr($attempt[$key],0,160);
+            $out['introducedIssues']=array_slice(array_values(array_filter($attempt['introducedIssues']??array(),'is_string')),0,8);
+            $out['geometryDeltas']=array_slice($attempt['geometryDeltas']??array(),0,4,true);
+            return $out;
+        };
+        foreach(array(3,2,1) as $retain){
+            $context['previousAttempts']=array_map($compact,array_slice(array_values(array_filter($attempts,'is_array')),-$retain));
+            $context['previousAttemptsCoverage']=array('total'=>count($attempts),
+                'returned'=>count($context['previousAttempts']),'fullAttemptsArchived'=>true);
+            if(strlen(wp_json_encode($context))<=$limit)return $context;
+        }
     }
+    // Diagnostic result bodies and duplicate layout notes are convenience
+    // copies. The latest receipt, authority and viewport measurements remain.
+    if(isset($context['diagnosticEvidence']['receipts'])){
+        $context['diagnosticEvidence']['receipts']=array();
+        $context['diagnosticEvidence']['coverage']['returned']=0;
+        $context['diagnosticEvidence']['coverage']['truncated']=!empty($context['diagnosticEvidence']['observations']);
+    }
+    if(strlen(wp_json_encode($context))<=$limit)return $context;
+    if(isset($context['compiledLayout']))
+        $context['compiledLayout']=array('status'=>'compacted','detail'=>'Use retained editableNodes and measured geometry; request a targeted diagnostic if a fact is missing.');
     // An explicit context-limit error is safer than omitting the issue focus,
     // authority, baseline hash or diagnostic provenance.
     return $context;

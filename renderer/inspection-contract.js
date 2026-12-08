@@ -1,7 +1,7 @@
 'use strict';
 
 const PROTOCOL = 2;
-const CAPABILITIES = Object.freeze({ keyboardFocus: 1 });
+const CAPABILITIES = Object.freeze({ keyboardFocus: 1, fontNetwork: 1 });
 const DEFAULT_VIEWPORTS = [1440, 768, 375];
 const MAX_VIEWPORTS = 5;
 const HEIGHT = 900;

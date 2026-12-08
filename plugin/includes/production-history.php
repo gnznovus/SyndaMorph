@@ -195,6 +195,34 @@ function syndamorph_history_delivery_call(int $id): ?array {
         trim($call['text']??'')!==''?$call:null;
 }
 
+/** Allow one bounded recovery from a documented local pre-provider image-count rejection. */
+function syndamorph_history_delivery_image_preflight_rejected(int $id,string $binding): bool {
+    global $wpdb;
+    list(,$events)=syndamorph_history_tables();
+    if(syndamorph_history_latest($id,'delivery_preflight_retry'))return false;
+    $dispatch=(int)$wpdb->get_var($wpdb->prepare(
+        "SELECT MAX(id) FROM $events WHERE job_id=%d AND event_type='delivery_dispatch'",$id));
+    if(!$dispatch)return false;
+    $rows=$wpdb->get_results($wpdb->prepare(
+        "SELECT event_type,payload FROM $events WHERE job_id=%d AND id>=%d
+         AND event_type IN ('delivery_dispatch','agent_start','agent_delta','agent_complete','agent_failure','agent_reconciled','delivery_blocked')
+         ORDER BY id LIMIT 6",$id,$dispatch),ARRAY_A);
+    if(array_column($rows??array(),'event_type')!==array('delivery_dispatch','agent_start','agent_failure','delivery_blocked'))
+        return false;
+    [$sent,$start,$failure,$blocked]=array_map(static fn($row)=>json_decode($row['payload'],true),$rows);
+    if(!is_array($sent)||!is_array($start)||!is_array($failure)||!is_array($blocked))return false;
+    $metric=$failure['metric']??array();
+    // This exact error is emitted by the local provider adapter before HTTP.
+    // A provider request ID, any streamed token or any ambiguous error blocks retry.
+    return ($sent['evidenceSha256']??null)===$binding&&array_key_exists('requestId',$sent)&&$sent['requestId']===null&&
+        !isset($start['requestId'])&&($start['role']??null)==='boss'&&($start['task']??null)==='delivery_decision'&&
+        ($failure['role']??null)==='boss'&&($failure['task']??null)==='delivery_decision'&&
+        ($metric['inputTokens']??null)===0&&($metric['outputTokens']??null)===0&&
+        array_key_exists('responseBytes',$metric)&&$metric['responseBytes']===null&&
+        ($blocked['code']??null)==='sm_vision_limit'&&($blocked['message']??null)==='Too many inspection screenshots.'&&
+        ($blocked['evidenceSha256']??null)===$binding;
+}
+
 /** An editor submission advances only the same retained artifact and evidence. */
 function syndamorph_history_submit_delivery_editor(int $id,string $checksum,string $evidence,bool $passed,int $count,string $kind) {
     global $wpdb;
@@ -250,6 +278,7 @@ function syndamorph_history_submit_delivery_editor(int $id,string $checksum,stri
                 return $ready;
             }
             $needsProof=$ready['build']!==$final['deliveryVerification']['rendererBuild']||
+                syndamorph_delivery_needs_native_proof_refresh($final)||
                 in_array('pending',array_intersect_key($final['stageStatus'],array('functional'=>1,'responsive'=>1,'hostAccessibility'=>1)),true);
             if($needsProof){
                 $retained=syndamorph_history_best_candidate($id);
@@ -280,11 +309,13 @@ function syndamorph_history_submit_delivery_editor(int $id,string $checksum,stri
         $result=is_array($known)?syndamorph_delivery_apply_boss_decision($updated,$known):null;
         $binding=$updated['deliveryVerification']['finalEvidenceSha256'];
         $previous=syndamorph_history_latest($id,'delivery_dispatch');
+        $retryImagePreflight=false;
         if(!is_array($result)&&$previous){
+            $retryImagePreflight=syndamorph_history_delivery_image_preflight_rejected($id,$binding);
             $saved=syndamorph_history_delivery_call($id);
-            if(!$saved)
+            if(!$saved&&!$retryImagePreflight)
                 return new WP_Error('sm_delivery_dispatch_unresolved','An earlier Boss delivery request may have been dispatched. Resolve that request before retrying.',array('status'=>409));
-            if(($previous['evidenceSha256']??null)===$binding){
+            if($saved&&($previous['evidenceSha256']??null)===$binding){
                 $result=syndamorph_delivery_boss_review($updated,static fn()=>$saved['text'],
                     static fn($type,$data)=>syndamorph_history_append($id,$type,$data),0);
                 if(is_wp_error($result))return $result;
@@ -317,7 +348,9 @@ function syndamorph_history_submit_delivery_editor(int $id,string $checksum,stri
         syndamorph_production_preferences_pin($context['productionPreferences']??null);
         set_transient('syndamorph_ai_real_job_lock',1,syndamorph_production_setting('job_seconds'));
         $GLOBALS['syndamorph_active_job_id']=$id;
-        $emit=static function(string $type,array $data)use($id,$binding):void{
+        $emit=static function(string $type,array $data)use($id,$binding,$retryImagePreflight):void{
+            if($retryImagePreflight&&$type==='agent_start'&&($data['task']??null)==='delivery_decision')
+                syndamorph_history_append($id,'delivery_preflight_retry',array('evidenceSha256'=>$binding,'reason'=>'local_image_count_rejection'));
             if($type==='agent_start'&&($data['task']??null)==='delivery_decision')
                 syndamorph_history_append($id,'delivery_dispatch',array('evidenceSha256'=>$binding,'requestId'=>$data['requestId']??null));
             syndamorph_history_append($id,$type,$data);

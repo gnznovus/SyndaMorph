@@ -46,12 +46,15 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
     $heard=array();$interruptedTurn=null;
     unset($base['stageContext']['meetingResolution'],$base['stageContext']['_meetingCount']);
     $execute=static function($role,$route,$incoming,$history)use($base,$routes,$call,$reserve,$artifacts,$emit,$rebase,$opening,&$heard,&$interruptedTurn){
-        $example=array('action'=>'send','recipient'=>'invited role','summary'=>'specific observation');
+        $recipients=array_values(array_diff(array_keys($routes),array($role)));
+        $example=array('action'=>'send','recipient'=>$recipients[0],'summary'=>'specific observation');
         if($rebase!==null)$example['referenceSha256']=$rebase['referenceSha256'];
         $instruction='Urgent specialist meeting. Discuss the precise issue and evidence; propose actionable alternatives. Do not generate or mutate artifacts or approve production. Return only JSON shaped like '.wp_json_encode($example).'. Allowed actions: '.implode(', ',$route['actions']).'. Invited roles: '.implode(', ',array_keys($routes)).'. Send to another invited role. Only the original requester can resolve, after obtaining relevant input. Escalation is available only when authorized by allowed actions; rebase meetings cannot escalate. Terminal actions require recipient:null. For resolve, summarize the selected solution and required checks. No nested meetings.';
-        if($rebase!==null)$instruction.=' REBASE PROTOCOL: All participants must inspect the same pinned authoritative specification, artifact receipt, browser checks, and prior decisions. Compare against actual recorded prior versions, not guessed memories. A current receipt match proves synchronization now, not that an earlier version was stale. State any contradiction and proposed correction. All three agents must contribute before resolution. Echo authoritativeRebase.referenceSha256 exactly in referenceSha256 for every message. Re-evaluate a rejection against these facts; do not claim approval, change the work order, or invent evidence.';
+        $instruction.=' You are '.$role.' for this turn, not the original requester or previous sender. Valid recipients for your send action: '.implode(', ',$recipients).'. Never send to yourself. If you are answering a question, send your answer to the incoming sender, not to yourself. If resolve is allowed and you have the required specialist input, resolve with {"action":"resolve","recipient":null,"summary":"selected solution and checks"} instead of repeating the question.';
+        if($rebase!==null)$instruction.=' REBASE PROTOCOL: All participants must inspect the same pinned authoritative specification, artifact receipt, browser checks, and prior decisions. Compare against actual recorded prior versions, not guessed memories. A current receipt match proves synchronization now, not that an earlier version was stale. State any contradiction and proposed correction. All three agents must contribute before resolution. Echo authoritativeRebase.referenceSha256 exactly in referenceSha256 for every message. Re-evaluate a rejection against these facts; do not claim approval, change the work order, or invent evidence. Use referenceAuthoredTags for static tag counts, not the rendered snapshot. When all three have contributed, the owner should resolve with the remaining uncertainties stated instead of repeating solved or unsupported requests.';
         $ctx=$base+array('incoming'=>$incoming,'discussion'=>$history,
-            'remainingConversationTurns'=>syndamorph_production_setting('conversation_turns')-count($history));
+            'remainingConversationTurns'=>syndamorph_production_setting('conversation_turns')-count($history),
+            'currentSpeaker'=>$role,'validRecipients'=>$recipients,'rolesAlreadyHeard'=>array_keys($heard));
         $interruptedTurn=array('pendingRole'=>$role,'pendingTask'=>$route['task'],'incoming'=>$incoming,
             'discussion'=>$history,'remainingConversationTurns'=>$ctx['remainingConversationTurns']);
         for($attempt=0;;$attempt++){
@@ -66,7 +69,10 @@ function syndamorph_production_meeting_run(array $request,string $owner,string $
                 ($a['action']==='send'?(is_string($a['recipient'])&&isset($routes[$a['recipient']])&&$a['recipient']!==$role):$a['recipient']===null);
             if($valid)break;
             if($attempt>=syndamorph_production_setting('schema_retries'))return new WP_Error('sm_meeting_contract','Meeting message correction exhausted.');
-            $ctx['messageCorrection']=array('diagnostic'=>'Use an authorized action, valid recipient and nonempty summary.','rejectedResponse'=>$raw);
+            $diagnostic=is_array($a)&&($a['action']??null)==='send'&&($a['recipient']??null)===$role
+                ?'You addressed this message to yourself ('.$role.'). Send your answer to another invited role: '.implode(', ',$recipients).'.'
+                :'Use an authorized action, the matching recipient form, and a nonempty summary.';
+            $ctx['messageCorrection']=array('diagnostic'=>$diagnostic,'rejectedResponse'=>$raw);
         }
         $heard[$role]=true;
         if($emit)$emit('meeting_message',array('role'=>$role,'meetingId'=>$opening['id'])+$a);
@@ -109,6 +115,7 @@ function syndamorph_production_design_rebase(array $input,array &$binding,array 
         'evidenceSha256'=>$binding['evidenceSha256'],'evidenceIds'=>$binding['evidenceIds'],
         'priorDecision'=>$input['approval'],'priorPlan'=>$input['plan'],'dispute'=>array_diff_key($input['resolution']??array(),array('verificationHistory'=>true,'additionalEvidence'=>true)),
         'applicationChecks'=>$reviewContext['applicationChecks']??array(),
+        'referenceAuthoredTags'=>$reviewContext['referenceAuthoredTags']??null,
         'requirementChecks'=>$input['requirements'],'responsive'=>$reviewContext['continuousResponsive'],
         'browserFacts'=>$reviewContext['browserFacts'],'diagnostics'=>array_values($diagnostics));
     $request=array('action'=>'urgent_meeting','participants'=>array('designer','developer'),
@@ -134,7 +141,7 @@ function syndamorph_production_design_rebase(array $input,array &$binding,array 
     $ledger['binding']=$binding;
     $ledger['requirements']=array_map(static fn($row)=>array_diff_key($row,array('history'=>true)),
         $ledger['requirements']??array());
-    $fresh=$call('boss','Reassess the prior design decision after synchronization. Use the unchanged work order and exact current reference. Return the complete final design review JSON with decision (approved, changes_requested, or design_review_required), issues, acceptedCapabilityDeviations, requirementChecks and summary. Preserve every requirement and its owner. Do not infer a stale version merely from prior disagreement.'.syndamorph_evidence_agent_guidance(),
+    $fresh=$call('boss','Reassess the prior design decision after synchronization. Use the unchanged work order and exact current reference. Return the complete final design review JSON with decision (approved, changes_requested, or design_review_required), issues, acceptedCapabilityDeviations, requirementChecks and summary. Preserve every requirement and its owner. Do not infer a stale version merely from prior disagreement.'.syndamorph_design_review_phase_guidance().syndamorph_evidence_agent_guidance(),
         array_replace($reviewContext,array('authoritativeRebase'=>array_diff_key($authority,array('browserFacts'=>true)),
             'rebaseResolution'=>$rebase,'challengeBinding'=>$binding,'requirementLedger'=>$ledger)),
         $input['outputCap'],$input['images'],'final_approval',0.0,$artifacts);

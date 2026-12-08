@@ -12,9 +12,9 @@ function syndamorph_verification_contract(): array {
             'input'=>'Use a selector. For count, supply the exact number of visible matching elements as an integer value.'),
         'element-absent'=>array('operators'=>array('absent'),'default'=>'absent','input'=>'Use a selector.'),
         'text'=>array('operators'=>array('contains','exact'),'default'=>'contains','input'=>'Use value for literal text, with an optional selector.'),
-        'style'=>array('operators'=>array('exact'),'default'=>'exact',
+        'style'=>array('operators'=>array('exact','increases'),'default'=>'exact',
             'fields'=>array('fontFamily','fontSize','fontWeight','lineHeight','backgroundColor','backgroundImage','color',
-                'textAlign','paddingTop','paddingBottom'),'input'=>'Use selector, field and value, with optional literal text to disambiguate.'),
+                'textAlign','paddingTop','paddingBottom'),'input'=>'exact: use selector, field and value. increases: requires a JSON widths array of exactly two distinct job viewport widths, plus selector and field. Use a computed pixel field (fontSize, lineHeight, paddingTop, paddingBottom). Optional numeric value is an explicitly known minimum in CSS pixels at the smaller width; never invent a minimum. Either operator accepts optional literal text to disambiguate. A pixel check alone does not prove readability.'),
         'center'=>array('operators'=>array('centered'),'default'=>'centered','input'=>'Use a selector.'),
         'keyboard-focus'=>array('operators'=>array('visible'),'default'=>'visible',
             'input'=>'Use a selector. Requires observed keyboard navigation and a visible focus indicator.'),
@@ -56,6 +56,19 @@ function syndamorph_verification_alignment(array $requirement,array $check): ?st
     return null;
 }
 
+/** Give a concrete schema error without choosing a measurement or accepting incomplete proof. */
+function syndamorph_design_check_correction_hint($check,array $jobWidths): ?array {
+    if(!is_array($check)||($check['kind']??null)!=='style'||($check['operator']??null)!=='increases')
+        return null;
+    $widths=$check['widths']??null;
+    if(is_array($widths)&&array_is_list($widths)&&count($widths)===2&&
+        is_int($widths[0])&&is_int($widths[1])&&$widths[0]!==$widths[1]&&
+        in_array($widths[0],$jobWidths,true)&&in_array($widths[1],$jobWidths,true))return null;
+    return array('key'=>'widths','problem'=>array_key_exists('widths',$check)?'invalid':'missing',
+        'required'=>'Supply widths as exactly two distinct integer job viewport widths explicitly supported by the unchanged acceptance criterion. Do not guess a width or minimum or change the operator to avoid this requirement.',
+        'jobViewportWidths'=>array_values($jobWidths));
+}
+
 function syndamorph_design_check_contract($check) {
     $kind=$check['kind']??null;
     $contract=syndamorph_verification_contract();
@@ -69,7 +82,7 @@ function syndamorph_design_check_contract($check) {
     if(isset($check['operator']))$result['operator']=$operator;
     if($kind!=='text'||array_key_exists('selector',$check)){
         $selector=$check['selector']??null;
-        if(!is_string($selector)||preg_match('/^(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62}|[a-z][a-z0-9-]{0,31})$/D',$selector)!==1)return null;
+        if(!is_string($selector)||$selector===''||preg_match('/^(?:[a-z][a-z0-9-]{0,31})?(?:[.#][a-zA-Z][a-zA-Z0-9_-]{0,62})?$/D',$selector)!==1)return null;
         $result['selector']=$selector;
     }
     if($operator==='count'){
@@ -80,10 +93,15 @@ function syndamorph_design_check_contract($check) {
         if(!is_string($value)||trim($value)===''||mb_strlen($value)>($kind==='text'?1000:240))return null;
         $result['value']=trim($value);
         if($kind==='link'&&$operator==='prefix'&&(!syndamorph_verification_local_href($result['value'])||$result['value']==='/'))return null;
+    }elseif($kind==='style'&&$operator==='increases'&&array_key_exists('value',$check)){
+        $minimum=$check['value'];
+        if((!is_int($minimum)&&!is_float($minimum))||!is_finite($minimum)||$minimum<0||$minimum>1920)return null;
+        $result['value']=$minimum;
     }elseif(array_key_exists('value',$check))return null;
     if($kind==='style'){
         $field=$check['field']??null;
-        if(!in_array($field,$contract[$kind]['fields'],true))return null;
+        if(!in_array($field,$contract[$kind]['fields'],true)||
+            ($operator==='increases'&&!in_array($field,array('fontSize','lineHeight','paddingTop','paddingBottom'),true)))return null;
         $result['field']=$field;
         if(array_key_exists('literal',$check)){
             $literal=$check['literal'];
@@ -97,6 +115,10 @@ function syndamorph_design_check_contract($check) {
             count(array_filter($widths,static fn($width)=>is_int($width)&&$width>=320&&$width<=1920))!==count($widths))
             return null;
         $result['widths']=array_values(array_unique($widths));
+    }
+    if($operator==='increases'){
+        if(count($check['widths']??array())!==2||count($result['widths']??array())!==2)return null;
+        sort($result['widths'],SORT_NUMERIC);
     }
     return $result;
 }
@@ -112,9 +134,7 @@ function syndamorph_design_style_value(array $styles,string $field): ?string {
 
 function syndamorph_design_matches(array $element,string $selector): bool {
     if(($element['visible']??null)!==true)return false;
-    if($selector[0]==='#')return ($element['id']??null)===substr($selector,1);
-    if($selector[0]==='.')return in_array(substr($selector,1),(array)($element['classes']??array()),true);
-    return strtolower((string)($element['tag']??''))===$selector;
+    return syndamorph_inspection_surgery_matches($element,$selector);
 }
 
 function syndamorph_design_computed_value(string $field,string $value): string {
@@ -191,6 +211,19 @@ function syndamorph_design_section_alignment(array $samples,array $widths,array 
         }
     }
     return array('alignment'=>null,'basis'=>'unmatched_theme_width','views'=>$views);
+}
+
+/** Do not promise a host audit when the job has no declared host. */
+function syndamorph_design_host_check_scope(bool $hasHostContext): string {
+    $always=' Preserve explicit accessibility requirements; do not claim a host audit from the fragment preview.';
+    return ($hasHostContext?
+        ' A measured WordPress Page context is available for host-heading and host-contrast checks.':
+        ' No configured WordPress Page context is available for this job. Do not add a host-heading or host-contrast executable check just to restate a general standard. Separate checks of the fragment from the eventual page integration. If the brief explicitly requires host proof, retain it as unresolved and identify the actual host needed.')
+        .$always;
+}
+
+function syndamorph_design_review_phase_guidance(): string {
+    return ' Decide the reference design now. Rows owned by implementation_qa must remain unverified until compilation and QA; their pending status alone is not grounds to hold a reference design. Never mark them passed, and do not defer or waive an actual blocking design check. You own subjective reference design decisions assigned to Boss: make them from the current visual evidence, and request human direction only if a decision actually needs it.';
 }
 
 function syndamorph_design_host_checks(array $specification): array {
@@ -275,12 +308,47 @@ function syndamorph_design_focus_check(array $snapshot,string $selector): string
     return count($observed)===count($matches)?'verified':'failed';
 }
 
+/** Compare computed pixel measurements across viewports, never guessed target values. */
+function syndamorph_design_style_increase(array $check,array $samples): array {
+    $result=array('status'=>'uncertain','evidence'=>array(),'owner'=>'browser');
+    $check=syndamorph_design_check_contract($check);
+    if($check===null)return $result;
+    $views=array_column($samples,null,'width');
+    $measurements=array();$positions=array();$missing=false;
+    foreach($check['widths'] as $width){
+        $snapshot=$views[$width]['snapshot']??array();
+        $elements=$snapshot['elements']??null;
+        $value=null;
+        if(is_array($elements)&&isset($snapshot['elementCount'])&&$snapshot['elementCount']===count($elements)){
+            $matching=array_filter($elements,static fn($element)=>
+                syndamorph_design_matches($element,$check['selector'])&&
+                (!isset($check['literal'])||
+                 (empty($element['checkTextTruncated'])&&
+                  ($element['checkText']??$element['normalizedText']??null)===$check['literal'])));
+            if(count($matching)===1){
+                $computed=syndamorph_design_style_value(reset($matching)['styles']??array(),$check['field']);
+                if(is_string($computed)&&preg_match('/^(\d+(?:\.\d+)?)px$/D',$computed,$m))
+                    $value=(float)$m[1];
+            }elseif(!$matching&&!isset($check['literal']))$missing=true;
+        }
+        $measurements[]=$value;
+        $positions[]=$value===null?null:array_key_first($matching);
+        $result['evidence'][]=array('id'=>'view-'.$width,'status'=>$value===null?'uncertain':'verified','observedPx'=>$value);
+    }
+    if($missing)$result['status']='failed';
+    elseif($measurements[0]!==null&&$measurements[1]!==null&&$positions[0]===$positions[1])
+        $result['status']=$measurements[1]>$measurements[0]&&
+            (!isset($check['value'])||$measurements[0]>=$check['value'])?'verified':'failed';
+    return $result;
+}
+
 function syndamorph_design_run_check(array $check,array $samples): array {
     $kind=$check['kind']??null;
     $contract=is_string($kind)?(syndamorph_verification_contract()[$kind]??null):null;
     if($contract===null||!in_array($check['operator']??$contract['default']??null,$contract['operators'],true))
         return array('status'=>'uncertain','evidence'=>array(),'owner'=>'browser','reason'=>'unsupported_verification_operator');
     $operator=$check['operator']??$contract['default'];
+    if($kind==='style'&&$operator==='increases')return syndamorph_design_style_increase($check,$samples);
     $textMatches=static fn(string $text):bool=>$operator==='exact'?$text===$check['value']:str_contains($text,$check['value']);
     $widths=$check['widths']??array_column($samples,'width');
     $views=array_column($samples,null,'width');

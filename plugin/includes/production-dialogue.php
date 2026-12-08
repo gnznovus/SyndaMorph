@@ -59,7 +59,7 @@ function syndamorph_dialogue_parse_resolution(string $raw,string $challengeId): 
 }
 
 function syndamorph_dialogue_challenge_contract(): string {
-    return ' If evidence contradicts your handoff, return JSON {"action":"challenge","artifactSha256":"copy from challengeBinding","artifactVersion":1,"evidenceSha256":"copy from challengeBinding","evidenceIds":["one or more supplied IDs"],"requirementIds":[],"reason":"specific contradiction"}. Echo the exact artifactVersion and cite the relevant evidence. Do not submit edits with a challenge.';
+    return ' If evidence contradicts the prior decision and prevents you from doing your task, you may return a challenge JSON object with action "challenge", artifactSha256, artifactVersion, evidenceSha256, evidenceIds, requirementIds and reason. Copy all three identity fields from the live challengeBinding, not the previous artifact or a sample. Cite only IDs from challengeBinding. If you can already report the measured issue in your assigned verdict, complete the verdict instead of challenging. Do not submit edits with a challenge.';
 }
 
 /** One review per unchanged evidence/prior decision. A new artifact or evidence can reopen the discussion. */
@@ -180,6 +180,7 @@ function syndamorph_dialogue_ledger_summary(array $ledger): array {
 
 function syndamorph_dialogue_native_ledger(array $ledger,array $specification,array $binding,
     array $samples,array $functional,array $host,array $acceptanceContext=array()): array {
+    $acceptanceContext['approvedSections']=$specification['sections']??array();
     $nativeChecks=$functional['nativeChecks']??array();
     $functionalProof=array_fill_keys($functional['verifiedRequirements']??array(),true);
     foreach($specification['interactions']??array() as $interaction){
@@ -220,6 +221,11 @@ function syndamorph_dialogue_native_ledger(array $ledger,array $specification,ar
         if($measurement===null&&$samples&&$check!==null&&!in_array($check['kind'],array('host-heading','host-contrast'),true)){
             $measurement=syndamorph_design_run_check($check,$samples);
             $evidenceId='native-browser';
+        }
+        if($measurement===null&&is_string($acceptanceContext['referenceHtml']??null)){
+            $measurement=syndamorph_reference_token_receipt($row['requirement'],$acceptanceContext['referenceHtml'],
+                $ledger['binding']??array());
+            if($measurement!==null)$evidenceId='approved-reference-tokens';
         }
         if($measurement===null&&$acceptanceContext){
             $measurement=syndamorph_native_component_receipt($row['requirement'],$acceptanceContext);

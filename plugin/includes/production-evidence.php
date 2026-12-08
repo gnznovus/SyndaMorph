@@ -33,7 +33,7 @@ function syndamorph_evidence_dom_rows(array $elements,array $options,int $width)
     $query=$options['query']??array();
     $projected=array();$visibleText=array();$matches=array();
     foreach($elements as $index=>$el){
-        if(isset($query['selector'])&&!syndamorph_inspection_surgery_matches($el,$query['selector']))continue;
+        if(!syndamorph_inspection_surgery_matches_query($el,$query))continue;
         $matches[$index]=$el;
         $style=$el['styles']??array();
         $selected=array_filter($selectors,static fn($selector)=>syndamorph_inspection_surgery_matches($el,$selector));
@@ -127,6 +127,7 @@ function syndamorph_evidence_project(array $samples,array $identity,array $optio
     $review=($options['profile']??'review')==='review';
     $query=$options['query']??array();
     if(isset($query['channels']))$registry=array_intersect_key($registry,array_fill_keys($query['channels'],true));
+    $targeted=isset($query['selector'])||isset($query['node']);
     $result=array();
     foreach($samples as $sample){
         $width=$sample['width']??null;
@@ -175,11 +176,11 @@ function syndamorph_evidence_project(array $samples,array $identity,array $optio
                     break;
                 case 'keyboard':
                     if(!is_array($snapshot['keyboardFocus']??null))break;
-                    [$rows,$identified]=syndamorph_evidence_keyboard($snapshot['keyboardFocus'],$elements,$dom['matches'],isset($query['selector']));
+                    [$rows,$identified]=syndamorph_evidence_keyboard($snapshot['keyboardFocus'],$elements,$dom['matches'],$targeted);
                     $observed=count($rows);
                     $view['keyboardFocus']=array_slice($rows,0,syndamorph_production_setting('tool_matched_elements'));
                     $returned=count($view['keyboardFocus']);
-                    $complete=!isset($query['selector'])||($snapshotComplete&&$identified);
+                    $complete=!$targeted||($snapshotComplete&&$identified);
                     break;
                 case 'interaction':
                     $tests=syndamorph_evidence_interaction($options['interaction']??array(),$width);
@@ -192,7 +193,7 @@ function syndamorph_evidence_project(array $samples,array $identity,array $optio
                     break;
             }
             $view['channels'][$name]=syndamorph_evidence_channel($descriptor,$id.'-'.$name,$width,$observed,$returned,$complete);
-            if(in_array($name,array('dom','computed','geometry'),true)||($name==='keyboard'&&isset($query['selector'])))
+            if(in_array($name,array('dom','computed','geometry'),true)||($name==='keyboard'&&$targeted))
                 $view['channels'][$name]['coverage']['inputTruncated']=$inputTruncated;
         }
         $result[]=$view;
@@ -301,7 +302,7 @@ function syndamorph_evidence_source(string $source,array $query): array|WP_Error
     return $receipt+array('status'=>'observed','provenance'=>syndamorph_evidence_identity(hash('sha256',$source)),
         'viewport'=>null,'sourceBytes'=>$bytes,'startByte'=>$start,'endByteExclusive'=>$end,
         'coverage'=>array('complete'=>$start===0&&$end===$bytes,'truncated'=>$start!==0||$end!==$bytes),
-        'lookup'=>$needle===null?null:array('status'=>$position===false?'not_found':'found',
+        'lookup'=>$needle===null?null:array('needle'=>$needle,'status'=>$position===false?'not_found':'found',
             'complete'=>true,'firstByte'=>$position===false?null:$position,'occurrences'=>substr_count($source,$needle)),
         'excerpt'=>$excerpt);
 }
@@ -406,6 +407,21 @@ function syndamorph_evidence_tool_context(array $artifacts): array {
         'retrieve'=>'Use the same authorized tool and target with evidenceId from observations. A retained earlier observation may differ from the current observation.');
 }
 
+/** Authored tag counts supplement the rendered snapshot, never its behavior checks. */
+function syndamorph_evidence_source_tag_facts(string $reference): ?array {
+    if(!class_exists('WP_HTML_Tag_Processor'))return null;
+    $counts=array_fill_keys(array('SECTION','STYLE','SCRIPT','FORM','IFRAME','LINK','A','BUTTON','IMG','H1','H2','H3','H4','H5','H6'),0);
+    $processor=new WP_HTML_Tag_Processor($reference);
+    while($processor->next_tag()){
+        $tag=$processor->get_tag();
+        if(isset($counts[$tag]))++$counts[$tag];
+    }
+    $sha=hash('sha256',$reference);
+    return array('id'=>'source-tag-counts-'.$sha,'artifactSha256'=>$sha,'channel'=>'authored_source',
+        'scope'=>'Full approved HTML source, opening tags only. Not proof of visibility, style scope, link safety or runtime behavior.',
+        'counts'=>$counts);
+}
+
 function syndamorph_evidence_agent_guidance(): string {
-    return ' Separate proven defects, missing evidence, truncated projections, unsupported inspection, contradictory evidence, and checks deferred to implementation. No record in missing or partial evidence proves an implementation is absent. Use an applicable diagnostic before requesting changes when verification is possible. Source excerpts prove literal bytes; measured behavior comes from runtime channels. Cite the applicable artifact, width and evidence IDs. Never invent a repair to satisfy an unsupported rejection.';
+    return ' Separate proven defects, missing evidence, truncated projections, unsupported inspection, contradictory evidence, and checks deferred to implementation. No record in missing or partial evidence proves an implementation is absent. Use an applicable diagnostic before requesting changes when verification is possible. Source excerpts prove literal bytes; measured behavior comes from runtime channels. Do not use rendered DOM to count non-rendered style or script tags. A full-source literal lookup uses {"name":"artifact.source","target":"reference","reason":"Count the authored style opener","query":{"needle":"<style"}}. Put parameters in query, not reason. lookup.occurrences counts the whole artifact even when the excerpt is truncated. artifact.source has no mode. Cite the applicable artifact, width and evidence IDs. Never invent a repair to satisfy an unsupported rejection.';
 }

@@ -234,3 +234,14 @@ test('GEN-000039: keyboard focus detects a native provisional CTA and rejects hi
  const bad=(await request('/inspect','<style>a:focus-visible{outline:none!important;box-shadow:none!important}</style>'+base,[375])).evidence[0].snapshot.keyboardFocus;
  assert.equal(bad.some(row=>row.node==='hero-cta'&&row.indicatorVisible),false);
 });
+
+test('font network evidence distinguishes blocked remote attempts from inherited fonts', async () => {
+    const local='<p style="font-family:serif">Inherited and generic system fonts.</p>';
+    const remote='<style>@font-face{font-family:RemoteProbe;src:url(https://font-probe.invalid/p.woff2)}'+
+        'p{font-family:RemoteProbe,serif}</style><p>Remote attempt.</p>';
+    const safe=(await request('/inspect',local,[375])).evidence[0].snapshot;
+    const blocked=(await request('/inspect',remote,[375])).evidence[0].snapshot;
+    assert.deepEqual(safe.fontNetwork,{version:1,remoteAttempts:0});
+    assert.deepEqual(blocked.fontNetwork,{version:1,remoteAttempts:1});
+    assert.equal(JSON.stringify(blocked.fontNetwork).includes('font-probe.invalid'),false);
+});

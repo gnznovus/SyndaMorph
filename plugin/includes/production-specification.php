@@ -2,9 +2,10 @@
 /** Versioned, browser-evidence-aligned work order shared by the production roles. */
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/production-design-evidence.php';
+require_once __DIR__.'/production-playbook.php';
 require_once __DIR__.'/production-tabs.php';
 
-function syndamorph_production_specification(array $data) {
+function syndamorph_production_specification(array $data, ?array $installedPresetSlugs=null) {
     $invalid = static fn(string $field): WP_Error => new WP_Error(
         'sm_boss_contract', 'Invalid production specification: '.$field.'.', array('field'=>$field));
     $text = static fn($value,int $limit): bool =>
@@ -45,6 +46,18 @@ function syndamorph_production_specification(array $data) {
         $requirements[$key]=array('id'=>$key,'target'=>$target,'dimension'=>$requirement['dimension'],
             'basis'=>$requirement['basis'],'requirement'=>trim($requirement['requirement']),
             'acceptance'=>trim($requirement['acceptance']));
+        $requiredField=$installedPresetSlugs===null?null:syndamorph_native_guard_required_field($requirement);
+        if($requiredField!==null||array_key_exists('nativeGuard',$requirement)){
+            $guard=syndamorph_native_guard_contract($requirement['nativeGuard']??null);
+            $presetValid=$requiredField===null||($guard!==null&&$guard['field']===$requiredField&&
+                !array_filter($guard['allowed'],static fn($value)=>$value!==null&&!in_array($value,$installedPresetSlugs,true)));
+            if($guard===null||!$presetValid)return new WP_Error('sm_boss_contract',
+                $requiredField===null?'Unsupported or malformed native plan constraint.':
+                    'A declared inherited-or-installed font restriction needs an executable nativeGuard with only approved installed slugs or null.',
+                array('field'=>'nativeGuard','requirementId'=>$key,'nativeGuard'=>$requirement['nativeGuard']??null,
+                    'requiredField'=>$requiredField,'correctionRequired'=>true));
+            $requirements[$key]['nativeGuard']=$guard;
+        }
         if(isset($requirement['check'])){
             $check=syndamorph_design_check_contract($requirement['check']);
             if($check===null)return new WP_Error('sm_boss_contract','Unsupported or malformed executable requirement check.',
