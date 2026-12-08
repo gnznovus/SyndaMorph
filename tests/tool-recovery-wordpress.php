@@ -176,9 +176,9 @@ $settings=array('provider'=>'anthropic','model'=>$model,'inputPrice'=>0.1,'outpu
 add_filter('pre_option_syndamorph_ai_key_anthropic',static fn()=>syndamorph_ai_encrypt($key));
 add_filter('pre_option_syndamorph_ai_model_settings',static fn()=>$settings);
 add_filter('pre_transient_syndamorph_ai_models_anthropic',static fn()=>array('models'=>array(array('id'=>$model,'display_name'=>$model))));
-$events=array();$review=0;$meetingId=null;$changed=false;$finalEvidence=null;
-add_filter('pre_http_request',static function($pre,$args,$url)use($model,$key,$fixture,$sha,$reference,$original,$local,$request,$source,
-    &$review,&$meetingId,&$changed,&$finalEvidence){
+$events=array();$review=0;$meetingId=null;$corrections=0;$finalEvidence=null;
+add_filter('pre_http_request',static function($pre,$args,$url)use($model,$key,$fixture,$sha,$reference,$workOrder,$original,$local,$request,$source,
+    &$review,&$meetingId,&$corrections,&$finalEvidence){
     if(!str_starts_with($url,'https://api.anthropic.com/'))return $pre;
     gen54_assert(($args['headers']['x-api-key']??null)===$key,'Unexpected provider credential in offline replay.');
     if(str_contains($url,'/models?'))$result=array('data'=>array(array('id'=>$model,'display_name'=>$model)),'has_more'=>false);
@@ -190,13 +190,33 @@ add_filter('pre_http_request',static function($pre,$args,$url)use($model,$key,$f
             'summary'=>$summary,'referenceSha256'=>$sha);
         $tool=static fn($query)=>array('action'=>'tool_request','toolRequest'=>$query);
         if($task==='boss'){
-            gen54_assert($ctx['correction']['workOrderSha256']===hash('sha256',$fixture['planning'])&&
-                $ctx['correction']['field']['requirementId']===$original['id']&&
-                isset($ctx['verificationContract']['link']),'Boss was not given the exact original work-order diagnostic.');
-            $reply=array('workOrderSha256'=>$ctx['correction']['workOrderSha256'],'requirementId'=>$original['id'],'check'=>$local);
-            $changed=true;
+            $field=$ctx['correction']['field'];
+            if($corrections===0){
+                gen54_assert($ctx['workOrder']===$workOrder&&
+                    $ctx['correction']['workOrderSha256']===hash('sha256',$fixture['planning'])&&
+                    $field['field']==='requirement check'&&$field['requirementId']==='hero-cta'&&
+                    $original['id']==='hero-cta'&&isset($ctx['verificationContract']['link']),
+                    'Boss did not receive the archived hero-cta check diagnostic.');
+                $reply=array('workOrderSha256'=>$ctx['correction']['workOrderSha256'],'requirementId'=>'hero-cta','check'=>$local);
+            }else{
+                $revised=$workOrder;
+                foreach($revised['requirements'] as &$requirement){
+                    if($requirement['id']==='hero-cta')$requirement['check']=$local;
+                }
+                unset($requirement);
+                gen54_assert($corrections===1&&$ctx['workOrder']===$revised&&
+                    $ctx['correction']['workOrderSha256']===hash('sha256',wp_json_encode($revised))&&
+                    $field['field']==='nativeGuard'&&$field['requirementId']==='hero-font',
+                    'Boss did not receive the hero-font nativeGuard diagnostic for the link-corrected work order.');
+                $allowed=array(null);
+                if(in_array('manrope',array_column($ctx['nativeFontChoices'],'slug'),true))$allowed[]='manrope';
+                $reply=array('workOrderSha256'=>$ctx['correction']['workOrderSha256'],'requirementId'=>'hero-font',
+                    'nativeGuard'=>array('blockTypes'=>array('group','heading','paragraph','button'),
+                        'field'=>'style.fontFamily','allowed'=>$allowed));
+            }
+            $corrections++;
         }elseif($task==='final_approval'){
-            gen54_assert($changed&&$ctx['referenceSha256']===$sha&&
+            gen54_assert($corrections===2&&$ctx['referenceSha256']===$sha&&
                 array_column($ctx['applicationChecks'],'status','id')[$original['id']]==='verified',
                 'The new accountable work order still rejects the retained local fragment.');
             if(!isset($ctx['rebaseResolution'])){
