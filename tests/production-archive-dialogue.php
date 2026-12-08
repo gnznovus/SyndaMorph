@@ -28,7 +28,25 @@ function boss_audit_dialogue_replays(string $fixtureDirectory,array $settings): 
         $disputed['designGates'][0]['executionStatus']==='blocked'&&$initial['responsivePassed']&&count($initial['widths'])===11&&
         $disputed['dispute']['referenceSha256']===$candidate['sha256'],
         'GEN-000060 does not identify the archived native heuristic and disputed reference.');
-    $first=boss_audit_run(array('brief'=>$disputed['brief'],'source'=>null,'replay'=>array_slice($disputed['calls'],0,3)),$settings);
+    // The archived work order predates executable font guards. Keep the recorded
+    // model output and its hash intact; mock only the new, offline Boss correction.
+    // Neither archived reference sets a font family, so use the allowed inheritance path.
+    $planningText=$disputed['calls'][0]['text'];
+    $planningSha=$disputed['calls'][0]['sha256'];
+    $fontCorrection=array('task'=>'boss','response'=>static function(array $input)use($planningText,$planningSha):string {
+        $correction=$input['correction']??array();
+        $field=$correction['field']??array();
+        boss_audit_assert($correction['workOrderSha256']===$planningSha&&
+            $input['workOrder']===json_decode(syndamorph_native_json_text($planningText),true,32,JSON_THROW_ON_ERROR)&&
+            ($field['field']??null)==='nativeGuard'&&($field['requirementId']??null)==='hero-font'&&
+            ($field['requiredField']??null)==='style.fontFamily'&&!isset($field['nativeGuard']),
+            'GEN-000060 must request the missing font guard on the exact archived work order.');
+        return wp_json_encode(array('workOrderSha256'=>$planningSha,'requirementId'=>'hero-font',
+            'nativeGuard'=>array('blockTypes'=>array('group','heading','paragraph','button'),
+                'field'=>'style.fontFamily','allowed'=>array(null))));
+    });
+    $initialReplay=array_merge(array($disputed['calls'][0],$fontCorrection),array_slice($disputed['calls'],1,2));
+    $first=boss_audit_run(array('brief'=>$disputed['brief'],'source'=>null,'replay'=>$initialReplay),$settings);
     boss_audit_assert($first['handoff']&&$first['gate']['executionStatus']==='ready'&&
         $first['developerEvidence']['referenceSha256']===$initial['sha256']&&
         $first['developerEvidence']['nativeConstraints'],
@@ -59,7 +77,7 @@ function boss_audit_dialogue_replays(string $fixtureDirectory,array $settings): 
                 'reason'=>'Reviewed the exact retained reference and literal browser copy.',
                 'review'=>array('decision'=>'approved','issues'=>array(),'requirementChecks'=>array())));
         });
-        $replay=array_merge(array_slice($disputed['calls'],5),array($revalidation));
+        $replay=array_merge(array($fontCorrection),array_slice($disputed['calls'],5),array($revalidation));
         if($decision==='upheld'){
             $replay[]=$archivedChallenge;
             foreach(array('designer'=>'developer','developer'=>'boss','boss'=>null) as $speaker=>$recipient)
@@ -75,7 +93,7 @@ function boss_audit_dialogue_replays(string $fixtureDirectory,array $settings): 
                 '{"decision":"design_review_required","issues":[],"requirementChecks":[]}');
         }
         $result=boss_audit_run(array('brief'=>$disputed['brief'],'source'=>null,'replay'=>$replay,
-            'resume'=>array('planningText'=>$disputed['calls'][0]['text'],'referenceHtml'=>$candidate['html'],
+            'resume'=>array('planningText'=>$planningText,'referenceHtml'=>$candidate['html'],
                 'archivedSha256'=>$candidate['sha256'],'round'=>$candidate['round'],
                 'surgery'=>$disputed['surgeryReceipts'][0])),$settings);
         $verified=array_values(array_filter($result['events'],static fn($event)=>$event[0]==='tool_invocation'));
