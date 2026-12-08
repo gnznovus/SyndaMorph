@@ -11,11 +11,37 @@ class WP_Error {}
 $hooks = array();
 $cache = array();
 $requests = array();
+$actions = array();
+$site_options = array();
+$core_refreshes = array();
+$can_update = true;
+$valid_nonce = true;
 $now = 0;
 $assertions = 0;
 function add_filter( $name, $callback, $priority, $accepted ) {
     $GLOBALS['hooks'][ $name ][] = array( $callback, $accepted );
 }
+function add_action( $name, $callback, $priority = 10 ) {
+    $GLOBALS['actions'][ $name ] = $callback;
+}
+function update_site_option( $key, $value ) { $GLOBALS['site_options'][ $key ] = $value; }
+function delete_site_transient( $key ) { $GLOBALS['core_refreshes'][] = $key; }
+function wp_update_plugins() {
+    $GLOBALS['core_refreshes'][] = 'wp_update_plugins';
+    $GLOBALS['core_update'] = update();
+}
+function current_user_can( $capability ) {
+    return 'update_plugins' === $capability && $GLOBALS['can_update'];
+}
+function check_admin_referer( $action ) {
+    if ( SYNDAMORPH_UPDATE_CHECK !== $action || ! $GLOBALS['valid_nonce'] ) {
+        throw new RuntimeException( 'Invalid nonce' );
+    }
+}
+function wp_die( $message, $title, $args ) { throw new RuntimeException( $message, $args['response'] ); }
+function admin_url( $path ) { return 'https://example.test/wp-admin/' . $path; }
+function add_query_arg( $key, $value, $url ) { return $url . '?' . $key . '=' . $value; }
+function wp_safe_redirect( $url ) { throw new RuntimeException( $url, 302 ); }
 function apply_filters( $name, $value, ...$args ) {
     foreach ( $GLOBALS['hooks'][ $name ] ?? array() as [ $callback, $accepted ] ) {
         $value = $callback( ...array_slice( array_merge( array( $value ), $args ), 0, $accepted ) );
@@ -125,8 +151,9 @@ foreach ( array( new WP_Error(), 403, 404, 429, 500, 'not json', 'null', '{"asse
     respond( is_int( $failure ) ? fixture() : $failure, is_int( $failure ) ? $failure : 200 );
     if ( $failure instanceof WP_Error ) { $http = $failure; }
     ob_start();
-    check( false === update(), 'Failed check offers no update' );
-    check( false === update(), 'Failed checks cached' );
+    $fallback = update();
+    check( '0.11.1' === $fallback['version'] && '' === $fallback['package'], 'Failed check preserves native toggle without offering an update' );
+    check( $fallback === update(), 'Failed checks cached' );
     check( '' === ob_get_clean(), 'Failed check emits no output' );
     check( 1 === count( $requests ), 'Failure causes no repeated requests' );
     check( $cache[ SYNDAMORPH_RELEASE_CACHE ][1] - $now === 15 * MINUTE_IN_SECONDS, 'Failure backoff TTL' );
@@ -181,4 +208,41 @@ check( str_contains( $info->sections['changelog'], '&lt;script&gt;' ) && ! str_c
 $release = fixture(); $release['body'] = null; respond( $release );
 $info = apply_filters( 'plugins_api', false, 'plugin_information', (object) array( 'slug' => 'syndamorph' ) );
 check( str_contains( $info->sections['changelog'], 'CHANGELOG.md' ), 'Missing notes fallback' );
+respond( fixture() );
+$core_refreshes = array();
+syndamorph_release_metadata();
+$http['body'] = json_encode( fixture( 'v0.12.1' ) );
+check( '0.11.2' === syndamorph_release_metadata()['version'], 'Routine check still honors the metadata cache' );
+check( '0.12.1' === syndamorph_refresh_plugin_updates()['version'], 'Manual check bypasses the metadata cache' );
+check( array( 'update_plugins', 'wp_update_plugins' ) === $core_refreshes, 'Only native update state is refreshed, never installation' );
+check( '0.12.1' === $core_update['version'] && 2 === count( $requests ), 'Native update list reads the fresh cached result without duplicate GitHub lookup' );
+check( 'eligible' === $site_options[ SYNDAMORPH_RELEASE_STATUS ]['result'] && '0.12.1' === $site_options[ SYNDAMORPH_RELEASE_STATUS ]['version'], 'Status records the newly confirmed release' );
+check( 'untouched' === get_transient( 'other_plugin_release' ), 'Manual check preserves other plugin metadata' );
+$http['response']['code'] = 429;
+check( array() === syndamorph_refresh_plugin_updates(), 'Manual network failure cannot retain a stale offer' );
+check( '0.11.1' === $core_update['version'] && '' === $core_update['package'], 'Manual failure cannot offer a stale update package' );
+check( 'lookup_failed' === $site_options[ SYNDAMORPH_RELEASE_STATUS ]['result'] && '' === $site_options[ SYNDAMORPH_RELEASE_STATUS ]['version'], 'Manual failure is visible without a stale version' );
+
+$check_action = $actions[ 'admin_post_' . SYNDAMORPH_UPDATE_CHECK ];
+foreach ( array(
+    array( false, true, 'POST', 403 ),
+    array( true, true, 'GET', 405 ),
+    array( true, false, 'POST', 0 ),
+    array( true, true, 'POST', 302 ),
+) as [ $can_update, $valid_nonce, $method, $code ] ) {
+    respond( fixture() );
+    $core_refreshes = array();
+    $_SERVER['REQUEST_METHOD'] = $method;
+    try {
+        $check_action();
+        throw new LogicException( 'Update handler must reject or redirect' );
+    } catch ( RuntimeException $e ) {
+        check( $code === $e->getCode(), 'Manual check enforces capability, POST, and nonce' );
+        if ( 302 === $code ) {
+            check( 'https://example.test/wp-admin/admin.php?page=syndamorph-updates' === $e->getMessage(), 'Allowed check redirects to its status page' );
+        }
+    }
+    check( count( $requests ) === ( 302 === $code ? 1 : 0 ), 'Only an approved manual check calls GitHub' );
+    check( count( $core_refreshes ) === ( 302 === $code ? 2 : 0 ), 'Only an approved manual check refreshes native state' );
+}
 echo "PASS: $assertions updater assertions (offline WordPress contracts; warnings are failures)\n";
