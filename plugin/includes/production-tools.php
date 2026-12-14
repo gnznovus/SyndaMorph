@@ -94,8 +94,9 @@ function syndamorph_production_tool_catalog(string $role,array $artifacts=array(
     if(!empty($artifacts['syndaKitRegistry']))$catalog['syndakit.match']=array(
         'purpose'=>'Check whether the admin-registered SyndaKit room-card adapter fits all required component interactions. Prefer it only when the result is prefer-adapter; this does not prove design fidelity or authorize insertion.',
         'readOnly'=>true,'targets'=>array('destination'),
-        'arguments'=>array('required'=>'List exact needs: dynamic-room-cards, responsive-card-carousel, linked-room-gallery, room-details, other.'),
-        'input'=>'Include all observed requirements. Use other when unsupported or uncertain. A saved Gutenberg fallback and normal QA remain mandatory.');
+        'example'=>array('name'=>'syndakit.match','target'=>'destination','reason'=>'Check all required room-card behavior.','required'=>array('dynamic-room-cards','responsive-card-carousel')),
+        'requiredValues'=>array('dynamic-room-cards','responsive-card-carousel','linked-room-gallery','room-details','other'),
+        'input'=>'Copy the complete example and put required at the toolRequest root, not in reason. Include all observed requirements. Use other when unsupported or uncertain. A saved Gutenberg fallback and normal QA remain mandatory.');
     // Only advertise executable on-demand adapters. Other shared tools are
     // still invoked directly by the orchestrator during their owning phases.
     return array_intersect_key($catalog,array_flip(array('playwright.inspect','artifact.source','compiler.validate','playwright.touch','syndakit.match')),
@@ -128,13 +129,18 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
         !in_array($target,$catalog[$name]['targets'],true))
         return new WP_Error('sm_tool_denied','Requested tool or target is unavailable to this agent.');
     if($name==='syndakit.match'){
+        if(!array_key_exists('required',$request)&&isset($request['arguments'])&&is_array($request['arguments'])&&
+            array_keys($request['arguments'])===array('required')){
+            $request['required']=$request['arguments']['required'];
+            unset($request['arguments']);
+        }
         $requirements=$request['required']??null;
         $valid=array('dynamic-room-cards','responsive-card-carousel','linked-room-gallery','room-details','other');
         if(array_diff(array_keys($request),array('name','reason','target','required'))||!is_array($requirements)||
             !array_is_list($requirements)||count($requirements)<1||count($requirements)>count($valid)||
             array_filter($requirements,static fn($item)=>!is_string($item)||!in_array($item,$valid,true))||
             count(array_unique($requirements))!==count($requirements))
-            return syndamorph_tool_input_error('required','List all required features using the exact catalog choices.');
+            return syndamorph_tool_input_error('required','Put required at the toolRequest root, e.g. "required":["dynamic-room-cards","responsive-card-carousel"]. Include all observed requirements.');
         $snapshot=$artifacts['syndaKitRegistry'];
         $result=syndamorph_syndakit_agent_match($snapshot,$requirements);
         $receipt=array('tool'=>$name,'role'=>$role,'target'=>$target,'reason'=>$reason,

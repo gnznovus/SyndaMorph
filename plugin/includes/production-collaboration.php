@@ -1264,6 +1264,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $registeredInteractions=array_intersect_key($reviewContext,array('referenceScrollKeyboard'=>true,'referenceDisclosureChecks'=>true));
         $designTools=array('reference'=>$reference,'viewports'=>$viewports,
             'interactionEvidence'=>array('reference'=>$registeredInteractions));
+        if($syndaKitRegistry)$designTools['syndaKitRegistry']=$syndaKitRegistry;
         $browserFacts=syndamorph_design_browser_facts($inspectReference,$specification,
             syndamorph_evidence_identity($referenceHash,$renderer['build']),$registeredInteractions);
         $reviewContext['browserFacts']=$browserFacts;
