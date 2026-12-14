@@ -25,7 +25,13 @@ New exports reference destination fonts by default. The optional `fontRequiremen
 
 To bundle a publishable WOFF or WOFF2, pass an explicit list of its SHA-256 byte hashes as the third argument to `syndamorph_export_portable_content`. This is an operator attestation that those exact files may be delivered to and served from the destination. OTF/TTF never bundle through this opt-in. Legacy schema-2 packages continue to import unchanged.
 
-Unpacker resolves destination bindings only against same-origin, on-disk theme and WordPress Font Library faces. It does not fetch fonts from the producer. An exact declaration takes precedence over a covering variable range; missing or ambiguous faces stop installation before any records or files are written. Install or choose the approved face on the destination and retry. Pages still stage as drafts. This preflight does not add a font mapping UI or change where producer preview fonts are stored.
+Unpacker resolves destination bindings only against same-origin, on-disk theme and WordPress Font Library faces. It does not fetch fonts from the producer. An exact declaration takes precedence over a covering variable range; missing or ambiguous faces stop installation before any records or files are written. Install or choose the approved face on the destination and retry. Pages still stage as drafts. This preflight does not add a font mapping UI.
+
+## Private font shelf
+
+Storage → Fonts accepts preview-only, site-scoped faces from administrators with upload permission. The site database holds a non-autoloaded option per face; there is no font file in the web root, attachment, or public read endpoint. Identical bytes reuse a face. Different bytes for the same family, weight and style require explicit removal first. The shelf is bounded to 40 faces and 256 KiB per face. Database backups may contain the original bytes.
+
+Verify local render sends a fixed specimen and just one face to the authenticated Docker or loopback Chromium endpoint with network assets disabled for the specimen. It returns only a verified load receipt; it never uses the shared-renderer bridge. The shelf intentionally does not change site typography, the public font registry, normal REF acceptance, or any export. Do not export this specimen or add private faces to the normal shared-renderer payload. The private shelf requires local renderer access to produce evidence; it can store a face without it.
 
 ## Local fixture and Runtime
 

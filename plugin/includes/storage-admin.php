@@ -3,6 +3,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/production-fonts.php';
 require_once __DIR__ . '/storage-media.php';
+require_once __DIR__ . '/storage-private-fonts.php';
 
 function syndamorph_storage_url( string $view='assets', array $args=array() ): string {
     return add_query_arg( array( 'page'=>'syndamorph', 'tab'=>'storage', 'view'=>$view ) + $args, admin_url( 'admin.php' ) );
@@ -224,7 +225,53 @@ function syndamorph_storage_render_fonts(): void {
     $native = is_file( ABSPATH . 'wp-admin/font-library.php' )
         ? admin_url( 'font-library.php' ) : admin_url( 'site-editor.php?path=%2Fwp_global_styles' );
     ?>
-    <h2>Reusable fonts</h2>
+
+    <h2>Private preview fonts</h2>
+    <p>Site administrators can reuse these files in the local proof renderer. They are not installed as webfonts, are not in the Media Library, and are never included in a portable export. Store only files you have permission to use for this purpose. Database backups can contain these files.</p>
+    <?php if ( syndamorph_private_fonts_allowed() ) :
+        $result = $_GET['private_result'] ?? '';
+        $messages = array( 'saved'=>'Private font saved.', 'verified'=>'The local Chromium renderer loaded and verified the face.',
+            'removed'=>'Private font removed.', 'renderer'=>'Local font proof failed. The shared renderer was not contacted.',
+            'invalid'=>'The private font request could not be completed.', 'sm_private_font_type'=>'Choose a valid font and face settings.',
+            'sm_private_font_conflict'=>'A different file exists for that face. Remove it explicitly before replacing it.',
+            'sm_private_font_capacity'=>'Private font storage is full or unavailable.',
+            'sm_private_font_busy'=>'Private font storage is busy. Retry shortly.' );
+        if ( is_string( $result ) && isset( $messages[$result] ) ) :
+            ?> <p role="status"><?php echo esc_html( $messages[$result] ); ?></p> <?php
+        endif;
+        $action = admin_url( 'admin-post.php' );
+        ?>
+      <form class="sm-storage-form" method="post" action="<?php echo esc_url( $action ); ?>" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="syndamorph_private_font">
+        <input type="hidden" name="operation" value="upload">
+        <?php wp_nonce_field( 'syndamorph_private_font' ); ?>
+        <label for="sm-private-family">Family</label><input id="sm-private-family" name="family" type="text" required maxlength="64">
+        <label for="sm-private-weight">Weight</label><input id="sm-private-weight" name="weight" type="number" value="400" min="1" max="1000" required>
+        <label for="sm-private-style">Style</label>
+        <select id="sm-private-style" name="face_style"><option value="normal">Normal</option><option value="italic">Italic</option></select>
+        <label for="sm-private-file">Font file</label>
+        <input id="sm-private-file" name="private_font" type="file" accept=".woff,.woff2,.otf,.ttf" required>
+        <button type="submit" class="button button-primary">Store private font</button>
+        <small>256 KiB per face. This does not change the website’s typography.</small>
+      </form>
+      <ul class="sm-storage-list">
+        <?php foreach ( syndamorph_private_font_ids() as $id ) :
+            $face = syndamorph_private_font_record( $id );
+            if ( ! $face ) { continue; } ?>
+          <li><strong><?php echo esc_html( $face['family'] ); ?></strong>
+            <span><?php echo esc_html( $face['weight'] . ' ' . $face['style'] ); ?></span>
+            <form method="post" action="<?php echo esc_url( $action ); ?>">
+              <input type="hidden" name="action" value="syndamorph_private_font">
+              <input type="hidden" name="font_id" value="<?php echo esc_attr( $id ); ?>">
+              <?php wp_nonce_field( 'syndamorph_private_font' ); ?>
+              <button name="operation" value="preview" class="button">Verify local render</button>
+              <button name="operation" value="remove" class="button">Remove private font</button>
+            </form>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+    <h2>Publishable webfonts</h2>
     <p>Upload approved webfonts through the WordPress Font Library. Adding a face does not set it as the site default. Removing one can change saved blocks that use it.</p>
     <p>Only use files licensed for web embedding on this site. A desktop font or a font detected in a reference does not grant permission to reuse it.</p>
     <p><a class="button button-primary" href="<?php echo esc_url( $native ); ?>">Upload fonts in WordPress</a></p>
