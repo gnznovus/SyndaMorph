@@ -2,6 +2,7 @@
 /** Persistent site assets and fonts. Nothing is attached to a production job. */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/production-fonts.php';
+require_once __DIR__ . '/storage-media.php';
 
 function syndamorph_storage_url( string $view='assets', array $args=array() ): string {
     return add_query_arg( array( 'page'=>'syndamorph', 'tab'=>'storage', 'view'=>$view ) + $args, admin_url( 'admin.php' ) );
@@ -42,13 +43,19 @@ add_action( 'admin_post_syndamorph_storage_upload', static function (): void {
     if ( empty( $type['ext'] ) || !in_array( $type['type'] ?? null, $mimes, true ) ) { syndamorph_storage_upload_result( 'type' ); }
     $hash = hash_file( 'sha256', $file['tmp_name'] );
     if ( $hash === false ) { syndamorph_storage_upload_result( 'error' ); }
-    $existing = get_posts( array( 'post_type'=>'attachment', 'post_status'=>'inherit', 'numberposts'=>1,
-        'fields'=>'ids', 'meta_key'=>'_sm_storage_sha256', 'meta_value'=>$hash ) );
-    if ( $existing ) { syndamorph_storage_upload_result( 'exists' ); }
-    $id = media_handle_upload( 'sm_storage_file', 0, array(), array( 'test_form'=>false, 'mimes'=>$mimes ) );
-    if ( is_wp_error( $id ) || !$id ) { syndamorph_storage_upload_result( 'error' ); }
-    update_post_meta( $id, '_sm_storage_sha256', $hash );
-    syndamorph_storage_upload_result( 'saved' );
+    $result = syndamorph_storage_with_asset_lock( $hash, static function () use ( $hash, $type, $bytes, $mimes ): string {
+        $id = syndamorph_storage_find_reusable_media( $hash, $type['type'], $bytes );
+        if ( $id ) {
+            update_post_meta( $id, '_sm_storage_pinned', '1' );
+            return 'exists';
+        }
+        $id = media_handle_upload( 'sm_storage_file', 0, array(), array( 'test_form'=>false, 'mimes'=>$mimes ) );
+        if ( is_wp_error( $id ) || !$id ) { return 'error'; }
+        update_post_meta( $id, '_sm_storage_sha256', $hash );
+        update_post_meta( $id, '_sm_storage_fingerprint', $hash );
+        return 'saved';
+    } );
+    syndamorph_storage_upload_result( $result );
 } );
 
 /** Pin an existing attachment without copying or changing the underlying file. */
@@ -79,6 +86,7 @@ add_action( 'admin_post_syndamorph_storage_pin', static function (): void {
         !metadata_exists( 'post', $id, '_sm_storage_pinned' ) ) {
         syndamorph_storage_upload_result( 'error' );
     }
+    syndamorph_storage_index_attachment( $id );
     syndamorph_storage_upload_result( 'pinned' );
 } );
 
@@ -135,7 +143,8 @@ function syndamorph_storage_render_assets( bool $picking = false ): void {
         ),
     ) + ( $picking ? array( 'post_mime_type'=>array_values( array_unique( $visible ) ),
         'post__in'=> $visible ? array() : array( 0 ) ) : array() ) );
-    $notice = array( 'saved'=>'Asset saved to Storage and the WordPress Media Library.', 'exists'=>'This file is already in Storage.',
+    $notice = array( 'saved'=>'Asset saved to Storage and the WordPress Media Library.', 'exists'=>'Identical original found in Media Library and reused in Storage.',
+        'busy'=>'Another upload is saving this file. Please retry in a moment.',
         'pinned'=>'Asset added to Storage. The original Media Library entry is unchanged.',
         'pinned_already'=>'This asset is already in Storage.',
         'unavailable'=>'That Media Library asset is unavailable or not supported by Storage.',
