@@ -547,6 +547,7 @@ function syndamorph_design_css_finish(array $checkpoint,string $reply) {
 
 function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bool $useLearning=true,?array $source=null,
     ?float $budgetLimit=null,?float $workingLimit=null,?array $resume=null) {
+    $syndaKitRegistry=$resume===null?syndamorph_syndakit_agent_snapshot():array();
     $GLOBALS['syndamorph_production_tool_cache']=array();
     $GLOBALS['syndamorph_production_artifact_versions']=array();
     $GLOBALS['syndamorph_production_meeting_count']=0;
@@ -651,12 +652,13 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $prefix=syndamorph_production_cached_contract();
     if($source!==null)$prefix=str_replace('Use a heading and meaningful CTA.','Keep the source headings and any existing CTA.',$prefix);
     $call=static function(string $role,string $instruction,array $context,int $cap,array $images=array(),string $stage='',
-        float $nextAllowance=0.0,array $toolArtifacts=array()) use (&$call,$verifyResumeBaseline,&$usage,&$metrics,&$events,&$calls,&$unmeteredReserve,$provider,$model,$in,$out,$max,$cutoff,$stream,$on_event,$prefix,$viewports,$scopeRegion,$validatorRecovery,&$validationPending) {
+        float $nextAllowance=0.0,array $toolArtifacts=array()) use (&$call,$syndaKitRegistry,$verifyResumeBaseline,&$usage,&$metrics,&$events,&$calls,&$unmeteredReserve,$provider,$model,$in,$out,$max,$cutoff,$stream,$on_event,$prefix,$viewports,$scopeRegion,$validatorRecovery,&$validationPending) {
         $stage=$stage ?: $role;
         $planning=in_array($stage,array('plan_design','plan_feasibility','plan_agreement'),true);
         $meetingStage=str_starts_with($stage,'meeting_');
         $toolArtifacts+=array('reference'=>is_string($context['reference']??null)?$context['reference']:
             ($GLOBALS['syndamorph_current_reference']??null),'viewports'=>$viewports);
+        if($syndaKitRegistry&&!$planning)$toolArtifacts['syndaKitRegistry']=$syndaKitRegistry;
         $control=syndamorph_job_control_gate();
         if(is_wp_error($control))return $control;
         $cached=syndamorph_job_resume_take($role,$stage);
@@ -694,6 +696,8 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         $encoded=wp_json_encode($context);
         if (!is_string($encoded) || strlen($encoded)>$contextLimit) return new WP_Error('sm_team_context','Agent context exceeds safe limit.',array('stage'=>'context','role'=>$role,'task'=>$stage,'completedCalls'=>$calls));
         $system=syndamorph_production_task_context($role,$stage).syndamorph_production_extra_instructions($role)."\n".$instruction;
+        if(isset($context['availableTools']['syndakit.match'])&&empty($context['toolEvidence']))
+            $system.="\nFor a room-card component only, check syndakit.match before proposing generated cards. Include every required behavior, especially a linked gallery or details. Use the result as a recommendation; do not emit unapproved block types, bypass QA, or claim a live render.";
         if(!$planning&&is_string($toolArtifacts['reference']??null))$system.=syndamorph_evidence_agent_guidance();
         if(!$meetingStage)$system.=syndamorph_production_meeting_contract();
         if(!$planning)$system.="\nIf a concrete uncertainty requires one of the provided read-only availableTools, you may return ONLY JSON ".
@@ -1044,7 +1048,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
 
     $productionPlan=array();
     if(!empty($GLOBALS['syndamorph_collaborative_planning'])&&$archivedAssignment===null&&$nativeReview===null&&$scopeRegion===null){
-        $productionPlan=syndamorph_preplanning_run($brief,$bossBrief,$viewports,$call,$on_event,$sourceContext+$touchContext);
+        $productionPlan=syndamorph_preplanning_run($brief,$bossBrief,$viewports,$call,$on_event,$sourceContext+$touchContext+($syndaKitRegistry?array("optionalRoomAdapter"=>$syndaKitRegistry):array()));
         if(is_wp_error($productionPlan))return $productionPlan;
         if(($productionPlan['action']??null)!=='approve')return $reviewPending('preproduction_plan_needs_review',$assignmentBinding,$ledger,
             array('stage'=>'preproduction_planning','reason'=>$productionPlan['summary'],'executionLimit'=>$productionPlan['executionLimit']??null));

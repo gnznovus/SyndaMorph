@@ -9,3 +9,8 @@ A blank model, missing SyndaKit carousel, removed model, or empty public query k
 - Offline: php tests/syndakit-carousel-test.php.
 - Disposable WordPress with SyndaKit 4.6.0: save and reopen a draft, confirm the embedded fallback blocks remain editable, edit an existing room record and render the same draft again, remove the SyndaKit block registration and confirm the original section renders.
 - Editor UI smoke: transform an actual Group through the block menu, choose Rooms, then save and reopen in the browser. No paid AI needed.
+## Agent matching pilot
+
+Off by default. In Tools → SyndaMorph Agent Tools, an administrator can register the existing destination Rooms type. New collaborative jobs read that mapping once. Collaborative preplanning sees the supported behavior, and Boss, Designer, and Developer can call the read-only syndakit.match tool when deciding how to build a room component. A simple dynamic room-card carousel returns prefer-adapter. A Stay-style linked room gallery/details returns generate-native. The pilot does not automatically emit the adapter block, alter a work order, replace the existing editor opt-in, or award QA evidence. Existing/resumed jobs are out of scope.
+
+Run php tests/syndakit-agent-tools-test.php to replay the real tool request and follow-up with a mocked model response. No model credentials or paid calls are used.

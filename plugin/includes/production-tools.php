@@ -6,14 +6,17 @@ require_once __DIR__.'/production-touch.php';
 require_once __DIR__.'/production-design-evidence.php';
 require_once __DIR__.'/production-inspection-surgery.php';
 require_once __DIR__.'/production-evidence.php';
+require_once __DIR__.'/syndakit-agent-tools.php';
 /** Runtime tool grants are per-role, not per-artifact. */
 function syndamorph_production_tool_grants(string $role): array {
-    return array(
+    $grants=array(
         'boss'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop','playwright.touch'),
         'designer'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop'),
         'developer'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop','compiler.validate','compiler.patch'),
         'validator'=>array('playwright.inspect','artifact.source','playwright.compare','playwright.crop')
     )[$role]??array();
+    if(in_array($role,array('boss','designer','developer'),true))$grants[]='syndakit.match';
+    return $grants;
 }
 function syndamorph_production_tool(string $role,string $name,array $args) {
     if(!in_array($name,syndamorph_production_tool_grants($role),true))
@@ -88,9 +91,14 @@ function syndamorph_production_tool_catalog(string $role,array $artifacts=array(
             'arguments'=>array('width'=>array(1440,768,375),'actions'=>'List of up to five actions using type and the documented target or gesture fields.'),
             'input'=>'Provide width and actions. Use an empty list to inventory controls. Click, hover, drag and scroll-x use a returned target ID. Use scroll-x only when permitsScrollX is true. Drag and scroll-x add dx, scroll adds dy, and resize adds width.');
     }
+    if(!empty($artifacts['syndaKitRegistry']))$catalog['syndakit.match']=array(
+        'purpose'=>'Check whether the admin-registered SyndaKit room-card adapter fits all required component interactions. Prefer it only when the result is prefer-adapter; this does not prove design fidelity or authorize insertion.',
+        'readOnly'=>true,'targets'=>array('destination'),
+        'arguments'=>array('required'=>'List exact needs: dynamic-room-cards, responsive-card-carousel, linked-room-gallery, room-details, other.'),
+        'input'=>'Include all observed requirements. Use other when unsupported or uncertain. A saved Gutenberg fallback and normal QA remain mandatory.');
     // Only advertise executable on-demand adapters. Other shared tools are
     // still invoked directly by the orchestrator during their owning phases.
-    return array_intersect_key($catalog,array_flip(array('playwright.inspect','artifact.source','compiler.validate','playwright.touch')),
+    return array_intersect_key($catalog,array_flip(array('playwright.inspect','artifact.source','compiler.validate','playwright.touch','syndakit.match')),
         array_flip(syndamorph_production_tool_grants($role)));
 }
 function syndamorph_production_tool_evidence(array $samples,string $reason='',array $query=array(),array $identity=array(),array $interaction=array()): array {
@@ -119,6 +127,21 @@ function syndamorph_production_tool_request(string $role,array $request,array $a
     if(!isset($catalog[$name])||!($catalog[$name]['readOnly']??false)||
         !in_array($target,$catalog[$name]['targets'],true))
         return new WP_Error('sm_tool_denied','Requested tool or target is unavailable to this agent.');
+    if($name==='syndakit.match'){
+        $requirements=$request['required']??null;
+        $valid=array('dynamic-room-cards','responsive-card-carousel','linked-room-gallery','room-details','other');
+        if(array_diff(array_keys($request),array('name','reason','target','required'))||!is_array($requirements)||
+            !array_is_list($requirements)||count($requirements)<1||count($requirements)>count($valid)||
+            array_filter($requirements,static fn($item)=>!is_string($item)||!in_array($item,$valid,true))||
+            count(array_unique($requirements))!==count($requirements))
+            return syndamorph_tool_input_error('required','List all required features using the exact catalog choices.');
+        $snapshot=$artifacts['syndaKitRegistry'];
+        $result=syndamorph_syndakit_agent_match($snapshot,$requirements);
+        $receipt=array('tool'=>$name,'role'=>$role,'target'=>$target,'reason'=>$reason,
+            'registrySha256'=>hash('sha256',wp_json_encode($snapshot)),'recommendation'=>$result['recommendation']);
+        if($on_event)$on_event('tool_invocation',$receipt);
+        return array('receipt'=>$receipt,'evidence'=>$result);
+    }
     if($name==='playwright.touch'){
         $unknown=array_values(array_diff(array_keys($request),array('name','target','reason','artifactSha256','width','actions')));
         if($unknown)return syndamorph_tool_input_error((string)$unknown[0],'Unsupported source interaction argument.');
