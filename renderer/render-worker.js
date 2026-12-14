@@ -951,9 +951,10 @@ process.stdin.on('end', async () => {
                     };
                     const before=new Map(candidates.map((el,index)=>[el,{index,indicator:indicator(el)}]));
                     const priorTabIndex=document.body.getAttribute('tabindex');
+                    const priorScroll={left:window.scrollX,top:window.scrollY};
                     document.body.setAttribute('tabindex','-1');
                     document.body.focus();
-                    window.__smKeyboardInspection={before,indicator,priorTabIndex};
+                    window.__smKeyboardInspection={before,indicator,priorTabIndex,priorScroll};
                     return candidates.length;
                 });
                 const keyboardFocus=[];
@@ -987,10 +988,12 @@ process.stdin.on('end', async () => {
                     }
                 } finally {
                     await page.evaluate(()=>{
-                        const {priorTabIndex}=window.__smKeyboardInspection;
+                        const {priorTabIndex,priorScroll}=window.__smKeyboardInspection;
                         if(priorTabIndex===null)document.body.removeAttribute('tabindex');
                         else document.body.setAttribute('tabindex',priorTabIndex);
                         document.activeElement?.blur();
+                        // Tab traversal can scroll a long section. Capture from the authored position.
+                        window.scrollTo({...priorScroll,behavior:'instant'});
                         delete window.__smKeyboardInspection;
                     });
                 }
@@ -1018,7 +1021,7 @@ process.stdin.on('end', async () => {
                 const top=sourceFrames?.[width]??null;
                 const height = top!==null ? await page.evaluate(()=>{
                     const first=[...document.body.children].find(el=>!['STYLE','SCRIPT','TEMPLATE'].includes(el.tagName));
-                    return Math.max(1,Math.round(first?.getBoundingClientRect().bottom??0));
+                    return Math.max(1,Math.round(first ? first.getBoundingClientRect().bottom + window.scrollY : 0));
                 }) : extent === 'section'
                     ? Math.max(1, Math.ceil((snapshot.elements[0]?.rect[1] || 0) + (snapshot.elements[0]?.rect[3] || 0)))
                     : extent === 'page' ? snapshot.height : null;

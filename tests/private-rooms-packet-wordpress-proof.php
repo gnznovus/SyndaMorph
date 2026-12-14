@@ -32,6 +32,7 @@ function syndamorph_scope_reveal_receipt(array $manifest,array $region,array $so
 }
 function syndamorph_rooms_content(array $source,array $receipt): string { return TEST_CONTENT; }
 function syndamorph_native_core_preview(array $blocks): string { return '<div class="sm-rooms-layout"><p>Room specimen</p></div>'; }
+function syndamorph_rooms_visual_slide(string $markup): ?string { return $markup; }
 
 $admins = get_users(['role'=>'administrator','number'=>1]);
 wp_set_current_user(0);

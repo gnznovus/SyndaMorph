@@ -196,7 +196,8 @@ function syndamorph_private_rooms_compare_packet( array $packet, string $expecte
         return syndamorph_private_typography_error( 'packet', 'The Rooms transfer packet is not a passive native layout.' );
     }
     $native = syndamorph_native_core_preview( $blocks );
-    $native = preg_replace( '/data-sm-room-photo="0"/', 'data-sm-room-photo="1"', $native, 1 );
+    $native = syndamorph_rooms_visual_slide( $native );
+    if ( null === $native ) { return syndamorph_private_typography_error( 'markup', 'The native carousel visual state could not be pinned.' ); }
     $out = syndamorph_private_typography_compare( $native, array( 'Beausite Classic'=>array(400,600,700),
         'Beausite Grand'=>array(400), 'Beausite Fit'=>array(700) ), SYNDAMORPH_SOURCE_WIDTHS,
         $packet['reference'], $frames );

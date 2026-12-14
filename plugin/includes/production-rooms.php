@@ -169,6 +169,15 @@ function syndamorph_rooms_content(array $source,array $receipt): ?string {
     return preg_match('/^[A-Za-z][\w-]{0,63}$/D',$anchor)?rtrim($group('sm-rooms-layout',$large.$small,$anchor)):null;
 }
 
+/** The archive shows Photo 2. Set the element state, never a matching CSS selector. */
+function syndamorph_rooms_visual_slide(string $native): ?string {
+    $tags=new WP_HTML_Tag_Processor($native);
+    if(!$tags->next_tag(array('tag_name'=>'DIV','class_name'=>'sm-rooms-carousel'))||
+        $tags->get_attribute('data-sm-room-photo')!=='0')return null;
+    $tags->set_attribute('data-sm-room-photo','1');
+    return $tags->get_updated_html();
+}
+
 function syndamorph_rooms_quality(array $source,array $receipt,string $content) {
     // The recorded Rooms presentation declares these typefaces in its native stylesheet.
     // Report missing local font dependencies before comparing a substituted render.
@@ -184,7 +193,8 @@ function syndamorph_rooms_quality(array $source,array $receipt,string $content) 
     }
     $widths=SYNDAMORPH_SOURCE_WIDTHS;$native=syndamorph_native_core_preview(parse_blocks($content));
     // Capture pinned the second slide, while the recorded runtime starts on the first.
-    $visualNative=preg_replace('/data-sm-room-photo="0"/', 'data-sm-room-photo="1"',$native,1);
+    $visualNative=syndamorph_rooms_visual_slide($native);
+    if($visualNative===null)return new WP_Error('sm_rooms_visual_state','The native carousel visual state could not be pinned.');
     $frames=array();$reference=array();
     foreach($widths as $width){
         $view=$source['variants'][$width];

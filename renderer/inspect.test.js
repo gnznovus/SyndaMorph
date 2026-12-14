@@ -245,3 +245,13 @@ test('font network evidence distinguishes blocked remote attempts from inherited
     assert.deepEqual(blocked.fontNetwork,{version:1,remoteAttempts:1});
     assert.equal(JSON.stringify(blocked.fontNetwork).includes('font-probe.invalid'),false);
 });
+test('saved section crop is independent of keyboard scroll to a low control',async()=>{
+    const html='<!doctype html><style>body,h2{margin:0}main{height:1200px;position:relative}' +
+        'button{position:absolute;top:1080px}button:focus-visible{outline:2px solid red}</style>' +
+        '<main><h2>Recorded section</h2><button>Late action</button></main>';
+    const got=await request('/inspect',html,[1440],{extent:'section',sourceFrames:{1440:3995.46875}});
+    const view=got.evidence[0];
+    assert.equal(view.extent,1200);
+    assert.equal(view.sourceFrame.screenshotTop,3995);
+    assert.ok(view.snapshot.keyboardFocus.some(item=>item.text==='Late action'&&item.keyboardFocused));
+});
