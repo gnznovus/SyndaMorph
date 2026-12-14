@@ -35,7 +35,7 @@ function zip(entries) {
     return Buffer.concat([...files, ...directory, end]);
 }
 
-function portableFixture({ badHash = false, extra = [], nativeStyle } = {}) {
+function portableFixture({ badHash = false, extra = [], nativeStyle, fontRequirements } = {}) {
     const path = 'items/pattern-smoke.blocks.html';
     const content = '<!-- wp:paragraph --><p>Gateway portable smoke</p><!-- /wp:paragraph -->';
     const manifest = {
@@ -44,6 +44,7 @@ function portableFixture({ badHash = false, extra = [], nativeStyle } = {}) {
         items: [{ id: 'pattern-smoke', kind: 'pattern', title: 'Gateway portable smoke', slug: 'gateway-portable-smoke',
             content: path, blocks: 1, regions: null, canvas: 'native', style: null }],
     };
+    if (fontRequirements !== undefined) manifest.fontRequirements = fontRequirements;
     if (nativeStyle) {
         const style = 'items/pattern-smoke.css';
         manifest.items[0].style = style;

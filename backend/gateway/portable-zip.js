@@ -63,13 +63,28 @@ async function validatePortableZip(filename) {
         const { content } = await readEntry(zip, entries.get('manifest.json'), true);
         const manifest = JSON.parse(content);
         entries.delete('manifest.json');
-        requireValid(hasKeys(manifest, ['schema', 'type', 'items', 'files', 'media', 'components']) &&
+        const keys = ['schema', 'type', 'items', 'files', 'media', 'components'];
+        if (Object.hasOwn(manifest, 'fontRequirements')) keys.push('fontRequirements');
+        requireValid(hasKeys(manifest, keys) &&
             manifest.schema === 2 && manifest.type === 'wordpress-portable-content' &&
             Array.isArray(manifest.items) && manifest.items.length > 0 && manifest.items.length <= 40 &&
             object(manifest.files) && Object.keys(manifest.files).length === entries.size &&
             object(manifest.media) && object(manifest.components) && Object.keys(manifest.components).length <= 20);
         for (const [name, version] of Object.entries(manifest.components)) {
             requireValid(itemId.test(name) && Number.isSafeInteger(version) && version > 0);
+        }
+        const fonts = manifest.fontRequirements ?? {};
+        const seenFonts = new Set();
+        requireValid(!Object.hasOwn(manifest, 'fontRequirements') ||
+            (object(manifest.fontRequirements) && Object.keys(fonts).length > 0 && Object.keys(fonts).length <= 64));
+        for (const [path, face] of Object.entries(fonts)) {
+            requireValid(hasKeys(face, ['family', 'style', 'weight']) &&
+                typeof face.family === 'string' && /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/.test(face.family) &&
+                ['normal', 'italic'].includes(face.style) && typeof face.weight === 'string' &&
+                /^(?:[1-9][0-9]{0,2}|1000)(?: (?:[1-9][0-9]{0,2}|1000))?$/.test(face.weight));
+            const [min, max] = face.weight.split(' ').map(Number);
+            requireValid((max === undefined || min < max) && !entries.has(path) &&
+                path === 'assets/' + createHash('sha256').update([face.family, face.style, face.weight].join('\n')).digest('hex') + '.woff2');
         }
         const styles = new Map();
         for (const [name, entry] of entries) {
@@ -105,8 +120,16 @@ async function validatePortableZip(filename) {
             requireValid(!/[\\\x00-\x08\x0b\x0c\x0e-\x1f]|<\s*[/!a-z]|\/\*|(?:https?|data|javascript)\s*:|(?:image-set|src|image|expression)\s*\(/i.test(css));
             const unmatched = css.replace(/(?<![\w-])url\s*\(([^)]*)\)/gi, (_, url) => {
                 const asset = url.slice('sm-asset:'.length);
-                requireValid(url.startsWith('sm-asset:') && ['image', 'font'].includes(kindFor(asset)) && entries.has(asset));
-                requested.add(asset);
+                requireValid(url.startsWith('sm-asset:') && ['image', 'font'].includes(kindFor(asset)));
+                if (Object.hasOwn(fonts, asset)) {
+                    const face = fonts[asset];
+                    requireValid(css.includes('@font-face{font-family:"' + face.family + '";font-style:' + face.style +
+                        ';font-weight:' + face.weight + ';src:url(' + url + ') format("woff2")}'));
+                    seenFonts.add(asset);
+                } else {
+                    requireValid(entries.has(asset));
+                    requested.add(asset);
+                }
                 return '';
             });
             requireValid(!/(?<![\w-])url\s*\(/i.test(unmatched) && !/@(?!media\b|supports\b|font-face\b|keyframes\b|container\b)/i.test(css));
@@ -122,7 +145,7 @@ async function validatePortableZip(filename) {
             urls.add(media.sourceUrl);
             requested.add(media.path);
         }
-        requireValid(requested.size === entries.size);
+        requireValid(requested.size === entries.size && seenFonts.size === Object.keys(fonts).length);
     } finally {
         zip.close();
     }

@@ -201,7 +201,34 @@ function syndamorph_portable_bind_layout(string $document, string $css, array $b
         static fn(array $match): string => '.' . $replacements[$match[1]], $css);
 }
 
-function syndamorph_portable_styles(array &$files, WP_Post $post, array $record, array $blocks, string &$content): string {
+
+/** Only explicitly approved webfont bytes may leave the producer. */
+function syndamorph_portable_export_fonts(string $css, array &$files, array &$requirements, array $approved): string {
+    $pattern = '~@font-face\{font-family:"([A-Za-z0-9][A-Za-z0-9 ._-]{0,63})";font-style:(normal|italic);font-weight:([0-9]{1,4}(?: [0-9]{1,4})?);src:url\(data:font/(woff2?|otf|ttf);base64,([A-Za-z0-9+/=]+)\) format\("(woff2?|opentype|truetype)"\)\}~';
+    $result = preg_replace_callback($pattern, static function (array $match) use (&$files, &$requirements, $approved): string {
+        [, $family, $style, $weight, $ext, $encoded, $format] = $match;
+        $data = base64_decode($encoded, true);
+        if ($data === false) throw new RuntimeException('A selected local font could not be decoded.');
+        $digest = hash('sha256', $data);
+        if (in_array($ext, array('woff', 'woff2'), true) && in_array($digest, $approved, true)) {
+            $path = "assets/$digest.$ext";
+            syndamorph_portable_add_file($files, $path, 'font', $data);
+        } else {
+            $key = hash('sha256', "$family\n$style\n$weight");
+            $path = "assets/$key.woff2";
+            $requirements[$path] = array('family' => $family, 'style' => $style, 'weight' => $weight);
+            $format = 'woff2'; // Destination resolution removes this placeholder hint.
+        }
+        return '@font-face{font-family:"'.$family.'";font-style:'.$style.';font-weight:'.$weight.
+            ';src:url(sm-asset:'.$path.') format("'.$format.'")}';
+    }, $css);
+    if (!is_string($result) || preg_match('~(?:data\s*:\s*font/|\bbase64\s*,)~i', $result)) {
+        throw new RuntimeException('An unrecognized inline font or binary cannot be exported.');
+    }
+    return $result;
+}
+
+function syndamorph_portable_styles(array &$files, WP_Post $post, array $record, array $blocks, string &$content, array &$font_requirements, array $approved_webfonts): string {
     $index = 0;
     $document = $record
         ? syndamorph_scope_page_document($post, $record, syndamorph_portable_layout_blocks($blocks, $index))
@@ -232,23 +259,14 @@ function syndamorph_portable_styles(array &$files, WP_Post $post, array $record,
     if ($record) {
         $css = syndamorph_portable_bind_layout($document, $css, $blocks, $content);
     }
-    $css = preg_replace_callback('~url\(data:font/(woff2?|otf|ttf);base64,([A-Za-z0-9+/=]+)\)~',
-        static function (array $match) use (&$files): string {
-            $data = base64_decode($match[2], true);
-            if ($data === false) {
-                throw new RuntimeException('A selected local font could not be decoded.');
-            }
-            $path = 'assets/' . hash('sha256', $data) . '.' . $match[1];
-            syndamorph_portable_add_file($files, $path, 'font', $data);
-            return 'url(sm-asset:' . $path . ')';
-        }, $css);
+    $css = syndamorph_portable_export_fonts($css, $files, $font_requirements, $approved_webfonts);
     $circle = 'url(\'data:image/svg+xml;utf8,<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="50"/></svg>\')';
     $css = str_replace(array($circle, '\\2016', '\\25B6'),
         array('radial-gradient(circle closest-side,#000 99%,transparent 100%)', '‖', '▶'), $css);
     return trim(preg_replace('~/\*.*?\*/~s', '', $css));
 }
 
-function syndamorph_export_portable_content(array $ids, string $destination): array {
+function syndamorph_export_portable_content(array $ids, string $destination, array $approved_webfonts = array()): array {
     if (!$ids || count($ids) > 40 || count(array_unique($ids)) !== count($ids) || is_file($destination)) {
         throw new InvalidArgumentException('Provide distinct selected WordPress IDs and a new private ZIP path.');
     }
@@ -256,7 +274,7 @@ function syndamorph_export_portable_content(array $ids, string $destination): ar
         throw new RuntimeException('WordPress, SyndaMorph, and PHP ZipArchive must be loaded.');
     }
     $versions = require dirname(__DIR__) . '/runtime/components.php';
-    $files = $items = $media = $components = array();
+    $files = $items = $media = $components = $font_requirements = array();
     foreach ($ids as $source_id) {
         $post = is_int($source_id) && $source_id > 0 ? get_post($source_id) : null;
         if (!$post || !in_array($post->post_type, array('page', 'wp_block'), true) ||
@@ -287,7 +305,10 @@ function syndamorph_export_portable_content(array $ids, string $destination): ar
             $components['production-canvas'] = $versions['production-canvas'];
         }
         $portable_content = $post->post_content;
-        $css = syndamorph_portable_styles($files, $post, $record ?: array(), $blocks, $portable_content);
+        if (preg_match('~(?:data\s*:\s*font/|\bbase64\s*,)~i', html_entity_decode($portable_content, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) {
+            throw new RuntimeException('A selected block contains inline binary data and cannot be exported.');
+        }
+        $css = syndamorph_portable_styles($files, $post, $record ?: array(), $blocks, $portable_content, $font_requirements, $approved_webfonts);
         $style = $css === '' ? null : "items/$local_id.css";
         if ($style !== null) {
             syndamorph_portable_add_file($files, $style, 'style', $css);
@@ -313,6 +334,13 @@ function syndamorph_export_portable_content(array $ids, string $destination): ar
         'schema' => 2, 'type' => 'wordpress-portable-content', 'items' => $items,
         'files' => $inventory, 'media' => (object) $media, 'components' => (object) $components,
     );
+    if ($font_requirements) {
+        ksort($font_requirements, SORT_STRING);
+        if (count($font_requirements) > 64 || array_intersect_key($files, $font_requirements)) {
+            throw new RuntimeException('The package has conflicting or too many font requirements.');
+        }
+        $manifest['fontRequirements'] = (object) $font_requirements;
+    }
     $encoded = wp_json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if (!is_string($encoded) || strlen($encoded) > 65536 || count($files) > 160 ||
         array_sum(array_column($inventory, 'bytes')) + strlen($encoded) > 32 * 1024 * 1024) {

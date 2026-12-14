@@ -19,6 +19,14 @@ The isolated production canvas preserves the selected page's stylesheet. The exp
 
 Unpacker identifies a previously installed item using its content, item metadata, stylesheet, and selected dependency identities. It reuses that WordPress record when the item arrives in a larger selection and retains the user's edits. Reused attachments are verified against their local bytes. Unpacker stages new records as drafts and reverses its changes if installation fails. Patterns become available in the inserter when installation finishes.
 
+## Font handoff
+
+New exports reference destination fonts by default. The optional `fontRequirements` map declares each destination-only font marker with its exact family, weight (or variable range), and style. The marker is a digest of those three fields, not a digest or URL of the private font. It is not a ZIP entry. Both Gateway and Unpacker reject unknown, orphaned, descriptor-mismatched, or bundled destination-only markers. Update both together before sending a ZIP with this field; older consumers reject it.
+
+To bundle a publishable WOFF or WOFF2, pass an explicit list of its SHA-256 byte hashes as the third argument to `syndamorph_export_portable_content`. This is an operator attestation that those exact files may be delivered to and served from the destination. OTF/TTF never bundle through this opt-in. Legacy schema-2 packages continue to import unchanged.
+
+Unpacker resolves destination bindings only against same-origin, on-disk theme and WordPress Font Library faces. It does not fetch fonts from the producer. An exact declaration takes precedence over a covering variable range; missing or ambiguous faces stop installation before any records or files are written. Install or choose the approved face on the destination and retry. Pages still stage as drafts. This preflight does not add a font mapping UI or change where producer preview fonts are stored.
+
 ## Local fixture and Runtime
 
 Run the exporter in PHP CLI with WordPress and SyndaMorph loaded. The exporter requires PHP ZipArchive and a private output directory. For example, evaluate this with a local WordPress CLI bootstrap.
