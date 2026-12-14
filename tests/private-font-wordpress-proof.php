@@ -4,7 +4,7 @@ declare(strict_types=1);
 $root = getenv('SM_PRIVATE_TEST_WP_ROOT');
 $module = getenv('SM_PRIVATE_TEST_MODULE');
 $stage = $argv[1] ?? '';
-if (!$root || !$module || !in_array($stage, ['setup','again','cleanup'], true)) throw new RuntimeException('Missing disposable test options.');
+if (!$root || !$module || !in_array($stage, ['setup','again','compare','cleanup'], true)) throw new RuntimeException('Missing disposable test options.');
 $GLOBALS['wp_filter']['option_active_plugins'][5][] = ['function'=>static fn() => [], 'accepted_args'=>0];
 require rtrim($root, '/') . '/wp-load.php';
 require_once $module . '/storage-private-fonts.php';
@@ -42,8 +42,42 @@ priv_check(syndamorph_private_font_record($id) === null, 'Anonymous private read
 priv_check(is_wp_error(syndamorph_private_font_store('No Public', '400', 'normal', 'woff2', $bytes)), 'Anonymous upload accepted');
 priv_check(is_wp_error(syndamorph_private_font_proof($id)), 'Anonymous private render accepted');
 wp_set_current_user($admin);
+remove_action( 'shutdown', '_wp_cron' );
 // Deliberately trip the old bridge if accidentally called. The local renderer path must not use it.
 add_filter('pre_http_request', static function() { throw new RuntimeException('WordPress/shared HTTP transport received the private proof.'); });
+if ($stage === 'compare') {
+    require_once $module . '/storage-private-font-compare.php';
+    $words = 'Independent typography preview with long room titles and descriptions';
+    $before = '<style>body{margin:0}main{padding:20px;font:400 30px/1.25 "' . $family . '",monospace}</style><main>' . $words . '</main>';
+    $need = [$family => [400]];
+    $widths = [1440,768,375];
+    $negative = syndamorph_private_typography_compare($before, [$family => [700]], $widths);
+    priv_check(is_wp_error($negative) && $negative->get_error_code() === 'sm_private_typography_missing', 'Missing exact face not identified');
+    $negative = syndamorph_private_typography_compare('<script type="application/json">{}</script>'.$before, $need, $widths);
+    priv_check(is_wp_error($negative) && $negative->get_error_code() === 'sm_private_typography_markup', 'Active markup not refused');
+
+    $reference = [];
+    $policy = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' .
+        "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'" . '">';
+    foreach ($widths as $w) {
+        $rendered = syndamorph_private_font_inspect_local(wp_json_encode(['html'=>$policy.$before, 'extent'=>'section',
+            'inspectionProtocol'=>2,'viewports'=>[$w]]));
+        priv_check(is_array($rendered) && isset($rendered['evidence'][0]['screenshot']), 'Baseline screenshot missing');
+        $reference[] = $rendered['evidence'][0];
+    }
+    $comparison = syndamorph_private_typography_compare($before, $need, $widths, $reference);
+    priv_check(is_array($comparison) && $comparison['status'] === 'diagnostic_only' &&
+        array_column($comparison['views'], 'width') === $widths, is_wp_error($comparison) ?
+            $comparison->get_error_message() . ' ' . wp_json_encode($comparison->get_error_data()) : 'Wrong comparison');
+    foreach ($comparison['views'] as $row) {
+        priv_check($row['fallbackAgainstCapture'] === 0.0 && $row['fontOnly'] > 0 && $row['privateAgainstCapture'] === $row['fontOnly'],
+            'Fallback control or font-only difference failed: ' . wp_json_encode($row));
+    }
+    $text = wp_json_encode($comparison);
+    priv_check(!str_contains($text, 'screenshot') && !str_contains($text, 'base64'), 'Diagnostic leaked a frame or payload');
+    echo $text . "\n";
+    exit;
+}
 $receipt = syndamorph_private_font_proof($id);
 priv_check(is_array($receipt) && $receipt === ['status'=>'ready','fontSha256'=>hash('sha256',$bytes),'width'=>768],
     is_wp_error($receipt) ? $receipt->get_error_message() : 'Unexpected proof');

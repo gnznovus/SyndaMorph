@@ -33,6 +33,14 @@ Storage → Fonts accepts preview-only, site-scoped faces from administrators wi
 
 Verify local render sends a fixed specimen and just one face to the authenticated Docker or loopback Chromium endpoint with network assets disabled for the specimen. It returns only a verified load receipt; it never uses the shared-renderer bridge. The shelf intentionally does not change site typography, the public font registry, normal REF acceptance, or any export. Do not export this specimen or add private faces to the normal shared-renderer payload. The private shelf requires local renderer access to produce evidence; it can store a face without it.
 
+The dev-only Rooms diagnostic can read an existing authoritative REF checkpoint on the same WordPress:
+
+```sh
+wp eval-file scripts/private-rooms-typography.php <history-id> <REF-label> --user=<authorized-admin>
+```
+
+It requires the full local source checkpoint and its Rooms replay receipt, not a History summary export. At 1440, 768, and 375 px, it compares the identical passive native markup with fallback fonts and with exact private faces, then compares each against the saved source screenshot. It emits numerical evidence only, never screenshots, markup, or the font data. It fails on missing faces, incomplete receipts, or a renderer build change. It never updates history or publishes anything.
+
 ## Local fixture and Runtime
 
 Run the exporter in PHP CLI with WordPress and SyndaMorph loaded. The exporter requires PHP ZipArchive and a private output directory. For example, evaluate this with a local WordPress CLI bootstrap.

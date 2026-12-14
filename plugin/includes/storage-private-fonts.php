@@ -87,18 +87,21 @@ function syndamorph_private_font_record( string $id ): ?array {
 }
 
 /** Host-owned transport, not the ordinary bridge, renderer fallback or WP HTTP debug hooks. */
-function syndamorph_private_font_inspect_local( string $payload ): ?array {
+function syndamorph_private_font_inspect_local( string $payload, string $route = '/inspect' ): ?array {
+    if ( ! in_array( $route, array( '/inspect', '/compare' ), true ) ||
+        strlen( $payload ) > ( $route === '/inspect' ? 2097152 : 811008 ) ) { return null; }
     $base = syndamorph_internal_base( 'renderer' );
     $token = syndamorph_internal_token( 'renderer' );
     if ( ! $base || ! $token || ! function_exists( 'curl_init' ) ) { return null; }
     $host = parse_url( $base, PHP_URL_HOST );
     $port = parse_url( $base, PHP_URL_PORT );
     if ( $host !== '127.0.0.1' && $host !== 'renderer' ) { return null; }
-    $url = $base . '/inspect';
+    $url = $base . $route;
     $policy = new WP_Http();
     $proxy = new WP_HTTP_Proxy();
     if ( $policy->block_request( $url ) || ( $proxy->is_enabled() && $proxy->send_through_proxy( $url ) ) ) { return null; }
     $output = '';
+    $build = null;
     $options = array(
         CURLOPT_POST=>true, CURLOPT_POSTFIELDS=>$payload, CURLOPT_CONNECTTIMEOUT=>4, CURLOPT_TIMEOUT=>35,
         CURLOPT_PROXY=>'', CURLOPT_NOPROXY=>'*', CURLOPT_FOLLOWLOCATION=>false, CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,
@@ -106,6 +109,10 @@ function syndamorph_private_font_inspect_local( string $payload ): ?array {
             'Content-Type: application/json', 'Accept-Encoding: identity', 'Expect:',
             'X-SyndaMorph-Renderer-Token: ' . $token,
         ),
+        CURLOPT_HEADERFUNCTION=>static function( $handle, string $line ) use ( &$build ): int {
+            if ( preg_match( '/\Ax-syndamorph-renderer-build:\s*([a-f0-9]{64})\s*\z/i', $line, $match ) ) { $build = strtolower( $match[1] ); }
+            return strlen( $line );
+        },
         CURLOPT_WRITEFUNCTION=>static function( $handle, string $chunk ) use ( &$output ): int {
             if ( strlen( $output ) + strlen( $chunk ) > 725000 ) { return 0; }
             $output .= $chunk;
@@ -126,7 +133,7 @@ function syndamorph_private_font_inspect_local( string $payload ): ?array {
         curl_close( $handle );
     }
     $decoded = json_decode( $output, true, 48 );
-    return is_array( $decoded ) ? $decoded : null;
+    return is_array( $decoded ) && is_string( $build ) ? array( 'localRendererBuild'=>$build ) + $decoded : null;
 }
 
 /** Fixed, passive specimen only. Never return response HTML, screenshots, or font bytes. */
