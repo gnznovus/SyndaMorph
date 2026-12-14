@@ -199,6 +199,18 @@
                     window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
                 }));
             }
+            if (row.roomsQa?.passed && manifest.selected === row.id && canSpend()) {
+                const review = node('details');
+                review.append(node('summary','Agent review of verified Rooms'),
+                    node('p','One advisory Validator call via the capped shared backend, up to $0.05. This does not mark the REF Completed.'),
+                    button('Confirm paid Rooms review', async () => {
+                        const result = await request(url(), {action:'review_rooms_artifact',region:row.id,confirmed:true});
+                        if (result.status !== 'advisory_only') throw new Error('The Rooms review receipt was not recorded.');
+                        message.textContent = 'Advisory review: ' + result.review.decision.replaceAll('_',' ') + '. ' + result.review.summary;
+                        manifest = await request(url());
+                    }));
+                entry.append(review);
+            }
             if (row.roomsReplayAvailable && (row.status === 'blocked' || (row.status === 'uncompleted' && row.patternId))) {
                 entry.append(button('Verify native room showcase', async () => {
                     manifest = await request(url(), {action:'stage_rooms',region:row.id});

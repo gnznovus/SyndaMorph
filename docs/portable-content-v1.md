@@ -43,6 +43,12 @@ It requires the full local source checkpoint and its Rooms replay receipt, not a
 
 If the full checkpoint is on a different WordPress, an administrator can choose **Download private Rooms diagnostic** from the selected Rooms checkpoint. Keep the JSON private. It contains native blocks and three source screenshots, not the raw source HTML, original fonts, credentials, or unrelated History. Analyze it on the local WordPress host with the private renderer: `wp eval-file scripts/private-rooms-typography.php packet /private/REF-000008-rooms-diagnostic.json REF-000008 --user=<authorized-admin>`. A packet checksum detects edits in transit, not authenticity; use downloads from the verified source site only. The output is diagnostic-only.
 
+## Advisory review of verified Rooms
+
+After native visual, markup, responsive and interaction QA passes on the authoritative REF host, **Agent review of verified Rooms** allows one explicitly confirmed Validator call on the capped shared backend. The review binds the saved source checkpoint, exact Gutenberg bytes, current Rooms runtime, and measured evidence. The provider gets the native blocks and bounded measurements, not source HTML, font files, or screenshot claims. An advisory result is not a production completion, editor approval, or publication.
+
+The review consumes the existing scope budget. A transport or metering failure is recorded and blocks automatic repeats. The downloadable local diagnostic packet is intentionally not an authority for this paid action. If hosted native QA cannot run with approved fonts and the corrected renderer, the paid review stops before any provider call.
+
 ## Local fixture and Runtime
 
 Run the exporter in PHP CLI with WordPress and SyndaMorph loaded. The exporter requires PHP ZipArchive and a private output directory. For example, evaluate this with a local WordPress CLI bootstrap.

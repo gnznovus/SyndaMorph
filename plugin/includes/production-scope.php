@@ -7,6 +7,7 @@ require_once __DIR__.'/production-image-strip.php';
 require_once __DIR__.'/production-linked-image.php';
 require_once __DIR__.'/production-reveals.php';
 require_once __DIR__.'/production-rooms.php';
+require_once __DIR__.'/production-rooms-agent-review.php';
 require_once __DIR__.'/production-compact.php';
 require_once __DIR__.'/production-scope-header.php';
 require_once __DIR__.'/production-scope-offer.php';
@@ -458,6 +459,14 @@ function syndamorph_scope_status(array $manifest): array {
         }
     }
     unset($region);
+    if(syndamorph_history_latest($manifest['id'],'rooms_agent_review_binding')!==null){
+        $review=syndamorph_history_account($manifest['id']);
+        $manifest['spentUsd']+=$review['estimatedCostUsd'];
+        $manifest['unmeteredReserveUsd']+=$review['unmeteredReserveUsd'];
+        $manifest['outputTokens']+=(int)($review['usage']['outputTokens']??0);
+        $manifest['meteringComplete']=$manifest['meteringComplete']&&$review['meteringComplete'];
+        $manifest['costBounded']=$manifest['costBounded']&&$review['costBounded'];
+    }
     $manifest['spentUsd']=round($manifest['spentUsd'],6);
     return $manifest;
 }
@@ -1964,7 +1973,7 @@ add_action('rest_api_init',static function():void {
         }),
         array('methods'=>'POST','permission_callback'=>$permission,'callback'=>static function(WP_REST_Request $request) {
             $action=$request->get_param('action');
-            if(!in_array($action,array('configure','increase_budget','recapture','run','retry','review_staged','resume_design_review','resume_checkpoint','save_pattern','reuse_section','verify_disclosure','verify_copy_placement','verify_settled_pair','verify_image','stage_image_strip','stage_linked_editorial','stage_reveal_layout','stage_rooms','stage_compact_guarantee','stage_compact_booking','stage_recorded_header','stage_desktop_offer','stage_first_fold','stage_recorded_footer','stage_recorded_newsletter','apply_page_layout','assemble','verify_page'),true))
+            if(!in_array($action,array('configure','increase_budget','recapture','run','retry','review_staged','review_rooms_artifact','resume_design_review','resume_checkpoint','save_pattern','reuse_section','verify_disclosure','verify_copy_placement','verify_settled_pair','verify_image','stage_image_strip','stage_linked_editorial','stage_reveal_layout','stage_rooms','stage_compact_guarantee','stage_compact_booking','stage_recorded_header','stage_desktop_offer','stage_first_fold','stage_recorded_footer','stage_recorded_newsletter','apply_page_layout','assemble','verify_page'),true))
                 return syndamorph_scope_error('action','Invalid scope action.',400);
             return syndamorph_scope_locked(static function()use($request,$action){
                 $manifest=syndamorph_history_latest((int)$request['id'],'scope_manifest');
@@ -2013,6 +2022,10 @@ add_action('rest_api_init',static function():void {
                                 return syndamorph_scope_resume_checkpoint($manifest,$region,array(),null,$workOrderEdits,$wrapId);
                             }
                             return syndamorph_scope_run(syndamorph_scope_status($manifest),$region,$action==='retry');
+                        case 'review_rooms_artifact':
+                            if(true!==$request->get_param('confirmed'))return syndamorph_scope_error('approval','Confirm the paid advisory review.',400);
+                            ignore_user_abort(true);
+                            return syndamorph_scope_review_rooms(syndamorph_scope_status($manifest),$region);
                         case 'save_pattern': return syndamorph_scope_save_pattern($manifest,$region,array(
                             'valid'=>$request->get_param('valid'),'checksum'=>$request->get_param('checksum'),
                             'blockCount'=>$request->get_param('blockCount')));
