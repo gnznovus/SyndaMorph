@@ -75,6 +75,26 @@ function syndamorph_production_font_families(): array {
     return $families;
 }
 
+/** Exact local normal faces for explicit fidelity requirements; no synthesized weights. */
+function syndamorph_production_missing_font_weights(array $required,?array $presets=null): array {
+    $ranges=array();
+    foreach($presets??syndamorph_production_font_families() as $preset){
+        $key=strtolower($preset['name']);
+        foreach($preset['faces'] as $face){
+            if($face['style']!=='normal')continue;
+            $weights=array_map('intval',explode(' ',$face['weight']));
+            $ranges[$key][]=array($weights[0],end($weights));
+        }
+    }
+    $missing=array();
+    foreach($required as $family=>$weights)foreach($weights as $weight){
+        foreach($ranges[strtolower($family)]??array() as [$min,$max])
+            if($min<=$weight&&$weight<=$max)continue 2;
+        $missing[$family][]=$weight;
+    }
+    return $missing;
+}
+
 function syndamorph_production_font_frame(string $html) {
     $css='';$bytes=0;
     // Capture serializes CSS in HTML attributes, where a quoted family uses

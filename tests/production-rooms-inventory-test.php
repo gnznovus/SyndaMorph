@@ -17,6 +17,7 @@ function syndamorph_internal_request($service, $method, $route, $options): array
     return array('status'=>200,'body'=>'{"status":"unknown","reason":"compact_room_scroll_not_reproduced"}');
 }
 require __DIR__.'/../plugin/includes/production-scope-source.php';
+require __DIR__.'/../plugin/includes/production-fonts.php';
 require __DIR__.'/../plugin/includes/production-rooms.php';
 
 function fixture(array $mobileControls): array {
@@ -53,3 +54,21 @@ $GLOBALS['replayRequests']=array();
 $result=syndamorph_rooms_replay($source,array('id'=>'fixture','sourceUrl'=>'https://example.invalid','runtimeSha256'=>'stub','views'=>array()));
 check(is_wp_error($result)&&$result->code==='sm_source_rooms_evidence'&&count($GLOBALS['replayRequests'])===1&&
     $GLOBALS['replayRequests'][0]['kind']==='room-showcase','eligible inventory invokes replay but invalid evidence still blocks');
+
+$weights=array('Beausite Classic'=>array(400,600,700),'Beausite Fit'=>array(700));
+$preset=static fn($name,$faces)=>array('name'=>$name,'faces'=>array_map(
+    static fn($face)=>array('weight'=>$face[0],'style'=>$face[1]),$faces));
+check(syndamorph_production_missing_font_weights($weights,array())===$weights,'missing source families are explicit');
+check(syndamorph_production_missing_font_weights($weights,array(
+    $preset('BEAUSITE CLASSIC',array(array('100 449','normal'),array('450 900','normal'))),
+    $preset('Beausite Fit',array(array('700','normal'))),
+))===array(),'installed static and variable faces meet strict requirements');
+check(syndamorph_production_missing_font_weights($weights,array(
+    $preset('Beausite Classic',array(array('400','normal'),array('700','normal'))),
+    $preset('Beausite Fit',array(array('100 900','italic'))),
+))===array('Beausite Classic'=>array(600),'Beausite Fit'=>array(700)),'synthetic or italic alternatives do not qualify');
+$GLOBALS['replayRequests']=array();
+$preflight=syndamorph_rooms_quality($source,array(),'');
+check(is_wp_error($preflight)&&$preflight->code==='sm_rooms_font_dependencies'&&
+    array_keys($preflight->data['missingFonts'])===array('Beausite Classic','Beausite Grand','Beausite Fit')&&
+    $GLOBALS['replayRequests']===array(),'Rooms reports missing local faces before doing browser QA');

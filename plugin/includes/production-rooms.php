@@ -170,6 +170,18 @@ function syndamorph_rooms_content(array $source,array $receipt): ?string {
 }
 
 function syndamorph_rooms_quality(array $source,array $receipt,string $content) {
+    // The recorded Rooms presentation declares these typefaces in its native stylesheet.
+    // Report missing local font dependencies before comparing a substituted render.
+    $missing=syndamorph_production_missing_font_weights(array(
+        'Beausite Classic'=>array(400,600,700),'Beausite Grand'=>array(400),'Beausite Fit'=>array(700),
+    ));
+    if($missing){
+        $labels=array();foreach($missing as $family=>$weights)$labels[]=$family.' ('.implode(', ',$weights).')';
+        return new WP_Error('sm_rooms_font_dependencies',
+            'Rooms visual QA needs these local webfonts: '.implode('; ',$labels).
+            '. Install the approved faces in Appearance → Fonts, then verify this checkpoint again.',
+            array('status'=>409,'stage'=>'visual_font_preflight','missingFonts'=>$missing));
+    }
     $widths=SYNDAMORPH_SOURCE_WIDTHS;$native=syndamorph_native_core_preview(parse_blocks($content));
     // Capture pinned the second slide, while the recorded runtime starts on the first.
     $visualNative=preg_replace('/data-sm-room-photo="0"/', 'data-sm-room-photo="1"',$native,1);

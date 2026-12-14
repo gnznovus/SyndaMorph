@@ -376,7 +376,7 @@ function syndamorph_inspection_diagnostic(WP_Error $error): array {
     return array('code'=>$error->get_error_code())+array_intersect_key((array)$error->get_error_data(),array_flip(array(
         'stage','expectedWidths','returnedWidths','expectedProtocol','rendererProtocol','rendererBuild',
         'rendererCode','backendError','gatewayMarker','responseType','httpStatus','responseBytes','declaredBytes','evidenceCount','viewport','jsonError','attempts',
-        'retainedWidths','missingWidths','requestedBatches','returnedBatches','batches','previousRendererBuild',
+        'retainedWidths','missingWidths','requestedBatches','returnedBatches','batches','previousRendererBuild','missingFonts',
     )));
 }
 
