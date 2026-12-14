@@ -178,6 +178,53 @@ function syndamorph_rooms_visual_slide(string $native): ?string {
     return $tags->get_updated_html();
 }
 
+
+/** Match real browser interactions to the pinned source receipt at both layout boundaries. */
+function syndamorph_rooms_interaction_evidence(array $checks,array $receipt): array {
+    $probe=array(1440,1024,1023,768,375);
+    $rows=array();
+    $source=$receipt['views'][1440]??array();
+    if(!array_is_list($checks)||array_filter($checks,static fn($row)=>!is_array($row))||
+        array_column($checks,'width')!==$probe||!is_array($source['steps']??null)||
+        !is_array($source['categories']??null)||count($source['steps'])!==12||count($source['categories'])!==4)
+        return array('passed'=>false,'views'=>$checks,'widths'=>array());
+    $expected=array(array(0,0));
+    foreach(array_slice($source['steps'],1,8) as $step){
+        $category=$source['categories'][$step[2]??-1]??array();
+        if(!is_int($step[1]??null)||!is_int($step[2]??null)||!is_string($category['header'][0]??null)||
+            !is_array($category['details']??null))
+            return array('passed'=>false,'views'=>$checks,'widths'=>array());
+        $expected[]=array($step[1],$step[2],$category['header'][0],$category['details']);
+    }
+    foreach($checks as $row){
+        $width=$row['width'];
+        $proof=$row['proof']??null;
+        if($width>=1024){
+            $match=is_array($proof)&&($proof['steps']??null)===$expected&&
+                ($proof['autoplay']??null)===($width===1440)&&($proof['insidePage']??null)===true;
+        }else{
+            $strip=$receipt['views'][$width===1023?768:$width]['strip']??null;
+            $match=is_array($strip)&&$proof===$strip;
+        }
+        $rows[]=array('width'=>$width,'matched'=>$match);
+    }
+    return array('passed'=>!in_array(false,array_column($rows,'matched'),true),'views'=>$checks,'widths'=>$rows);
+}
+
+function syndamorph_rooms_native_interactions(string $native) {
+    $probe=array(1440,1024,1023,768,375);
+    $runtime=syndamorph_rooms_asset('production-rooms-view.js');
+    if($native===''||$runtime==='')
+        return new WP_Error('sm_rooms_renderer','Rooms native interaction markup or runtime is missing.',array('status'=>409));
+    $response=syndamorph_internal_request('renderer','POST','/check-rooms',array('timeout'=>65,'redirection'=>0,'limit_response_size'=>64000,
+        'headers'=>array('Content-Type'=>'application/json'),'body'=>wp_json_encode(array('html'=>$native,
+            'runtime'=>$runtime,'viewports'=>$probe))));
+    $status=is_wp_error($response)?null:wp_remote_retrieve_response_code($response);
+    if($status!==200)return new WP_Error('sm_rooms_renderer','Rooms functional evidence is pending.',array('status'=>409,'httpStatus'=>$status));
+    $proof=json_decode(wp_remote_retrieve_body($response),true)['evidence']??array();
+    return is_array($proof)?$proof:array();
+}
+
 function syndamorph_rooms_quality(array $source,array $receipt,string $content) {
     // The recorded Rooms presentation declares these typefaces in its native stylesheet.
     // Report missing local font dependencies before comparing a substituted render.
@@ -207,25 +254,12 @@ function syndamorph_rooms_quality(array $source,array $receipt,string $content) 
     $sha=hash('sha256',$content);
     $visual=syndamorph_source_visual($reference,$views);
     $responsive=syndamorph_native_responsive_receipt($visualNative,$widths,$views,$build,$sha);
-    $probe=array(1440,1024,1023,768,375);
     $frame=syndamorph_production_font_frame($native);
     if(is_wp_error($frame))return $frame;
-    $response=syndamorph_internal_request('renderer','POST','/check-rooms',array('timeout'=>65,'redirection'=>0,'limit_response_size'=>64000,
-        'headers'=>array('Content-Type'=>'application/json'),'body'=>wp_json_encode(array('html'=>$frame['html'],
-            'runtime'=>syndamorph_rooms_asset('production-rooms-view.js'),'viewports'=>$probe))));
-    $status=is_wp_error($response)?null:wp_remote_retrieve_response_code($response);
-    if($status!==200)return new WP_Error('sm_rooms_renderer','Rooms functional evidence is pending.',array('status'=>409,'httpStatus'=>$status));
-    $checks=json_decode(wp_remote_retrieve_body($response),true)['evidence']??array();
-    $ok=array_column($checks,'width')===$probe;
-    $sourceSteps=$receipt['views'][1440]['steps'];$categories=$receipt['views'][1440]['categories'];
-    $expected=array(array(0,0));
-    foreach(array_slice($sourceSteps,1,8) as $step)
-        $expected[]=array($step[1],$step[2],$categories[$step[2]]['header'][0],$categories[$step[2]]['details']);
-    foreach($checks as $row){
-        $width=$row['width'];$proof=$row['proof']??array();
-        if($width>=1024)$ok=$ok&&($proof['steps']??null)===$expected&&($proof['autoplay']??null)===($width===1440);
-        else $ok=$ok&&$proof===($receipt['views'][$width===1023?768:$width]['strip']??null);
-    }
+    $checks=syndamorph_rooms_native_interactions($frame['html']);
+    if(is_wp_error($checks))return $checks;
+    $functional=syndamorph_rooms_interaction_evidence($checks,$receipt);
+    $ok=$functional['passed'];
     $markup=array('passed'=>true,'views'=>array());
     foreach($views as $view){
         $width=$view['width'];$lite=$view['snapshot']['literal']??array();
@@ -239,5 +273,5 @@ function syndamorph_rooms_quality(array $source,array $receipt,string $content) 
     }
     return array('artifactSha256'=>$sha,'runtimeSha256'=>syndamorph_rooms_fingerprint(),'passed'=>$ok&&$markup['passed']&&
         $visual['passed']&&$responsive['status']==='passed','visual'=>$visual,'markup'=>$markup,'responsive'=>$responsive,
-        'functional'=>array('passed'=>$ok,'views'=>$checks));
+        'functional'=>$functional);
 }
