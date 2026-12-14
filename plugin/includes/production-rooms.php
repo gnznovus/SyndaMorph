@@ -8,11 +8,17 @@ function syndamorph_rooms_inventory(array $source): ?array {
         $view=$source['variants'][$width]??array();
         $inventory=$view['inventory']??array();
         $desktop=$width===1440;
+        $controls=$inventory['controls']??null;
+        $types=is_array($controls)&&array_is_list($controls)&&!array_filter($controls,
+            static fn($control)=>!is_array($control)||!is_string($control['type']??null))?array_column($controls,'type'):null;
+        // The newer capture inventory reports the compact strip as a control.
+        // Eligibility still requires the pinned Rooms wheel, keyboard and inert-label replay.
+        $expected=$desktop?array(array_merge(array_fill(0,5,'button'),array_fill(0,4,'div'))):
+            ($width===375?array(array(),array('horizontal-scroll')):array(array()));
         $words=$inventory['text']??null;
         if(($view['kind']??null)!=='content'||($inventory['assets']??null)!==array()||($inventory['links']??null)!==array()||
             !is_array($words)||!array_is_list($words)||count($words)!==($desktop?28:15)||
-            !is_array($inventory['controls']??null)||array_column($inventory['controls'],'type')!==
-                ($desktop?array_merge(array_fill(0,5,'button'),array_fill(0,4,'div')):array())||
+            !in_array($types,$expected,true)||
             !preg_match('/^(?:[a-z][a-z0-9-]{0,20})?\[(?:data-dc-tpl|id)="[a-zA-Z0-9_-]{1,64}"\]$/D',$view['sourceRef']??'')||
             ($view['facts']['flow']['padding']??null)!==($desktop?'96px 60px 120px':'56px 0px 56px 20px')||
             array_filter($words,static fn($word)=>!is_string($word)||trim($word)===''||mb_strlen($word)>900)||

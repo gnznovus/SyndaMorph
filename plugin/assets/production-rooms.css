@@ -132,12 +132,12 @@
     .sm-rooms-layout h2.sm-rooms-title { font-size: 30px; line-height: 1.05; }
     .sm-rooms-layout .sm-rooms-description { max-width: none; margin-top: 0; font-size: 16px; }
     .sm-rooms-layout .sm-rooms-strip { display: flex; gap: 8px; overflow-x: auto; padding-right: 20px; scrollbar-width: none; }
-    .sm-rooms-layout .sm-rooms-chip { flex: 0 0 auto; padding: 10px 12px; font-size: 14px; font-weight: 600; border: 1px solid #bab6b6; }
+    .sm-rooms-layout .sm-rooms-chip { box-sizing: border-box; flex: 0 0 var(--sm-rooms-chip-width, auto); min-inline-size: 0; overflow-wrap: anywhere; padding: 10px 12px; font: 600 14px/1.55 "Beausite Classic", system-ui, sans-serif; border: 1px solid #bab6b6; }
     .sm-rooms-layout .sm-rooms-chip:first-child { background: #111; color: white; border: none; }
-    .sm-rooms-layout .sm-rooms-chip:nth-child(1) { min-inline-size: 85px; }
-    .sm-rooms-layout .sm-rooms-chip:nth-child(2) { min-inline-size: 86px; }
-    .sm-rooms-layout .sm-rooms-chip:nth-child(3) { min-inline-size: 155px; }
-    .sm-rooms-layout .sm-rooms-chip:nth-child(4) { min-inline-size: 123px; }
+    .sm-rooms-layout .sm-rooms-chip:nth-child(1) { --sm-rooms-chip-width: 85px; }
+    .sm-rooms-layout .sm-rooms-chip:nth-child(2) { --sm-rooms-chip-width: 86px; }
+    .sm-rooms-layout .sm-rooms-chip:nth-child(3) { --sm-rooms-chip-width: 155px; }
+    .sm-rooms-layout .sm-rooms-chip:nth-child(4) { --sm-rooms-chip-width: 123px; }
     .sm-rooms-layout .sm-rooms-mobile-cover { aspect-ratio: 4 / 3; background: #eae7e7; }
     .sm-rooms-layout .sm-rooms-mobile-card { padding-right: 20px; display: flex; flex-direction: column; gap: 12px; }
     .sm-rooms-layout .sm-rooms-name { font-size: 20px; }

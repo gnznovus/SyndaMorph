@@ -318,7 +318,10 @@ function syndamorph_scope_status(array $manifest): array {
             $source=syndamorph_scope_checkpoint($manifest['id'],$region['checkpoint']);
             $region['revealReplayAvailable']=$source!==null&&syndamorph_reveal_layout_inventory($source)!==null;
         }
-        if(!isset($region['roomsReplayAvailable'])&&($region['status']??null)==='blocked'&&
+        // Re-evaluate older captures marked ineligible before Rooms accepted a measured mobile strip.
+        if((!isset($region['roomsReplayAvailable'])||(!$region['roomsReplayAvailable']&&
+            in_array('375px source actions need a native implementation and functional tests (horizontal-scroll).',$region['blockers']??array(),true)))&&
+            ($region['status']??null)==='blocked'&&
             !empty($manifest['referenceArchive']['runtimeSha256'])&&
             in_array('1440px source actions need a native implementation and functional tests (button, div).',$region['blockers']??array(),true)){
             $source=syndamorph_scope_checkpoint($manifest['id'],$region['checkpoint']);
