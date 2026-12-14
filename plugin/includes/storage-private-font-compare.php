@@ -106,7 +106,7 @@ function syndamorph_private_typography_compare( string $native_html, array $requ
 }
 
 /** Uses only an already verified Rooms checkpoint on this WordPress; never replays or writes history. */
-function syndamorph_private_rooms_typography_compare( int $history_id, string $expected_job ) {
+function syndamorph_private_rooms_typography_packet( int $history_id, string $expected_job ) {
     if ( ! syndamorph_private_fonts_allowed() ) { return syndamorph_private_typography_error( 'forbidden', 'Not authorized.' ); }
     if ( $history_id < 1 || ! preg_match( '/\AREF-[0-9]{6,}\z/', $expected_job ) ) {
         return syndamorph_private_typography_error( 'job', 'Provide the expected REF identity.' );
@@ -122,8 +122,6 @@ function syndamorph_private_rooms_typography_compare( int $history_id, string $e
     $receipt = $source ? syndamorph_scope_reveal_receipt( $manifest, $region, $source, true ) : null;
     $content = $receipt ? syndamorph_rooms_content( $source, $receipt ) : null;
     if ( ! is_string( $content ) ) { return syndamorph_private_typography_error( 'checkpoint', 'Verified Rooms evidence is missing or stale.' ); }
-    $native = syndamorph_native_core_preview( parse_blocks( $content ) );
-    $native = preg_replace( '/data-sm-room-photo="0"/', 'data-sm-room-photo="1"', $native, 1 );
     $reference = $frames = array();
     foreach ( SYNDAMORPH_SOURCE_WIDTHS as $width ) {
         $view = $source['variants'][$width] ?? array();
@@ -134,10 +132,78 @@ function syndamorph_private_rooms_typography_compare( int $history_id, string $e
             $bound > 36000 || $top > 36000 || strlen( $shot ) > 400000 ) {
             return syndamorph_private_typography_error( 'checkpoint', 'The stored source image is unavailable.', array( 'width'=>$width ) );
         }
-        $frames[$width] = (float) $top;
+        $frames[] = array( 'width'=>$width, 'top'=>(float) $top );
         $reference[] = array( 'width'=>$width, 'extent'=>(int) round( $bound ), 'screenshot'=>$shot );
     }
+
+    $packet = array( 'type'=>'sm-private-rooms-diagnostic-v1', 'jobId'=>$expected_job,
+        'region'=>$key, 'archiveId'=>$receipt['archiveId'], 'sourceSha256'=>$receipt['sourceSha256'],
+        'artifactSha256'=>hash('sha256',$content), 'content'=>$content,
+        'frames'=>$frames, 'reference'=>$reference );
+    return $packet + array( 'packetSha256'=>hash( 'sha256', wp_json_encode( $packet, JSON_UNESCAPED_SLASHES ) ) );
+}
+
+/** A checksum detects transit damage; it is not remote authority or a production receipt. */
+function syndamorph_private_rooms_compare_packet( array $packet, string $expected_job ) {
+    if ( ! syndamorph_private_fonts_allowed() ) { return syndamorph_private_typography_error( 'forbidden', 'Not authorized.' ); }
+    $expected_keys = array( 'type','jobId','region','archiveId','sourceSha256','artifactSha256','content','frames','reference','packetSha256' );
+    if ( array_keys( $packet ) !== $expected_keys || $packet['type'] !== 'sm-private-rooms-diagnostic-v1' ||
+        ! preg_match( '/\AREF-[0-9]{6,}\z/', $expected_job ) || $packet['jobId'] !== $expected_job ||
+        ! is_string( $packet['region'] ) || ! preg_match( '/\A[a-f0-9]{24}\z/', $packet['region'] ) ||
+        ! is_string( $packet['content'] ) || strlen( $packet['content'] ) > 100000 ||
+        ! is_array( $packet['frames'] ) || array_column( $packet['frames'], 'width' ) !== SYNDAMORPH_SOURCE_WIDTHS ||
+        ! is_array( $packet['reference'] ) || array_column( $packet['reference'], 'width' ) !== SYNDAMORPH_SOURCE_WIDTHS ) {
+        return syndamorph_private_typography_error( 'packet', 'Invalid or wrong REF transfer packet.' );
+    }
+    foreach ( array( 'archiveId','sourceSha256','artifactSha256','packetSha256' ) as $key ) {
+        if ( ! is_string( $packet[$key] ) || ! preg_match( '/\A[a-f0-9]{64}\z/', $packet[$key] ) ) {
+            return syndamorph_private_typography_error( 'packet', 'The transfer packet does not identify its evidence.' );
+        }
+    }
+    $digest = $packet['packetSha256'];
+    unset( $packet['packetSha256'] );
+    $encoded = wp_json_encode( $packet, JSON_UNESCAPED_SLASHES );
+    if ( ! is_string( $encoded ) || ! hash_equals( $digest, hash( 'sha256', $encoded ) ) ||
+        ! hash_equals( $packet['artifactSha256'], hash( 'sha256', $packet['content'] ) ) ) {
+        return syndamorph_private_typography_error( 'packet', 'The Rooms transfer packet checksum does not match.' );
+    }
+    $frames = array();
+    foreach ( $packet['reference'] as $index => $ref ) {
+        $frame = $packet['frames'][$index];
+        $top = $frame['top'] ?? null;
+        if ( array_keys( $frame ) !== array( 'width','top' ) ||
+            array_keys( $ref ) !== array( 'width','extent','screenshot' ) || ! is_int( $ref['extent'] ) ||
+            $ref['extent'] < 1 || $ref['extent'] > 36000 || ! is_string( $ref['screenshot'] ) ||
+            strlen( $ref['screenshot'] ) > 400000 || ! preg_match( '~\A/9j/[A-Za-z0-9+/=]+\z~', $ref['screenshot'] ) ||
+            ( ! is_int( $top ) && ! is_float( $top ) ) || $top < 0 || $top > 36000 ) {
+            return syndamorph_private_typography_error( 'packet', 'The Rooms transfer packet contains invalid source frames.' );
+        }
+        $frames[$ref['width']] = $top;
+    }
+    $blocks = parse_blocks( $packet['content'] );
+    $stack = $blocks;
+    $count = 0;
+    while ( $stack ) {
+        $block = array_pop( $stack );
+        if ( ++$count > 350 || ( null === $block['blockName'] ? trim( $block['innerHTML'] ) !== '' :
+            ! in_array( $block['blockName'], array( 'core/group','core/heading','core/paragraph' ), true ) ) ) {
+            return syndamorph_private_typography_error( 'packet', 'The Rooms transfer packet contains unexpected blocks.' );
+        }
+        array_push( $stack, ...$block['innerBlocks'] );
+    }
+    if ( ! str_contains( $packet['content'], '"className":"sm-rooms-layout"' ) ||
+        preg_match( '~<\s*(?!/?(?:div|h2|p)\b|!--)[!/a-z]|\bon[a-z]+\s*=|\bstyle\s*=~i', $packet['content'] ) ) {
+        return syndamorph_private_typography_error( 'packet', 'The Rooms transfer packet is not a passive native layout.' );
+    }
+    $native = syndamorph_native_core_preview( $blocks );
+    $native = preg_replace( '/data-sm-room-photo="0"/', 'data-sm-room-photo="1"', $native, 1 );
     $out = syndamorph_private_typography_compare( $native, array( 'Beausite Classic'=>array(400,600,700),
-        'Beausite Grand'=>array(400), 'Beausite Fit'=>array(700) ), SYNDAMORPH_SOURCE_WIDTHS, $reference, $frames );
-    return is_wp_error( $out ) ? $out : $out + array( 'jobId'=>$expected_job, 'artifactSha256'=>hash('sha256',$content) );
+        'Beausite Grand'=>array(400), 'Beausite Fit'=>array(700) ), SYNDAMORPH_SOURCE_WIDTHS,
+        $packet['reference'], $frames );
+    return is_wp_error( $out ) ? $out : $out + array( 'jobId'=>$expected_job, 'artifactSha256'=>$packet['artifactSha256'] );
+}
+
+function syndamorph_private_rooms_typography_compare( int $history_id, string $expected_job ) {
+    $packet = syndamorph_private_rooms_typography_packet( $history_id, $expected_job );
+    return is_wp_error( $packet ) ? $packet : syndamorph_private_rooms_compare_packet( $packet, $expected_job );
 }

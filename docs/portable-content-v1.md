@@ -41,6 +41,8 @@ wp eval-file scripts/private-rooms-typography.php <history-id> <REF-label> --use
 
 It requires the full local source checkpoint and its Rooms replay receipt, not a History summary export. At 1440, 768, and 375 px, it compares the identical passive native markup with fallback fonts and with exact private faces, then compares each against the saved source screenshot. It emits numerical evidence only, never screenshots, markup, or the font data. It fails on missing faces, incomplete receipts, or a renderer build change. It never updates history or publishes anything.
 
+If the full checkpoint is on a different WordPress, an administrator can choose **Download private Rooms diagnostic** from the selected Rooms checkpoint. Keep the JSON private. It contains native blocks and three source screenshots, not the raw source HTML, original fonts, credentials, or unrelated History. Analyze it on the local WordPress host with the private renderer: `wp eval-file scripts/private-rooms-typography.php packet /private/REF-000008-rooms-diagnostic.json REF-000008 --user=<authorized-admin>`. A packet checksum detects edits in transit, not authenticity; use downloads from the verified source site only. The output is diagnostic-only.
+
 ## Local fixture and Runtime
 
 Run the exporter in PHP CLI with WordPress and SyndaMorph loaded. The exporter requires PHP ZipArchive and a private output directory. For example, evaluate this with a local WordPress CLI bootstrap.

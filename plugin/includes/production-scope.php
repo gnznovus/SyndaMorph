@@ -1932,6 +1932,15 @@ add_action('rest_api_init',static function():void {
         array('methods'=>'GET','permission_callback'=>$permission,'callback'=>static function(WP_REST_Request $request) {
             $manifest=syndamorph_history_latest((int)$request['id'],'scope_manifest');
             if(!$manifest)return syndamorph_scope_error('missing','Scope checkpoint not found.',404);
+            if ($request->get_param('private_rooms_diagnostic') === '1') {
+                require_once __DIR__ . '/storage-private-font-compare.php';
+                $packet = syndamorph_private_rooms_typography_packet( (int) $request['id'], (string) $request->get_param('job') );
+                if (is_wp_error($packet)) return $packet;
+                $response = rest_ensure_response($packet);
+                $response->header('Cache-Control','private, no-store');
+                $response->header('X-Content-Type-Options','nosniff');
+                return $response;
+            }
             $region=(string)$request->get_param('region');
             if($region!=='') {
                 $candidate=syndamorph_scope_candidate($manifest,$region);

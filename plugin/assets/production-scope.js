@@ -183,6 +183,22 @@
                     if (!row.patternId) await finishRegion(row.id);
                 }));
             }
+            if (row.roomsReplayAvailable && manifest.selected === row.id && /^REF-\d{6,}$/.test(manifest.jobId)) {
+                entry.append(button('Download private Rooms diagnostic', async () => {
+                    const packet = await request(url(), null, {private_rooms_diagnostic:'1',job:manifest.jobId});
+                    if (packet.type !== 'sm-private-rooms-diagnostic-v1' || packet.jobId !== manifest.jobId)
+                        throw new Error('This diagnostic does not match the selected REF.');
+                    const blob = new Blob([JSON.stringify(packet)], {type:'application/json'});
+                    const blobUrl = URL.createObjectURL(blob);
+                    const anchor = document.createElement('a');
+                    anchor.href = blobUrl;
+                    anchor.download = manifest.jobId + '-rooms-diagnostic.json';
+                    document.body.append(anchor);
+                    anchor.click();
+                    anchor.remove();
+                    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+                }));
+            }
             if (row.roomsReplayAvailable && (row.status === 'blocked' || (row.status === 'uncompleted' && row.patternId))) {
                 entry.append(button('Verify native room showcase', async () => {
                     manifest = await request(url(), {action:'stage_rooms',region:row.id});
