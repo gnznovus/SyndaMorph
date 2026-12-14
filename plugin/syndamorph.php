@@ -10,6 +10,7 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/includes/operations-navigation.php';
+require_once __DIR__ . '/includes/storage-admin.php';
 require_once __DIR__ . '/includes/internal-transport.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/render-endpoint.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/capture-endpoint.php';
@@ -89,6 +90,10 @@ add_action( 'admin_init', static function (): void {
 function syndamorph_render_operations_page(): void {
     if ( ! current_user_can( 'manage_options' ) ) { return; }
     $tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+    if ( 'storage' === $tab ) {
+        syndamorph_storage_render_tab();
+        return;
+    }
     if ( 'gateway' === $tab ) {
         syndamorph_gateway_render_tab();
         return;

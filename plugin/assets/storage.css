@@ -1,0 +1,12 @@
+#syndamorph-storage .sm-storage-tabs { margin-bottom: 18px; }
+#syndamorph-storage .sm-storage-card { padding: clamp(16px, 2.5vw, 28px); }
+#syndamorph-storage .sm-storage-card h2 { margin-top: 0; }
+#syndamorph-storage .sm-storage-card p { max-width: 75ch; line-height: 1.65; }
+#syndamorph-storage .sm-storage-form { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:18px 0; }
+#syndamorph-storage .sm-storage-form label { font-weight:650; }
+#syndamorph-storage .sm-storage-form input { max-width:100%; }
+#syndamorph-storage .sm-storage-form small { flex-basis:100%; color:var(--sm-muted); }
+#syndamorph-storage .sm-storage-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px; }
+#syndamorph-storage .sm-storage-list li { display:flex; gap:6px; flex-direction:column; min-width:0; overflow-wrap:anywhere; border:1px solid var(--sm-border); border-radius:8px; padding:12px; }
+#syndamorph-storage .sm-storage-notice { padding:10px 12px; margin-left:0; }
+#syndamorph-storage .sm-storage-pagination { display:flex; gap:14px; }
