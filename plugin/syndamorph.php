@@ -26,6 +26,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/production-scope.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/purr-poc.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/production-team.php';
 require_once __DIR__ . '/includes/production-booking.php';
+require_once __DIR__ . '/includes/syndakit-carousel.php';
 require_once __DIR__ . '/includes/production-offer.php';
 require_once __DIR__ . '/includes/production-header.php';
 require_once __DIR__ . '/includes/gateway-native.php';
