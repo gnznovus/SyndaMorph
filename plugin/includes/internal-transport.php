@@ -57,6 +57,10 @@ function syndamorph_internal_uses_shared_backend( string $service, ?string $path
     if ( ! function_exists( 'syndamorph_shared_backend_enabled' ) || ! syndamorph_shared_backend_enabled() ) {
         return false;
     }
+    // An opted-in local development site keeps browser rendering off the AI backend.
+    if ( 'renderer' === $service && true === syndamorph_internal_setting( 'SYNDAMORPH_LOCAL_RENDERER_ONLY' ) ) {
+        return false;
+    }
     return 'renderer' === $service || ( 'backend' === $service && '/purr/communication-poc' !== $path &&
         true === syndamorph_internal_setting( 'SYNDAMORPH_SHARED_BACKEND_CAPTURE_ENABLED' ) );
 }

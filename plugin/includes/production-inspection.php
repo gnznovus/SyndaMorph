@@ -205,8 +205,8 @@ function syndamorph_inspection_missing_capabilities(array $required,$available):
     return array_keys(array_diff_assoc($required,is_array($available)?array_filter($available,'is_int'):array()));
 }
 
-function syndamorph_inspection_ready(array $viewports,array $requiredCapabilities=array()) {
-    $endpoint=syndamorph_inspection_endpoint();
+function syndamorph_inspection_ready(array $viewports,array $requiredCapabilities=array(),?callable $privateRenderer=null,?callable $privateFrame=null) {
+    $endpoint=$privateRenderer===null?syndamorph_inspection_endpoint():true;
     if(is_wp_error($endpoint))return $endpoint;
     return syndamorph_inspection_retry(static function()use($viewports,$requiredCapabilities) {
         $response=syndamorph_internal_request('renderer','GET','/healthz',
@@ -244,8 +244,8 @@ function syndamorph_inspection_keyboard_evidence_valid($rows): bool {
 const SYNDAMORPH_PAGE_RASTER_PROFILE = 'grayscale-text-v1';
 
 function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,375),?string &$rendererBuild=null,
-    ?string $extent=null,?array $sourceFrames=null,?string $rasterProfile=null,array $requiredCapabilities=array()) {
-    $endpoint=syndamorph_inspection_endpoint();
+    ?string $extent=null,?array $sourceFrames=null,?string $rasterProfile=null,array $requiredCapabilities=array(),?callable $privateRenderer=null,?callable $privateFrame=null) {
+    $endpoint=$privateRenderer===null?syndamorph_inspection_endpoint():true;
     if(is_wp_error($endpoint))return $endpoint;
     $htmlLimit=in_array($extent,array('page','page-fold'),true)?2*1024*1024:120000;
     if(trim($html)===''||strlen($html)>$htmlLimit||!array_is_list($viewports)||count($viewports)<1||count($viewports)>8||
@@ -262,7 +262,7 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
         $evidence=array();$build=null;
         foreach(array_chunk($viewports,5) as $batch) {
             $batchFrames=$sourceFrames===null?null:array_intersect_key($sourceFrames,array_flip($batch));
-            $samples=syndamorph_collab_inspect($html,$batch,$batchBuild,$extent,$batchFrames,$rasterProfile,$requiredCapabilities);
+            $samples=syndamorph_collab_inspect($html,$batch,$batchBuild,$extent,$batchFrames,$rasterProfile,$requiredCapabilities,$privateRenderer,$privateFrame);
             if(is_wp_error($samples))return $samples;
             if($build!==null && $build!==$batchBuild)
                 return syndamorph_inspection_failure('protocol_mismatch',array('expectedWidths'=>$viewports,
@@ -277,7 +277,16 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
         $rendererBuild=$build;
         return $evidence;
     }
-    $frame=syndamorph_production_font_frame($html);
+    // Office CLI replay can provide its own exact-artifact font frame. This is
+    // never available to REST callers, agents or the shared renderer.
+    if($privateFrame===null&&PHP_SAPI==='cli'&&defined('SYNDAMORPH_OFFICE_EXACT_FRAME')&&
+        SYNDAMORPH_OFFICE_EXACT_FRAME===true&&syndamorph_internal_setting('SYNDAMORPH_LOCAL_RENDERER_ONLY')===true&&
+        !syndamorph_internal_uses_shared_backend('renderer')&&is_callable($GLOBALS['syndamorph_office_exact_frame']??null)){
+        $frame=($GLOBALS['syndamorph_office_exact_frame'])($html);
+        if($frame===null)$frame=syndamorph_production_font_frame($html);
+    }else{
+        $frame=$privateFrame===null?syndamorph_production_font_frame($html):$privateFrame($html);
+    }
     if(is_wp_error($frame)||strlen($frame['html'])>2*1024*1024)
         return syndamorph_inspection_failure('font_evidence_missing',array('expectedWidths'=>$viewports));
     if(function_exists('syndamorph_image_strip_frame')){
@@ -295,7 +304,7 @@ function syndamorph_collab_inspect(string $html,array $viewports=array(1440,768,
             ($sourceFrames===null?array():array('sourceFrames'=>array_intersect_key($sourceFrames,array_flip($missing)))),
             JSON_UNESCAPED_SLASHES);
         if(!is_string($payload))return syndamorph_inspection_failure('request_invalid');
-        $response=syndamorph_internal_request('renderer','POST','/inspect',array('timeout'=>75,'redirection'=>0,
+        $response=$privateRenderer!==null?$privateRenderer('/inspect',$payload):syndamorph_internal_request('renderer','POST','/inspect',array('timeout'=>75,'redirection'=>0,
             'headers'=>array('Content-Type'=>'application/json','Accept-Encoding'=>'identity'),
             'body'=>$payload,'limit_response_size'=>SYNDAMORPH_INSPECTION_RESPONSE_BYTES+1));
         $result=syndamorph_inspection_validate($response,$missing,true,$extent);

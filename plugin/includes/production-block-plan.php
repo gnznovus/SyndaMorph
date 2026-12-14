@@ -339,7 +339,36 @@ function syndamorph_native_button_font_presets_supported(): bool {
     return !empty($typography['__experimentalFontFamily'])||!empty($typography['fontFamily']);
 }
 
-function syndamorph_compile_block_plan( string $raw ) {
+/** A pinned source may authorize only literal same-origin, read-only page destinations. */
+function syndamorph_native_captured_page_links(array $source,string $sourceUrl): array {
+    $base=wp_parse_url($sourceUrl);
+    if(!is_array($base)||($base['scheme']??null)!=='https'||empty($base['host'])||
+        isset($base['user'])||isset($base['pass']))return array();
+    $common=null;
+    foreach(array(1440,768,375) as $width){
+        $inventory=$source['variants'][$width]['inventory']['links']??null;
+        if(!is_array($inventory)||!array_is_list($inventory)||count($inventory)>32)return array();
+        $current=array();
+        foreach($inventory as $row){
+            $href=$row['href']??null;$text=$row['text']??null;
+            if(!is_string($href)||!is_string($text)||$text===''||strlen($text)>200||
+                strlen($href)>850||!preg_match('~^https://[A-Za-z0-9.-]+(?::443)?/[A-Za-z0-9_/?.%&=#-]+$~D',$href)||
+                preg_match('~%(?![a-f0-9]{2})|%0[0-9a-f]|%1[0-9a-f]|%7f|%5c|%2f|%25~i',$href))continue;
+            $p=wp_parse_url($href);
+            if(!is_array($p)||strtolower($p['host']??'')!==strtolower($base['host'])||
+                ($p['port']??443)!==($base['port']??443)||isset($p['user'])||isset($p['pass'])||
+                ($p['path']??null)===($base['path']??null)||
+                preg_match('~(?:^|/)\.{1,2}(?:/|$)~',rawurldecode($p['path']??'')))continue;
+            $current[$href."\n".$text]=true;
+        }
+        $common=$common===null?$current:array_intersect_key($common,$current);
+    }
+    return $common??array();
+}
+
+function syndamorph_compile_block_plan( string $raw, ?array $pinnedSource = null, ?string $pinnedUrl = null ) {
+    $capturedLinks=$pinnedSource!==null&&$pinnedUrl!==null?
+        syndamorph_native_captured_page_links($pinnedSource,$pinnedUrl):array();
     try {
         if ( strlen( $raw ) > 120000 ) { throw new InvalidArgumentException( 'Plan too large.' ); }
         $raw=syndamorph_native_json_text($raw);
@@ -368,7 +397,7 @@ function syndamorph_compile_block_plan( string $raw ) {
             if ( ! is_string( $v ) || ! preg_match( '~^(?:0|' . $unit . '|clamp\(\s*' . $unit . '\s*,\s*' . $unit . '(?:\s+[+-]\s+' . $unit . ')?\s*,\s*' . $unit . '\s*\))$~D', $v ) ) { throw new InvalidArgumentException( 'Invalid length.' ); }
             return $v === '0' ? '0px' : $v;
         };
-        $build = static function ( $node, string $parent, int $depth, string $path, ?string $disclosureGroup=null ) use ( &$build, &$count, &$headings, &$field, &$previewIds, &$layoutFacts, &$schemaFacts, &$tabs, &$scrollStrips, &$disclosures, &$block, $escape, $length, $fonts, $groupAlignment ): string {
+        $build = static function ( $node, string $parent, int $depth, string $path, ?string $disclosureGroup=null ) use ( &$build, &$count, &$headings, &$field, &$previewIds, &$layoutFacts, &$schemaFacts, &$tabs, &$scrollStrips, &$disclosures, &$block, $escape, $length, $fonts, $groupAlignment, $capturedLinks ): string {
             $field = $path;$block='';
             if ( ! is_array( $node ) || ++$count > 120 || $depth > 12 ) { throw new InvalidArgumentException( 'Invalid node or plan limit exceeded.' ); }
             $type = $node['type'] ?? '';
@@ -734,7 +763,8 @@ function syndamorph_compile_block_plan( string $raw ) {
                 }elseif($type==='paragraph'){$markup='<p'.$appearance($classes,$style_parts).'>'.$body.'</p>';}
                 else{
                     $field = $path . '.href'; $href=$node['href']??'';
-                    if(!is_string($href)||!preg_match('~^(?:#[A-Za-z][\w-]*|/(?!/)[A-Za-z0-9/_#?=&.%-]*)$~D',$href))throw new InvalidArgumentException('Invalid local CTA URL.');
+                    if(!is_string($href)||(!preg_match('~^(?:#[A-Za-z][\w-]*|/(?!/)[A-Za-z0-9/_#?=&.%-]*)$~D',$href)&&
+                        !isset($capturedLinks[$href."\n".$node['text']])))throw new InvalidArgumentException('Invalid local CTA URL.');
                     $link_classes=array_merge(array('wp-block-button__link'),array_values(array_diff($classes,array('wp-block-button'))),isset($attrs['style']['typography']['fontSize'])?array('has-custom-font-size'):array(),array('wp-element-button'));
                     $markup='<div class="wp-block-button"><a'.$appearance($link_classes,$style_parts).' href="'.$escape($href).'">'.$body.'</a></div>';
                 }

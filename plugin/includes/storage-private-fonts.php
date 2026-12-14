@@ -88,8 +88,8 @@ function syndamorph_private_font_record( string $id ): ?array {
 
 /** Host-owned transport, not the ordinary bridge, renderer fallback or WP HTTP debug hooks. */
 function syndamorph_private_font_inspect_local( string $payload, string $route = '/inspect' ): ?array {
-    if ( ! in_array( $route, array( '/inspect', '/compare' ), true ) ||
-        strlen( $payload ) > ( $route === '/inspect' ? 2097152 : 811008 ) ) { return null; }
+    if ( ! in_array( $route, array( '/inspect', '/compare', '/check-rooms' ), true ) ||
+        strlen( $payload ) > ( $route !== '/compare' ? 2097152 : 811008 ) ) { return null; }
     $base = syndamorph_internal_base( 'renderer' );
     $token = syndamorph_internal_token( 'renderer' );
     if ( ! $base || ! $token || ! function_exists( 'curl_init' ) ) { return null; }
@@ -102,6 +102,7 @@ function syndamorph_private_font_inspect_local( string $payload, string $route =
     if ( $policy->block_request( $url ) || ( $proxy->is_enabled() && $proxy->send_through_proxy( $url ) ) ) { return null; }
     $output = '';
     $build = null;
+    $protocol = null;
     $options = array(
         CURLOPT_POST=>true, CURLOPT_POSTFIELDS=>$payload, CURLOPT_CONNECTTIMEOUT=>4, CURLOPT_TIMEOUT=>35,
         CURLOPT_PROXY=>'', CURLOPT_NOPROXY=>'*', CURLOPT_FOLLOWLOCATION=>false, CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,
@@ -109,7 +110,8 @@ function syndamorph_private_font_inspect_local( string $payload, string $route =
             'Content-Type: application/json', 'Accept-Encoding: identity', 'Expect:',
             'X-SyndaMorph-Renderer-Token: ' . $token,
         ),
-        CURLOPT_HEADERFUNCTION=>static function( $handle, string $line ) use ( &$build ): int {
+        CURLOPT_HEADERFUNCTION=>static function( $handle, string $line ) use ( &$build, &$protocol ): int {
+            if ( preg_match( '/\Ax-syndamorph-inspection-protocol:\s*([0-9]{1,3})\s*\z/i', $line, $pm ) ) { $protocol = $pm[1]; }
             if ( preg_match( '/\Ax-syndamorph-renderer-build:\s*([a-f0-9]{64})\s*\z/i', $line, $match ) ) { $build = strtolower( $match[1] ); }
             return strlen( $line );
         },
@@ -133,7 +135,52 @@ function syndamorph_private_font_inspect_local( string $payload, string $route =
         curl_close( $handle );
     }
     $decoded = json_decode( $output, true, 48 );
-    return is_array( $decoded ) && is_string( $build ) ? array( 'localRendererBuild'=>$build ) + $decoded : null;
+    return is_array( $decoded ) && is_string( $build ) ? array( 'localRendererBuild'=>$build, 'localRendererProtocol'=>$protocol ) + $decoded : null;
+}
+
+
+/** Office opt-in: assemble a render-only frame. Never put this HTML in job or provider payloads. */
+function syndamorph_private_rooms_font_frame(array $requirements) {
+    $denied=static fn()=>new WP_Error('sm_rooms_private_fonts','The office renderer needs the exact private Rooms font faces.');
+    if(!syndamorph_private_fonts_allowed())return $denied();
+    $css='';$total=0;
+    foreach($requirements as $family=>$weights)foreach($weights as $weight){
+        if(!preg_match('/\A[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}\z/',$family)||!is_int($weight)||$weight<1||$weight>1000)
+            return $denied();
+        $face=syndamorph_private_font_record(hash('sha256',strtolower($family)."\nnormal\n".$weight));
+        if(!$face||($total+=strlen($face['data']))>1048576)return $denied();
+        $ext=$face['format'];
+        $format=array('otf'=>'opentype','ttf'=>'truetype')[$ext]??$ext;
+        $css.='@font-face{font-family:"'.$family.'";font-style:normal;font-weight:'.$weight.
+            ';src:url(data:font/'.$ext.';base64,'.$face['data'].') format("'.$format.'")}';
+    }
+    if(!$css)return $denied();
+    $sha=hash('sha256',$css);
+    return static function(string $html)use($css,$sha,$denied){
+        if(strlen($html)>150000||preg_match('~<\s*(?:script|meta|base|iframe|object|embed|link|form|svg|math)\b|data-sm-installed-fonts|@font-face|data\s*:\s*font/|\son[a-z]+\s*=~i',$html))
+            return $denied();
+        $style='<style data-sm-installed-fonts="'.$sha.'">'.$css.'</style>';
+        $offset=preg_match('/^\s*<!doctype\s+html\s*>/i',$html,$match)?strlen($match[0]):0;
+        return array('html'=>substr_replace($html,$style,$offset,0),'sha256'=>$sha);
+    };
+}
+
+/** Preserve real renderer protocol and pin its build across visual, responsive and functional checks. */
+function syndamorph_private_rooms_renderer(): callable {
+    $pinned=null;
+    return static function(string $path,$payload)use(&$pinned){
+        if(!is_string($payload))return new WP_Error('sm_rooms_private_payload','Invalid office renderer input.');
+        $parsed=syndamorph_private_font_inspect_local($payload,$path);
+        $build=$parsed['localRendererBuild']??null;
+        if(!is_string($build)||($pinned!==null&&$build!==$pinned)||($parsed['localRendererProtocol']??null)!=='2')
+            return new WP_Error('sm_rooms_private_transport','The pinned office renderer is not available.');
+        $pinned=$build;
+        unset($parsed['localRendererBuild'],$parsed['localRendererProtocol']);
+        $body=wp_json_encode($parsed,JSON_UNESCAPED_SLASHES);
+        if(!is_string($body))return new WP_Error('sm_rooms_private_payload','Invalid office renderer evidence.');
+        return array('response'=>array('code'=>200),'headers'=>array('content-type'=>'application/json',
+            'x-syndamorph-renderer-build'=>$build,'x-syndamorph-inspection-protocol'=>'2'),'body'=>$body);
+    };
 }
 
 /** Fixed, passive specimen only. Never return response HTML, screenshots, or font bytes. */

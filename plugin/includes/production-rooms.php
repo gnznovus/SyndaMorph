@@ -211,14 +211,15 @@ function syndamorph_rooms_interaction_evidence(array $checks,array $receipt): ar
     return array('passed'=>!in_array(false,array_column($rows,'matched'),true),'views'=>$checks,'widths'=>$rows);
 }
 
-function syndamorph_rooms_native_interactions(string $native) {
+function syndamorph_rooms_native_interactions(string $native,?callable $privateRenderer=null) {
     $probe=array(1440,1024,1023,768,375);
     $runtime=syndamorph_rooms_asset('production-rooms-view.js');
     if($native===''||$runtime==='')
         return new WP_Error('sm_rooms_renderer','Rooms native interaction markup or runtime is missing.',array('status'=>409));
-    $response=syndamorph_internal_request('renderer','POST','/check-rooms',array('timeout'=>65,'redirection'=>0,'limit_response_size'=>64000,
-        'headers'=>array('Content-Type'=>'application/json'),'body'=>wp_json_encode(array('html'=>$native,
-            'runtime'=>$runtime,'viewports'=>$probe))));
+    $payload=wp_json_encode(array('html'=>$native,'runtime'=>$runtime,'viewports'=>$probe),JSON_UNESCAPED_SLASHES);
+    $response=$privateRenderer!==null?$privateRenderer('/check-rooms',$payload):
+        syndamorph_internal_request('renderer','POST','/check-rooms',array('timeout'=>65,'redirection'=>0,'limit_response_size'=>64000,
+        'headers'=>array('Content-Type'=>'application/json'),'body'=>$payload));
     $status=is_wp_error($response)?null:wp_remote_retrieve_response_code($response);
     if($status!==200)return new WP_Error('sm_rooms_renderer','Rooms functional evidence is pending.',array('status'=>409,'httpStatus'=>$status));
     $proof=json_decode(wp_remote_retrieve_body($response),true)['evidence']??array();
@@ -226,11 +227,18 @@ function syndamorph_rooms_native_interactions(string $native) {
 }
 
 function syndamorph_rooms_quality(array $source,array $receipt,string $content) {
-    // The recorded Rooms presentation declares these typefaces in its native stylesheet.
-    // Report missing local font dependencies before comparing a substituted render.
-    $missing=syndamorph_production_missing_font_weights(array(
-        'Beausite Classic'=>array(400,600,700),'Beausite Grand'=>array(400),'Beausite Fit'=>array(700),
-    ));
+    $requirements=array('Beausite Classic'=>array(400,600,700),'Beausite Grand'=>array(400),'Beausite Fit'=>array(700));
+    $privateRenderer=$privateFrame=$inspect=null;
+    if(defined('SYNDAMORPH_OFFICE_PRIVATE_ROOMS_QA')&&SYNDAMORPH_OFFICE_PRIVATE_ROOMS_QA===true){
+        require_once __DIR__.'/storage-private-fonts.php';
+        $privateFrame=syndamorph_private_rooms_font_frame($requirements);
+        if(is_wp_error($privateFrame))return $privateFrame;
+        $privateRenderer=syndamorph_private_rooms_renderer();
+        $inspect=static function($html,$widths,&$build,$extent=null,$frames=null)use($privateRenderer,$privateFrame){
+            return syndamorph_collab_inspect($html,$widths,$build,$extent,$frames,null,array(),$privateRenderer,$privateFrame);
+        };
+    }
+    $missing=$privateFrame===null?syndamorph_production_missing_font_weights($requirements):array();
     if($missing){
         $labels=array();foreach($missing as $family=>$weights)$labels[]=$family.' ('.implode(', ',$weights).')';
         return new WP_Error('sm_rooms_font_dependencies',
@@ -249,14 +257,15 @@ function syndamorph_rooms_quality(array $source,array $receipt,string $content) 
         $reference[]=array('width'=>$width,'extent'=>(int)round($view['bounds']['height']),'screenshot'=>$view['screenshot']);
     }
     $build=null;
-    $views=syndamorph_collab_inspect($visualNative,$widths,$build,'section',$frames);
+    $views=$inspect===null?syndamorph_collab_inspect($visualNative,$widths,$build,'section',$frames):
+        $inspect($visualNative,$widths,$build,'section',$frames);
     if(is_wp_error($views))return $views;
     $sha=hash('sha256',$content);
-    $visual=syndamorph_source_visual($reference,$views);
-    $responsive=syndamorph_native_responsive_receipt($visualNative,$widths,$views,$build,$sha);
-    $frame=syndamorph_production_font_frame($native);
+    $visual=syndamorph_source_visual($reference,$views,true,array(),$privateRenderer);
+    $responsive=syndamorph_native_responsive_receipt($visualNative,$widths,$views,$build,$sha,null,$inspect);
+    $frame=$privateFrame===null?syndamorph_production_font_frame($native):$privateFrame($native);
     if(is_wp_error($frame))return $frame;
-    $checks=syndamorph_rooms_native_interactions($frame['html']);
+    $checks=syndamorph_rooms_native_interactions($frame['html'],$privateRenderer);
     if(is_wp_error($checks))return $checks;
     $functional=syndamorph_rooms_interaction_evidence($checks,$receipt);
     $ok=$functional['passed'];

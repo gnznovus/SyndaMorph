@@ -284,14 +284,14 @@ function syndamorph_collab_viewports(string $brief) {
     return $widths;
 }
 /** Deterministic visual comparison reuses already captured screenshots. */
-function syndamorph_collab_compare(array $reference,array $native,bool $fitExtent=false,bool $localize=false) {
-    if (!syndamorph_internal_configured('renderer')) return new WP_Error('sm_compare_config','Isolated visual comparison service not configured.');
+function syndamorph_collab_compare(array $reference,array $native,bool $fitExtent=false,bool $localize=false,?callable $privateRenderer=null) {
+    if ($privateRenderer===null&&!syndamorph_internal_configured('renderer')) return new WP_Error('sm_compare_config','Isolated visual comparison service not configured.');
     if(array_column($reference,'width')!==array_column($native,'width'))
         return new WP_Error('sm_compare_invalid','Visual comparison requires matching viewport widths.');
     if(count($reference)>5){
         $comparison=array();
         foreach(array_chunk($reference,5) as $index=>$batch) {
-            $validated=syndamorph_collab_compare($batch,array_slice($native,$index*5,5),$fitExtent,$localize);
+            $validated=syndamorph_collab_compare($batch,array_slice($native,$index*5,5),$fitExtent,$localize,$privateRenderer);
             if(is_wp_error($validated))return $validated;
             array_push($comparison,...$validated);
         }
@@ -299,10 +299,10 @@ function syndamorph_collab_compare(array $reference,array $native,bool $fitExten
     }
     $pick=static fn(array $samples):array=>array_map(static fn($s)=>array('width'=>$s['width'],'screenshot'=>$s['screenshot'])
         +($fitExtent?array('extent'=>$s['extent']??null):array()),$samples);
-    $response=syndamorph_internal_request('renderer','POST','/compare',array('timeout'=>20,'redirection'=>0,
-        'headers'=>array('Content-Type'=>'application/json'),'body'=>wp_json_encode(array('reference'=>$pick($reference),'native'=>$pick($native))+
-            ($fitExtent?array('fitExtent'=>true):array())+($localize?array('localize'=>true):array())),
-        'limit_response_size'=>50000));
+    $payload=wp_json_encode(array('reference'=>$pick($reference),'native'=>$pick($native))+
+        ($fitExtent?array('fitExtent'=>true):array())+($localize?array('localize'=>true):array()));
+    $response=$privateRenderer!==null?$privateRenderer('/compare',$payload):syndamorph_internal_request('renderer','POST','/compare',array(
+        'timeout'=>20,'redirection'=>0,'headers'=>array('Content-Type'=>'application/json'),'body'=>$payload,'limit_response_size'=>50000));
     if(is_wp_error($response)||wp_remote_retrieve_response_code($response)!==200)return new WP_Error('sm_compare_unavailable','Pixel comparison is unavailable.');
     $data=json_decode(wp_remote_retrieve_body($response),true);
     if(!is_array($data['comparison']??null)||array_column($data['comparison'],'width')!==array_column($reference,'width'))return new WP_Error('sm_compare_invalid','Visual comparison evidence incomplete.');
@@ -1772,7 +1772,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
     $surgery=array('workingPlanId'=>$workingId,'originalPlanId'=>$workingId,'repairs'=>array(),'deterministic'=>0,'paidPatches'=>0,'fullRegenerations'=>0);
     if($jsonRecovery!==null)$surgery['jsonRecovery']=$jsonRecovery;
     if($on_event)$on_event('working_plan',array('id'=>$workingId,'revision'=>1));
-    $compiled=syndamorph_surgery_verify($plan,$plan);
+    $compiled=syndamorph_surgery_verify($plan,$plan,null,$scopeRegion,$source['url']??null);
     if($nativeReview!==null&&(is_wp_error($compiled)||
         hash('sha256',$compiled['artifact']['content'])!==$nativeReview['artifactSha256']))
         return new WP_Error('sm_native_review_identity','The retained native plan no longer compiles to its exact archived artifact.',
@@ -1889,7 +1889,7 @@ function syndamorph_collab_run(string $brief,bool $stream,?callable $on_event,bo
         }
         $seenSchemaPlans[$fingerprint]=true;
         $before=$plan;$plan=$candidate['plan'];
-        $compiled=$auto!==null?$auto['next']:syndamorph_surgery_verify($before,$plan);
+        $compiled=$auto!==null?$auto['next']:syndamorph_surgery_verify($before,$plan,null,$scopeRegion,$source['url']??null);
         $lessons[]=array('field'=>$diag['field'],'message'=>$diag['message'],'attempt'=>$attempt,
             'block'=>$focus['node']['type']??'*','route'=>$route);
         $surgery['repairs'][]=array('attempt'=>$attempt,'route'=>$route,'field'=>$diag['field'],'accepted'=>null,'compiled'=>!is_wp_error($compiled));

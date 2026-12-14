@@ -129,6 +129,8 @@ function syndamorph_source_disclosure_touch(array $source,array $archive) {
 
 function syndamorph_source_blockers(array $region,?array $archive=null): array {
     $blockers=array();
+    $capturedLinks=is_string($archive['sourceUrl']??null)&&function_exists('syndamorph_native_captured_page_links')?
+        syndamorph_native_captured_page_links($region,$archive['sourceUrl']):array();
     $strip=!empty($archive['runtimeSha256'])&&is_string($archive['sourceUrl']??null)&&
         syndamorph_production_reference_valid($archive,$archive['sourceUrl'])?syndamorph_source_scroll_profile($region):null;
     $disclosure=$archive!==null&&syndamorph_disclosures_supported()?syndamorph_source_disclosure_profile($region,$archive):null;
@@ -149,7 +151,13 @@ function syndamorph_source_blockers(array $region,?array $archive=null): array {
             $blockers[]="{$width}px visual assets are outside the current AI block contract (".implode(', ',$types).').';
         }
         foreach($inventory['links']??array() as $link) {
-            $local=preg_match('/^#[a-z][a-z0-9_-]*$/iD',(string)($link['href']??''));
+            $href=(string)($link['href']??'');
+            if(isset($capturedLinks[$href."\n".(string)($link['text']??'')]))continue;
+            if($href==='#'){
+                $blockers[]="{$width}px a placeholder link needs a verified native action.";
+                break;
+            }
+            $local=preg_match('/^#[a-z][a-z0-9_-]*$/iD',$href);
             $blockers[]=$local?"{$width}px source anchor destinations cannot be reconstructed by the current block contract.":
                 "{$width}px link targets require support outside the current local CTA contract.";
             break;
@@ -536,8 +544,8 @@ function syndamorph_scope_page_raster_qa(array $manifest,array $source,string $h
 }
 
 /** Compare both entire rendered extents and absolute heights at their original widths. */
-function syndamorph_source_visual(array $reference,array $native,bool $extent=true,array $layoutWidths=array()): array {
-    $comparison=syndamorph_collab_compare($reference,$native,$extent,$extent);
+function syndamorph_source_visual(array $reference,array $native,bool $extent=true,array $layoutWidths=array(),?callable $privateRenderer=null): array {
+    $comparison=syndamorph_collab_compare($reference,$native,$extent,$extent,$privateRenderer);
     if(is_wp_error($comparison))return array('passed'=>false,'inspection'=>array('code'=>$comparison->get_error_code(),
         'message'=>$comparison->get_error_message()));
     $passed=true;$strictRatios=array();

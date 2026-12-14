@@ -184,7 +184,7 @@ async function capture(urlValue, mode = 'auto', options = {}) {
         const diagnostics = await page.evaluate(inspectDocument);
         const result = await page.evaluate(extractSections, { maxSections: MAX_SECTIONS + (options.includeRequiredRoots ? 1 : 0),
             maxHtml: MAX_HTML, inventoryOnly: Boolean(options.inspect) && !options.includeHtml,
-            includeRequiredRoots: Boolean(options.includeRequiredRoots) });
+            includeRequiredRoots: Boolean(options.includeRequiredRoots), compactLabels: options.compactLabels });
         if (result.length > MAX_SECTIONS) throw new Error('Responsive discovery exceeds the section limit.');
         diagnostics.network = { ...responses, samples: requestFailures };
         diagnostics.browserErrors = browserErrors;
@@ -215,7 +215,9 @@ async function captureResponsive(url) {
     let canonical;
     for (const width of VIEWPORTS) {
         const { describeSource } = require('./production-source');
-        const captured = await capture(url, 'browser', { width, includeRequiredRoots: true, includeHtml: true,
+        const compactLabels = views[0]?.sections.filter(section => section.kind === 'content' &&
+            /^section\[|^\[id=/.test(section.sourceRef)).map(section => section.label);
+        const captured = await capture(url, 'browser', { width, includeRequiredRoots: true, includeHtml: true, compactLabels,
             settleEntrancePaint: true, archive, archiveTransport,
             inspect: async (page, sections, diagnostics, reference) => ({ url: page.url(), reference,
                 evidence: await captureResponsiveViewport(page, sections, width, diagnostics, describeSource) }) });

@@ -4,7 +4,7 @@
  * Browser-side extraction. Standalone on purpose: Playwright can serialize this
  * function to page.evaluate(), while tests exercise the same implementation.
  */
-function extractSections({ maxSections = 60, maxHtml = 2 * 1024 * 1024, inventoryOnly = false, includeRequiredRoots = false } = {}) {
+function extractSections({ maxSections = 60, maxHtml = 2 * 1024 * 1024, inventoryOnly = false, includeRequiredRoots = false, compactLabels = [] } = {}) {
     const ignored = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TITLE', 'HEAD', 'HELMET', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'IFRAME', 'OBJECT', 'EMBED']);
     const structural = new Set(['SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'ASIDE']);
     const visible = (el) => {
@@ -85,6 +85,41 @@ function extractSections({ maxSections = 60, maxHtml = 2 * 1024 * 1024, inventor
         const landmarks = [...document.body.querySelectorAll(required)]
             .filter(element => visible(element) && !roots.some(root => root.contains(element) || element.contains(root)));
         roots.push(...noOverlap(landmarks));
+    }
+    // Separate compact templates often use non-semantic wrappers. Only recover
+    // a visible, independently owned root with an unambiguous measured desktop title.
+    if (Array.isArray(compactLabels) && compactLabels.length) {
+        const key = (value) => (value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+        const requested = new Set(compactLabels.slice(0, 60).map(key).filter(Boolean));
+        const candidates = new Map();
+        const heading = 'h1,h2,h3,h4,[role="heading"]';
+        for (const node of contentRoot.querySelectorAll(heading + ',p,div,span,strong')) {
+            if (!visible(node) || node.closest('nav,header,footer,aside,a,button,[role="dialog"],[role="tab"],[role="tablist"],[role="button"]')) continue;
+            const label = key(node.innerText);
+            if (!requested.has(label) || (node.children.length && [...node.children].some(child => key(child.innerText) === label))) continue;
+            let candidate = node.parentElement;
+            // A wrapped title is possible; never ascend beyond the first visually
+            // substantial root that owns more than the title itself.
+            for (let depth=0; candidate && candidate!==contentRoot && depth<3; depth++, candidate=candidate.parentElement) {
+                const content = key(candidate.innerText);
+                if (!substantial(candidate) || content.length < label.length + 16) continue;
+                const firstHeading = [...candidate.querySelectorAll(heading)].find(visible);
+                if (firstHeading && firstHeading!==node && !firstHeading.contains(node) &&
+                    !node.contains(firstHeading) && !content.startsWith(label+' ') &&
+                    !firstHeading.parentElement?.parentElement?.contains(node)) break;
+                if (!roots.some(root => root.contains(candidate) || candidate.contains(root))) {
+                    if (!candidates.has(label)) candidates.set(label, { heading: new Set(), plain: new Set() });
+                    candidates.get(label)[node.matches(heading) ? 'heading' : 'plain'].add(candidate);
+                }
+                break;
+            }
+        }
+        const unique = [...candidates.values()].flatMap(({ heading, plain }) => {
+            const choices = heading.size ? heading : plain;
+            return choices.size===1 ? [...choices] : [];
+        });
+        roots.push(...unique.filter((candidate,index) => !unique.some((other,i) => i!==index &&
+            (candidate.contains(other)||other.contains(candidate)))));
     }
     const ordered = [...new Set(roots)].filter(element => substantial(element) || includeRequiredRoots &&
         visible(element) && element.matches(required)).sort((a, b) => {
